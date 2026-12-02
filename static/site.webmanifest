@@ -1,7 +1,7 @@
 {
   "name": "Svelte Rust Starter",
   "short_name": "Svelte Rust",
-  "description": "A SvelteKit and Bun starter with example screens, Rust API setup, and guides for building your application.",
+  "description": "A SvelteKit and Bun starter with Convex realtime data, a Rust service, and guides for building your application.",
   "lang": "en",
   "start_url": "/",
   "display": "standalone",

@@ -70,17 +70,17 @@ or legal compliance without separate evidence.]
 
 ## 5. Optional capability decisions
 
-The base backend is Rust with Axum and SQLite. Other services remain disabled until the product needs
+The base backend is Convex. Other services remain disabled until the product needs
 them. Selecting a provider requires implementation, credentials and real-flow testing;
 see [integrations.md](integrations.md).
 
-| Capability          | Needed / reason                                      | Choice                               | Activation and acceptance evidence                                                          |
-| ------------------- | ---------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------- |
-| Backend             | Yes                                                  | Rust + Axum + SQLite                 | [deployment, schema, validated function smoke test]                                         |
-| Authentication      | [yes/no]                                             | [compatible provider or none]        | [refresh/sign-out/denial/tenant isolation tests]                                            |
-| Payments            | [yes/no]                                             | DOKU if needed, otherwise disabled   | [sandbox charge, signed webhook, duplicate/reordered event, refund/reconciliation evidence] |
-| Transactional email | [yes/no]                                             | Resend if needed, otherwise disabled | [verified sender, delivery/failure, deduplication and suppression tests]                    |
-| GCP workload        | [yes/no and why the default backend is insufficient] | [specific service or none]           | [identity, least privilege, cost limit, failure/retry evidence]                             |
+| Capability          | Needed / reason                         | Choice                               | Activation and acceptance evidence                                                          |
+| ------------------- | --------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------- |
+| Backend             | Yes                                     | Convex                               | [deployment, schema, validated function smoke test]                                         |
+| Authentication      | [yes/no]                                | [compatible provider or none]        | [refresh/sign-out/denial/tenant isolation tests]                                            |
+| Payments            | [yes/no]                                | DOKU if needed, otherwise disabled   | [sandbox charge, signed webhook, duplicate/reordered event, refund/reconciliation evidence] |
+| Transactional email | [yes/no]                                | Resend if needed, otherwise disabled | [verified sender, delivery/failure, deduplication and suppression tests]                    |
+| GCP workload        | [yes/no and why Convex is insufficient] | [specific service or none]           | [identity, least privilege, cost limit, failure/retry evidence]                             |
 
 Record provider account ownership, environments, secrets location and rotation owner.
 Never put credential values in this document.

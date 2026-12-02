@@ -1,13 +1,13 @@
 # Architecture
 
-One SvelteKit application owns the web experience; Rust and SQLite are the default backend for
+One SvelteKit application owns the web experience; Convex is the default backend for
 functions and persisted data. Root feature slices stay independent of framework routes.
 The frontend can run unlinked, with no accounts or provider credentials.
 
 ```text
 /apps/[slug] → load validates slug → registry lazily loads screen and resolves metadata
-            → shell renders feature → same-origin SvelteKit API route
-            → private HTTP request → Rust/Axum → SQLite
+            → shell renders feature → convex-svelte subscription
+            → generated API reference → validated Convex function
 
 app config + asset catalog → page identity, icons, social metadata and manifests
 private environment → selected integration resolver → server transport
@@ -23,8 +23,8 @@ private environment → selected integration resolver → server transport
 | Feature definitions and navigation                   | `slices/app-shell/registry.ts` and slice definitions           |
 | Feature UI and local state                           | `slices/<slug>/`                                               |
 | Framework loading, HTTP status and rendering         | `src/routes/`                                                  |
-| Schema, private-data authorization and durable state | `backend/`                                                     |
-| API/data types                                       | `src/lib/backend.ts` and Rust request/response structs         |
+| Schema, private-data authorization and durable state | `src/convex/`                                                  |
+| API/data types                                       | Committed `src/convex/_generated/`, produced by Convex codegen |
 | UI primitives / design tokens                        | `src/lib/components/` / `src/routes/layout.css`                |
 | Private integration choices                          | `src/lib/server/integrations/config.ts`                        |
 | Runtime/dependency versions                          | `package.json`, `bun.lock`, `.node-version`                    |
@@ -39,7 +39,7 @@ briefs and loader output must never contain secrets.
 1. Create `slices/<slug>/components/<slug>-screen.svelte` using Svelte 5 Runes.
 2. Export its metadata and `loadScreen` dynamic import from the slice's `index.ts`; follow an existing slice.
 3. Add one entry to `APP_REGISTRY`; the existing page family derives navigation and metadata.
-4. Add the SQLite migration, Rust handler and SvelteKit HTTP response schema together.
+4. Add the required Convex schema/functions for persistent data and regenerate types.
 5. Implement success, empty, denied, failure and recovery paths; verify behavior and accessibility.
 
 Cross-slice imports use `$features/<slug>` barrels. Thin SvelteKit routes adapt params,
@@ -47,15 +47,26 @@ loading and rendering; reusable behavior stays in its slice. A different page fa
 can have a different route. Shared facts belong in config, while feature-specific copy
 and behavior stay local. See [Svelte best practices](svelte-best-practices.md).
 
-## Rust and authorization
+## Convex and authorization
 
-`backend/src/api.rs` owns the HTTP API, with migrations under
-`backend/migrations/`. The Rust process opens SQLite, applies pending migrations
-and exposes health. The SvelteKit gateway holds the private origin and token.
-Each notes request carries a Google subject derived from a verified application
-session. Rust authorizes the gateway and enforces owner-scoped SQL queries.
-The frontend validates typed responses using `src/lib/backend.ts`.
-Read [the auth guide](auth.md) for credentials and identity behavior.
+`convex.json` selects `src/convex/`; the root layout sets up the client only when
+`PUBLIC_CONVEX_URL` exists. Subscriptions are already reactive. Committed codegen lets
+a fresh clone typecheck without linking a backend.
+
+`starter.status` returns public version metadata. The `notes` table stores bounded private
+notes; every query/mutation checks the verified identity and indexed ownership. Google OIDC
+is optional; its server session passes only an ID token through `/auth/token` to Convex,
+which verifies its configured issuer/audience independently. Safe session metadata in the
+root loader contains no tokens. [Auth setup and limits](auth.md) are part of this boundary.
+Workspace switching and settings remain local examples, not a tenancy system.
+
+## Rust service
+
+`backend/` is a separate Axum process. The example exposes `GET /health`,
+and SvelteKit forwards only validated health metadata through
+`/api/backend/health`. `RUST_API_URL` is server-side runtime configuration.
+Convex owns the data model and realtime subscriptions. Keep future Rust
+endpoints scoped to their workloads and keep data ownership in Convex.
 
 ## Loading and recovery
 
@@ -79,9 +90,12 @@ AI/MCP have dedicated validated server modules; GCP service and Cloudflare Worke
 integrations remain recipes. A configuration
 flag cannot complete these flows or migrate old transactions to a new provider.
 
-SvelteKit server modules read private runtime environment variables. Keep durable
-business state in the Rust backend and protect integration entry points with the
-appropriate application authorization. See [integrations](integrations.md).
+SvelteKit server code uses private env imports. To use a transport from a Convex Node
+action, move/extract its runtime-neutral implementation into a backend-owned module,
+then supply that deployment environment. Convex cannot import `src/lib/server`,
+SvelteKit aliases or environment modules. Keep authorization at the
+entry point and durable business state in Convex. See [integrations](integrations.md)
+for transport constraints, webhook verification and lifecycle acceptance tests.
 
 ## Branding and generated assets
 

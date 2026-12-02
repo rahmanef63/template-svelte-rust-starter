@@ -141,7 +141,8 @@ test('fresh clone boots, opens live-data and preserves keyboard navigation', asy
 		name: testInfo.project.name === 'desktop' ? 'Apps' : 'Mobile app dock'
 	});
 	await nav.getByRole('link', { name: 'Live data' }).click();
-	await expect(page.getByText('Rust API is ready to connect')).toBeVisible();
+	await expect(page.getByText('Convex is ready to link')).toBeVisible();
+	await expect(page.getByText('Rust service', { exact: true })).toBeVisible();
 	await expect(page).toHaveTitle('Live data · Svelte Rust Starter');
 	await page.getByRole('button', { name: 'Switch workspace: Starter workspace' }).click();
 	await expect(page.getByRole('menu')).toBeVisible();

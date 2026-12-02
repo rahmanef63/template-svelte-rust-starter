@@ -10,7 +10,8 @@ for version numbers rather than maintaining another version list here.
 | Framework           | Svelte 5 Runes and SvelteKit                                                               |
 | Language / build    | Strict TypeScript, Vite                                                                    |
 | UI                  | Tailwind CSS 4, source-owned shadcn-svelte, Bits UI and Lucide                             |
-| Backend             | Rust, Axum and SQLite; frontend connection optional                                        |
+| Data and realtime   | Convex with `convex-svelte`; frontend connection optional                                  |
+| Rust service        | Axum and Tokio with committed `backend/Cargo.lock`                                         |
 | Deploy              | Vercel by default; optional Node adapter/container for VPS or Cloud Run                    |
 | Asset tooling       | Development-only resvg renders SVG placeholders to PNG; files are committed                |
 | Verification        | Svelte/TypeScript checks, Prettier, ESLint, Vitest, Playwright and GitHub Actions          |
@@ -31,7 +32,12 @@ the documented toolchain. Adding another package manager or lockfile is not requ
 
 ## Boundaries
 
-The frontend starts without credentials. Cargo locks the backend dependencies and the Rust API runs SQLite migrations at startup.
+The app starts without credentials. Convex generated types are committed; its base
+notes schema is owner-scoped through verified Google identity. Cross-user/tenant sharing
+is product work; local workspace examples do not grant permissions.
+Payment/email transports are disabled building blocks verified with mocked HTTP,
+not complete business flows. Auth and BYOK AI/MCP are implemented opt-ins; additional
+cloud services remain recipes with explicit unsupported resolver states. See [integrations](docs/integrations.md).
 
 shadcn-svelte/Bits UI own accessible controls; shared `app-ui` components own layout;
 feature slices compose them; routes adapt SvelteKit. Public app config and the asset
@@ -39,7 +45,7 @@ catalog drive branding. Private integration config never belongs in browser data
 See [architecture](docs/architecture.md) and [design](DESIGN.md).
 
 Official references: [SvelteKit](https://svelte.dev/docs/kit),
-[Axum](https://docs.rs/axum/latest/axum/),
+[Convex Svelte](https://docs.convex.dev/client/svelte/overview),
 [Bun](https://bun.sh/docs), [shadcn-svelte](https://www.shadcn-svelte.com/docs).
 
 `cookie` is deliberately overridden to 0.7.2 because the current SvelteKit range includes
