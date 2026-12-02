@@ -1,5 +1,13 @@
 # Changelog
 
+## Svelte Rust 0.1.0
+
+- Cloned the SvelteKit application and replaced the backend with Axum and SQLite.
+- Preserved both Google sign-in profiles and moved notes through the SvelteKit server.
+- Added pinned Rust tooling and checks for ownership, HTTP integration and SQLite restart persistence.
+
+## Source template history
+
 Notable template changes follow [Semantic Versioning](https://semver.org/).
 During 0.x, minor releases may change template structure; patch releases are compatible fixes.
 

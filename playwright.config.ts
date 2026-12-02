@@ -12,7 +12,7 @@ export default defineConfig({
 			AI_ENABLED: 'false',
 			MCP_CLIENT_ENABLED: 'false',
 			MCP_SERVER_ENABLED: 'false',
-			PUBLIC_CONVEX_URL: '',
+			RUST_API_URL: '',
 			PUBLIC_SITE_URL: 'https://starter.example',
 			PUBLIC_SEO_INDEXABLE: 'true',
 			PUBLIC_GOOGLE_SITE_VERIFICATION: 'google-test-token',

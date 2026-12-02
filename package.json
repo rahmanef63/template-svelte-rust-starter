@@ -1,22 +1,22 @@
 {
-	"name": "svelte-convex-starter",
+	"name": "svelte-rust-starter",
 	"private": true,
-	"version": "0.6.1",
-	"description": "Svelte 5 Runes, SvelteKit, Bun and Convex starter with typed feature slices and an adaptive app shell.",
+	"version": "0.1.0",
+	"description": "SvelteKit starter with Bun, a Rust Axum API, and SQLite.",
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/rahmanef63/template-svelte-convex-starter.git"
+		"url": "git+https://github.com/rahmanef63/template-svelte-rust-starter.git"
 	},
 	"bugs": {
-		"url": "https://github.com/rahmanef63/template-svelte-convex-starter/issues"
+		"url": "https://github.com/rahmanef63/template-svelte-rust-starter/issues"
 	},
-	"homepage": "https://github.com/rahmanef63/template-svelte-convex-starter#readme",
+	"homepage": "https://github.com/rahmanef63/template-svelte-rust-starter#readme",
 	"keywords": [
 		"svelte",
 		"sveltekit",
 		"bun",
-		"convex",
+		"rust",
 		"typescript",
 		"starter",
 		"template"
@@ -27,7 +27,7 @@
 		"build": "vite build",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync",
-		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc --noEmit -p src/convex && node scripts/version.mjs --check && bun run assets:check",
+		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && node scripts/version.mjs --check && bun run assets:check",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"lint": "prettier --check . && eslint . && bun run lint:svelte5",
 		"lint:svelte5": "node scripts/check-svelte5.mjs",
@@ -39,14 +39,12 @@
 		"test:e2e": "playwright test",
 		"test:dev": "playwright test --config playwright.dev.config.ts",
 		"test": "bun run test:unit",
-		"convex:dev": "convex dev",
-		"convex:codegen": "convex codegen",
-		"build:deploy": "bun scripts/deploy.mjs",
 		"version:bump": "node scripts/version.mjs",
-		"verify": "bun run check && bun run lint && bun run test && bun run build"
+		"verify": "bun run check && bun run lint && bun run test && bun run build",
+		"dev:api": "cargo run --locked --manifest-path backend/Cargo.toml",
+		"test:api": "cargo test --locked --manifest-path backend/Cargo.toml"
 	},
 	"devDependencies": {
-		"@convex-dev/eslint-plugin": "4.0.0",
 		"@eslint/js": "^10.0.1",
 		"@internationalized/date": "^3.12.0",
 		"@playwright/test": "1.62.1",
@@ -58,7 +56,6 @@
 		"@sveltejs/vite-plugin-svelte": "7.3.0",
 		"@tailwindcss/vite": "4.3.3",
 		"@types/node": "^22",
-		"convex-test": "0.0.56",
 		"eslint": "^10.4.1",
 		"eslint-config-prettier": "^10.1.8",
 		"eslint-plugin-svelte": "^3.19.0",
@@ -89,11 +86,10 @@
 		"@ai-sdk/openai": "4.0.60",
 		"@lucide/svelte": "^1.37.0",
 		"@modelcontextprotocol/sdk": "1.30.0",
+		"@opentelemetry/api": "1.10.0",
 		"ai": "7.0.93",
 		"better-auth": "1.7.29",
 		"bits-ui": "2.19.0",
-		"convex": "1.45.0",
-		"convex-svelte": "0.14.0",
 		"jose": "6.2.12",
 		"openid-client": "6.8.8",
 		"posthog-js": "1.456.5",

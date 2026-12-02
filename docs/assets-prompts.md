@@ -9,7 +9,7 @@ Read [the asset workflow](assets.md) first. Approve one mark, then reuse it for 
 - Canvas: 64 × 64
 - Status: placeholder
 
-Create a distinctive simple brand mark for Svelte Convex Starter. Legible at 16px. Flat vector geometry, no text, no fine details. Use #171717. Transparent background.
+Create a distinctive simple brand mark for Svelte Rust Starter. Legible at 16px. Flat vector geometry, no text, no fine details. Use #171717. Transparent background.
 
 ## logo
 
@@ -17,7 +17,7 @@ Create a distinctive simple brand mark for Svelte Convex Starter. Legible at 16p
 - Canvas: 64 × 64
 - Status: placeholder
 
-Use the approved favicon mark for Svelte Convex Starter as the logo symbol. Preserve its exact geometry and colors. Transparent background; no invented wordmark.
+Use the approved favicon mark for Svelte Rust Starter as the logo symbol. Preserve its exact geometry and colors. Transparent background; no invented wordmark.
 
 ## appleIcon
 
@@ -25,7 +25,7 @@ Use the approved favicon mark for Svelte Convex Starter as the logo symbol. Pres
 - Canvas: 180 × 180
 - Status: placeholder
 
-Adapt the approved Svelte Convex Starter mark to an opaque square icon. Keep generous padding. No rounded outer corners baked into the image.
+Adapt the approved Svelte Rust Starter mark to an opaque square icon. Keep generous padding. No rounded outer corners baked into the image.
 
 ## appIcon
 
@@ -33,7 +33,7 @@ Adapt the approved Svelte Convex Starter mark to an opaque square icon. Keep gen
 - Canvas: 192 × 192
 - Status: placeholder
 
-Export the approved Svelte Convex Starter app icon on an opaque background. Same mark and palette as appleIcon.
+Export the approved Svelte Rust Starter app icon on an opaque background. Same mark and palette as appleIcon.
 
 ## maskableIcon
 
@@ -41,7 +41,7 @@ Export the approved Svelte Convex Starter app icon on an opaque background. Same
 - Canvas: 512 × 512
 - Status: placeholder
 
-Create a maskable variant of the approved Svelte Convex Starter app icon. Essential artwork must fit inside the central circle with radius 40% of the canvas.
+Create a maskable variant of the approved Svelte Rust Starter app icon. Essential artwork must fit inside the central circle with radius 40% of the canvas.
 
 ## socialImage
 
@@ -49,7 +49,7 @@ Create a maskable variant of the approved Svelte Convex Starter app icon. Essent
 - Canvas: 1200 × 630
 - Status: placeholder
 
-Create a social sharing illustration for Svelte Convex Starter: A SvelteKit and Bun starter with example screens, Convex setup, and guides for building your application.. Follow the approved brand mark and #171717 palette. Leave safe margins and room for the title. Do not generate text; overlay the exact app name with typography in a design tool after generation.
+Create a social sharing illustration for Svelte Rust Starter: A SvelteKit and Bun starter with example screens, Rust API setup, and guides for building your application.. Follow the approved brand mark and #171717 palette. Leave safe margins and room for the title. Do not generate text; overlay the exact app name with typography in a design tool after generation.
 
 ## hero
 
@@ -57,7 +57,7 @@ Create a social sharing illustration for Svelte Convex Starter: A SvelteKit and 
 - Canvas: 1600 × 900
 - Status: placeholder
 
-Create a product hero illustration for Svelte Convex Starter: A SvelteKit and Bun starter with example screens, Convex setup, and guides for building your application.. Show only capabilities approved in the PRD. Use the approved visual direction and #171717 accent. No fake product screenshots, statistics, testimonials, logos, or text.
+Create a product hero illustration for Svelte Rust Starter: A SvelteKit and Bun starter with example screens, Rust API setup, and guides for building your application.. Show only capabilities approved in the PRD. Use the approved visual direction and #171717 accent. No fake product screenshots, statistics, testimonials, logos, or text.
 
 ## emptyState
 
@@ -65,4 +65,4 @@ Create a product hero illustration for Svelte Convex Starter: A SvelteKit and Bu
 - Canvas: 480 × 320
 - Status: placeholder
 
-Create a quiet empty-state illustration for Svelte Convex Starter. Clear at small sizes, restrained #171717 accent, transparent background, no text or implied error. Match the hero illustration style.
+Create a quiet empty-state illustration for Svelte Rust Starter. Clear at small sizes, restrained #171717 accent, transparent background, no text or implied error. Match the hero illustration style.

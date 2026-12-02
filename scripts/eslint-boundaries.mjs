@@ -3,7 +3,6 @@ import { builtinModules } from 'node:module';
 
 const projectRoot = path.resolve(import.meta.dirname, '..');
 const sliceRoot = path.join(projectRoot, 'slices');
-const convexRoot = path.join(projectRoot, 'src', 'convex');
 const serverRoot = path.join(projectRoot, 'src', 'lib', 'server');
 
 /** @typedef {import('estree').ImportDeclaration | import('estree').ExportNamedDeclaration | import('estree').ExportAllDeclaration | import('estree').ImportExpression} ModuleNode */
@@ -100,20 +99,11 @@ export const runtimeBoundary = {
 		type: 'problem',
 		schema: [],
 		messages: {
-			server:
-				'Browser-capable code cannot import {{source}}. Move runtime work to a server module.',
-			convex: 'Convex runs separately from SvelteKit; do not import {{source}} into Convex.',
-			convexNode: 'Node built-ins require a Convex action module with a "use node" directive.',
-			function:
-				'Call Convex functions through the generated API; do not import backend implementation {{source}}.'
+			server: 'Browser-capable code cannot import {{source}}. Move runtime work to a server module.'
 		}
 	},
 	create(context) {
 		const filename = context.filename;
-		const isConvex = inside(convexRoot, filename);
-		const isNode = context.sourceCode.ast.body.some(
-			(node) => 'directive' in node && node.directive === 'use node'
-		);
 		const isServer =
 			inside(serverRoot, filename) || /(?:\.server|[\\/]\+server)\.[cm]?[jt]s$/.test(filename);
 		/** @param {ModuleNode} node */
@@ -121,40 +111,8 @@ export const runtimeBoundary = {
 			const source = moduleSource(node);
 			if (!source) return;
 			const target = resolveLocal(filename, source);
-			if (isConvex) {
-				if (
-					/^(?:\$(?:app|env|lib|features)(?:\/|$)|\$service-worker$|@sveltejs\/kit(?:\/|$))/.test(
-						source
-					) ||
-					(target &&
-						(inside(serverRoot, target) ||
-							inside(sliceRoot, target) ||
-							inside(path.join(projectRoot, 'src', 'routes'), target) ||
-							/\.svelte$/.test(target)))
-				) {
-					context.report({ node, messageId: 'convex', data: { source } });
-				}
-				if (
-					!isNode &&
-					!typeOnly(node) &&
-					(source.startsWith('node:') || builtinModules.includes(source))
-				) {
-					context.report({ node, messageId: 'convexNode' });
-				}
-				return;
-			}
 			// Erased type imports do not pull private runtime code into a browser bundle.
 			if (typeOnly(node)) return;
-			if (
-				target &&
-				inside(convexRoot, target) &&
-				!/^_generated[\\/](?:api|dataModel)(?:\.[cm]?[jt]s)?$/.test(
-					path.relative(convexRoot, target)
-				)
-			) {
-				context.report({ node, messageId: 'function', data: { source } });
-				return;
-			}
 			if (
 				!isServer &&
 				(/^(?:\$env\/(?:static|dynamic)\/private|\$app\/(?:server|env\/private))(?:\/|$)/.test(
@@ -162,7 +120,6 @@ export const runtimeBoundary = {
 				) ||
 					source.startsWith('node:') ||
 					builtinModules.includes(source) ||
-					source === 'convex/server' ||
 					(target &&
 						(inside(serverRoot, target) ||
 							/(?:\.server|[\\/]\+server)(?:\.[cm]?[jt]s)?$/.test(target))))

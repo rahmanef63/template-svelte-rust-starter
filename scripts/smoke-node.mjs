@@ -13,7 +13,7 @@ const child = spawn(process.execPath, ['build'], {
 		ORIGIN: origin,
 		PUBLIC_SITE_URL: origin,
 		PUBLIC_SEO_INDEXABLE: 'false',
-		PUBLIC_CONVEX_URL: '',
+		RUST_API_URL: '',
 		AUTH_ENABLED: 'false',
 		AI_ENABLED: 'false',
 		MCP_CLIENT_ENABLED: 'false',

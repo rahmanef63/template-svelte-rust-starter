@@ -26,8 +26,10 @@ test-results
 playwright-report
 blob-report
 coverage
-.convex
 *.tsbuildinfo
 
 # Local MSO runtime state — never commit
 .mso/
+
+/backend/target/
+/data/

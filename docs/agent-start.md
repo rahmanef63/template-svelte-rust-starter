@@ -36,7 +36,7 @@ Keep the unlinked frontend usable until the product deliberately requires authen
 ## Build and hand over
 
 Implement one complete journey in a root slice, with thin routes and backend permission
-checks. Read [Svelte](svelte-best-practices.md) or [Convex](convex-best-practices.md) guidance
+checks. Read [Svelte](svelte-best-practices.md) or [Rust](architecture.md#rust-and-authorization) guidance
 for the affected code. Include empty, denied, failed and retry states with the main outcome.
 
 Run the relevant checks and [release checklist](../CHECKLIST.md) when releasing. Update

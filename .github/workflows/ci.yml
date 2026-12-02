@@ -28,11 +28,15 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
+      - run: rustup show
+      - run: cargo fmt --check --manifest-path backend/Cargo.toml
+      - run: cargo clippy --locked --manifest-path backend/Cargo.toml --all-targets -- -D warnings
+      - run: bun run test:api
       - run: bun run verify
       - run: bunx playwright install --with-deps chromium
       - run: bun run test:e2e
       - run: bun run test:dev
-      - run: bun run build && node scripts/smoke-node.mjs
+      - run: bun run build && node scripts/smoke-node.mjs && node scripts/smoke-rust.mjs
         env:
           DEPLOY_TARGET: node
       - run: bun run build && node scripts/smoke-cloudflare.mjs && bun run wrangler deploy --dry-run

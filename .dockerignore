@@ -6,7 +6,6 @@ build
 .vercel
 .netlify
 .wrangler
-.convex
 test-results
 playwright-report
 blob-report
@@ -17,3 +16,6 @@ coverage
 *.tsbuildinfo
 
 .output
+
+/backend/target/
+/data/

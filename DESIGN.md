@@ -49,7 +49,7 @@ product choice; ordinary local labels do not all need to become global configura
 
 | Situation                                        | Useful copy                                                                  |
 | ------------------------------------------------ | ---------------------------------------------------------------------------- |
-| Developer starter with a URL but no response yet | "Convex URL configured. Check the result below to confirm the connection."   |
+| Developer starter with a URL but no response yet | "Rust API configured. Check the result below to confirm the connection."     |
 | Settings example without persistence             | "This is a local preview. Changes reset when you leave this page or reload." |
 | Product save failed and input is retained        | "Changes could not be saved. Your entries are still here. Try again."        |
 | Verified successful product save                 | "Changes saved."                                                             |

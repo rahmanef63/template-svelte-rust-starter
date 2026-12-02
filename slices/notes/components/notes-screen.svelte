@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { env } from '$env/dynamic/public';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import NotesEditor from './notes-editor.svelte';
@@ -15,8 +14,8 @@
 		<Card.Content class="space-y-3">
 			{#if !page.data.auth.enabled}
 				<p class="text-sm text-muted-foreground">
-					Sign-in is not configured. Enable Google sign-in and connect a Convex deployment to use
-					this example.
+					Sign-in is not configured. Enable Google sign-in and configure the Rust API to use this
+					example.
 				</p>
 			{:else if !page.data.auth.session}
 				<p class="text-sm text-muted-foreground">Sign in with Google to open your notes.</p>
@@ -28,15 +27,15 @@
 				<form action="/auth/logout" method="POST">
 					<Button type="submit" variant="outline">Sign out</Button>
 				</form>
-				{#if !env.PUBLIC_CONVEX_URL}
+				{#if !page.data.backend.notes}
 					<p class="text-sm text-muted-foreground">
-						Connect a Convex deployment before saving notes.
+						Configure the Rust API and its service token before saving notes.
 					</p>
 				{/if}
 			{/if}
 		</Card.Content>
 	</Card.Root>
-	{#if page.data.auth.session && env.PUBLIC_CONVEX_URL}
+	{#if page.data.auth.session && page.data.backend.notes}
 		<NotesEditor />
 	{/if}
 </div>

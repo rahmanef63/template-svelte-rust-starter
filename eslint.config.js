@@ -5,15 +5,12 @@ import svelte from 'eslint-plugin-svelte';
 import { defineConfig, includeIgnoreFile } from 'eslint/config';
 import globals from 'globals';
 import ts from 'typescript-eslint';
-import convex from '@convex-dev/eslint-plugin';
 import { runtimeBoundary, sliceBoundary } from './scripts/eslint-boundaries.mjs';
-import { noConvexCollect } from './scripts/eslint-convex.mjs';
 
 const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 
 export default defineConfig(
 	includeIgnoreFile(gitignorePath),
-	{ ignores: ['src/convex/_generated/**'] },
 	js.configs.recommended,
 	ts.configs.recommended,
 	svelte.configs.recommended,
@@ -26,8 +23,7 @@ export default defineConfig(
 			starter: {
 				rules: {
 					'slice-boundaries': sliceBoundary,
-					'runtime-boundaries': runtimeBoundary,
-					'no-convex-collect': noConvexCollect
+					'runtime-boundaries': runtimeBoundary
 				}
 			}
 		},
@@ -61,19 +57,6 @@ export default defineConfig(
 			'@typescript-eslint/only-throw-error': 'error',
 			'@typescript-eslint/prefer-promise-reject-errors': 'error',
 			'@typescript-eslint/switch-exhaustiveness-check': 'error'
-		}
-	},
-	{
-		files: ['src/convex/**/*.ts'],
-		ignores: ['**/*.{test,spec}.ts', '**/*.d.ts'],
-		plugins: { '@convex-dev': convex },
-		rules: {
-			'@convex-dev/no-old-registered-function-syntax': 'error',
-			'@convex-dev/require-args-validator': 'error',
-			'@convex-dev/explicit-table-ids': 'error',
-			'@convex-dev/no-filter-in-query': 'error',
-			'starter/no-convex-collect': 'error',
-			'@convex-dev/no-schema-import-cycle': 'error'
 		}
 	},
 	{

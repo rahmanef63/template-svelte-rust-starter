@@ -16,7 +16,7 @@ page only when session sign-in is unavailable. Never put it in a `PUBLIC_` varia
 Provider API keys and MCP credentials are supplied separately by the user, with every
 request. Password inputs and chat history live only in the mounted page's memory;
 clearing the page or navigating away removes them. The starter does not write these
-values to cookies, browser storage, Convex, analytics or logs. Requests pass through the
+values to cookies, browser storage, the notes API, analytics or logs. Requests pass through the
 application server to the selected service. Use a trusted HTTPS deployment and disable
 request-body/authorization-header logging in hosting, proxies and observability tools.
 The remote provider's own retention and billing policies still apply.
@@ -155,7 +155,7 @@ between 32 and 4,096 characters. An external MCP client connects to
 The official SDK's
 [Web Standard server transport](https://ts.sdk.modelcontextprotocol.io/server) runs
 statelessly and advertises one tool: `starter_status`, with an empty argument object.
-It returns package name, version and the configured backend type `convex`; it does not
+It returns package name, version and the configured backend type `rust`; it does not
 check deployment health or expose environment values, users or business data. The
 endpoint requires constant-time bearer verification and rate limiting. If an Origin
 header is present, it must match `PUBLIC_SITE_URL`; non-browser MCP clients may omit it.

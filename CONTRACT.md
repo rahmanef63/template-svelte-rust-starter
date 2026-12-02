@@ -6,8 +6,8 @@ application. Detailed implementation guidance lives in [architecture](docs/archi
 
 ## Current baseline
 
-- One SvelteKit app uses Svelte 5 Runes and Bun. `bun.lock` is the only package lockfile.
-- Convex is the default backend; its frontend connection is optional. A clean clone
+- The SvelteKit app uses Svelte 5 Runes and Bun. The Rust API uses Cargo. Commit `bun.lock` and `backend/Cargo.lock`.
+- Axum and SQLite are the default backend. The frontend can boot before the API starts. A clean clone
   starts without credentials. Status metadata is public; notes require backend ownership checks.
 - Feature UI lives in root `slices/<slug>/`; cross-slice imports use `$features/<slug>`
   barrels. Routes are thin framework adapters; the existing app page family uses one registry.
@@ -29,9 +29,9 @@ application. Detailed implementation guidance lives in [architecture](docs/archi
 | Feature definitions and navigation  | Slice definitions and `slices/app-shell/registry.ts`                    |
 | Theme and reusable UI               | `src/routes/layout.css`, `src/lib/components/`                          |
 | Assets and generation inputs        | `assets.config.ts`; outputs follow [assets.md](docs/assets.md)          |
-| Backend schema and API              | `src/convex/`; `_generated/` is CLI-produced and committed              |
+| Backend schema and API              | `backend/src/`, `backend/migrations/` and `src/lib/backend.ts`          |
 | Private integration selection       | `src/lib/server/integrations/config.ts`                                 |
-| Authentication                      | `src/lib/server/auth/`, `src/convex/auth.config.ts`                     |
+| Authentication                      | `src/lib/server/auth/` and the Rust service credential                  |
 | AI/MCP selection and request access | `src/lib/server/ai/`, `src/lib/server/mcp/`, `src/lib/server/access.ts` |
 | Environment requirements            | `.env.example`, [consumer matrix](docs/environment.md)                  |
 
@@ -51,11 +51,10 @@ Public config, assets, prompts and browser data contain no secrets. Immutable sh
 configuration is allowed; mutable user/session state shared across server requests is not.
 The bounded burst limiter is a documented exception for hashed counters only, not a session
 or credential store; multi-instance deployments need an external rate limit.
-SvelteKit server modules and Convex actions use the environment of their executing runtime.
-Convex imports cannot depend on SvelteKit aliases or environment modules. BYOK keys and
+SvelteKit uses a private origin to call Rust. The browser uses same-origin SvelteKit endpoints. The Rust API verifies the service credential and enforces identity ownership. BYOK keys and
 chat history stay in current request/tab memory. Tool output is untrusted data; MCP calls
 require configured endpoint/tool allowlists and explicit review, never automatic model execution. See the focused
-[Svelte](docs/svelte-best-practices.md) and [Convex](docs/convex-best-practices.md) rules.
+[Svelte](docs/svelte-best-practices.md) and [Rust](docs/architecture.md#rust-and-authorization) rules.
 
 ## Adapting this contract to a product
 

@@ -7,7 +7,6 @@ import {
 	clearSession,
 	consumeTransaction,
 	establishSession,
-	getConvexToken,
 	readSession,
 	requireSession,
 	saveTransaction
@@ -38,7 +37,7 @@ function event() {
 	} as unknown as RequestEvent['cookies'];
 	return {
 		cookies,
-		request: new Request(`${publicEnv.PUBLIC_SITE_URL}/auth/token`),
+		request: new Request(`${publicEnv.PUBLIC_SITE_URL}/apps/notes`),
 		url: new URL(publicEnv.PUBLIC_SITE_URL),
 		values,
 		set
@@ -102,7 +101,6 @@ test('session cookies are encrypted, bounded and separate from the safe server s
 		email: 'member@example.com',
 		expiresAt: expect.any(Number)
 	});
-	expect(await getConvexToken(current)).toBe('test-id-token');
 	clearSession(current, config());
 	expect(await readSession(current)).toBeNull();
 });
@@ -123,16 +121,24 @@ test('tampered cookies and a consumed login transaction cannot establish an iden
 test('refresh preserves the absolute one-hour session limit and failure clears the session', async () => {
 	vi.useFakeTimers();
 	const current = event();
-	await establishSession(current, config(), tokens());
+	await establishSession(current, config(), {
+		...tokens(),
+		idTokenExpiresAt: Math.floor(Date.now() / 1000) + 120
+	});
 	const expiresAt = (await readSession(current))!.expiresAt;
 	vi.mocked(refreshIdentity).mockResolvedValue({ ...tokens(), idToken: 'new-id-token' });
-	expect(await getConvexToken(current, { forceRefreshToken: true })).toBe('new-id-token');
+	vi.setSystemTime(Date.now() + 61_000);
+	expect((await readSession(current))?.expiresAt).toBe(expiresAt);
+	expect(refreshIdentity).toHaveBeenCalledOnce();
 	expect((await readSession(current))!.expiresAt).toBe(expiresAt);
 	vi.setSystemTime(expiresAt + 1000);
 	expect(await readSession(current)).toBeNull();
-	await establishSession(current, config(), tokens());
+	await establishSession(current, config(), {
+		...tokens(),
+		idTokenExpiresAt: Math.floor(Date.now() / 1000) + 30
+	});
 	vi.mocked(refreshIdentity).mockRejectedValue(new Error('revoked'));
-	expect(await getConvexToken(current, { forceRefreshToken: true })).toBeNull();
+	expect(await readSession(current)).toBeNull();
 	expect(current.values.has('__Host-starter-session')).toBe(false);
 });
 
@@ -145,7 +151,7 @@ test('large refresh credentials are omitted and expired nonrenewable sessions re
 		idTokenExpiresAt: Math.floor(Date.now() / 1000) + 120
 	};
 	await establishSession(current, config(), identity);
-	expect(await getConvexToken(current, { forceRefreshToken: true })).toBe(identity.idToken);
+	expect(await readSession(current)).toMatchObject({ subject: identity.subject });
 	expect(refreshIdentity).not.toHaveBeenCalled();
 	vi.setSystemTime(Date.now() + 121_000);
 	expect(await readSession(current)).toBeNull();

@@ -1,9 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { RequestEvent } from '@sveltejs/kit';
-import { POST as token } from '../../../routes/auth/token/+server';
 import { POST as logout } from '../../../routes/auth/logout/+server';
 import { GET as callback } from '../../../routes/auth/callback/+server';
-import { authConfiguration, establishSession } from './session';
 
 const { privateEnv, publicEnv } = vi.hoisted(() => ({
 	privateEnv: {} as Record<string, string>,
@@ -12,33 +10,19 @@ const { privateEnv, publicEnv } = vi.hoisted(() => ({
 vi.mock('$env/dynamic/private', () => ({ env: privateEnv }));
 vi.mock('$env/dynamic/public', () => ({ env: publicEnv }));
 
-function event<Route extends '/auth/token' | '/auth/logout' | '/auth/callback'>(
+function event<Route extends '/auth/logout' | '/auth/callback'>(
 	path: Route,
-	origin = publicEnv.PUBLIC_SITE_URL,
-	body: unknown = {},
-	search = ''
+	origin = publicEnv.PUBLIC_SITE_URL
 ) {
-	const values = new Map<string, string>();
-	const url = new URL(path + search, publicEnv.PUBLIC_SITE_URL);
-	const get = path.startsWith('/auth/callback');
+	const url = new URL(path, origin || publicEnv.PUBLIC_SITE_URL);
 	return {
 		url,
 		request: new Request(
 			url,
-			get
-				? {}
-				: {
-						method: 'POST',
-						headers: { origin, 'content-type': 'application/json' },
-						body: JSON.stringify(body)
-					}
+			path === '/auth/callback' ? {} : { method: 'POST', headers: { origin } }
 		),
 		setHeaders: vi.fn(),
-		cookies: {
-			get: (name: string) => values.get(name),
-			set: (name: string, value: string) => values.set(name, value),
-			delete: (name: string) => values.delete(name)
-		}
+		cookies: { get: vi.fn(), set: vi.fn(), delete: vi.fn() }
 	} as unknown as RequestEvent<Record<string, never>, Route>;
 }
 
@@ -51,39 +35,16 @@ beforeEach(() => {
 	});
 });
 
-test('token and sign-out reject cross-origin requests, including requests with no Origin', async () => {
-	await expect(token(event('/auth/token', 'https://attacker.example'))).rejects.toMatchObject({
-		status: 403
-	});
-	expect(() => logout(event('/auth/logout', 'https://attacker.example'))).toThrow();
-	await expect(token(event('/auth/token', ''))).rejects.toMatchObject({ status: 403 });
-});
-
-test('token responses are uncached and release only an ID token to a same-origin signed-in browser', async () => {
-	const current = event('/auth/token');
-	const config = authConfiguration();
-	if (!config.enabled) throw new Error('Test auth disabled.');
-	await establishSession(current, config, {
-		subject: 'member',
-		idToken: 'test-id-token',
-		idTokenExpiresAt: Math.floor(Date.now() / 1000) + 3600,
-		refreshToken: 'private-refresh'
-	});
-	const response = await token(current);
-	expect(response.headers.get('cache-control')).toBe('no-store');
-	expect(await response.json()).toEqual({ idToken: 'test-id-token' });
-	await expect(
-		token(event('/auth/token', undefined, { forceRefreshToken: 'yes' }))
-	).rejects.toMatchObject({ status: 400 });
-	await expect(token(event('/auth/token', undefined, { unknown: true }))).rejects.toMatchObject({
-		status: 400
-	});
+test('sign-out requires the app origin and clears the same-origin session', () => {
+	expect(() => logout(event('/auth/logout', 'https://other.example'))).toThrow();
+	expect(() => logout(event('/auth/logout', ''))).toThrow();
+	const current = event('/auth/logout');
+	expect(() => logout(current)).toThrow();
+	expect(current.cookies.delete).toHaveBeenCalledWith('__Host-starter-session', expect.any(Object));
 });
 
 test('disabled auth and callbacks without a login transaction fail closed', async () => {
-	await expect(
-		callback(event('/auth/callback', undefined, {}, '?code=unexpected&state=unexpected'))
-	).rejects.toMatchObject({ status: 400 });
+	await expect(callback(event('/auth/callback'))).rejects.toMatchObject({ status: 400 });
 	privateEnv.AUTH_ENABLED = 'false';
-	await expect(token(event('/auth/token'))).rejects.toMatchObject({ status: 404 });
+	await expect(callback(event('/auth/callback'))).rejects.toMatchObject({ status: 404 });
 });

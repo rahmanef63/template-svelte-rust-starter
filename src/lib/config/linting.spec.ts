@@ -31,9 +31,6 @@ test('browser boundaries reject private imports, re-exports and literal dynamic 
 		"import { env } from '$app/env/private';",
 		"import { readFile } from 'node:fs/promises';",
 		"import { readFile } from 'fs/promises';",
-		"import { query } from 'convex/server';",
-		"await import('../convex/starter');",
-		"import { query } from '../convex/_generated/server';",
 		"import raw from '$lib/server/secrets.ts?raw';"
 	]) {
 		const messages = boundaries(code);
@@ -42,13 +39,12 @@ test('browser boundaries reject private imports, re-exports and literal dynamic 
 	}
 });
 
-test('server modules, generated client API and erased type imports remain usable', () => {
+test('server modules and erased type imports remain usable', () => {
 	for (const [code, filename] of [
 		["import { env } from '$env/dynamic/private';", 'src/hooks.server.ts'],
 		["import { env } from '$env/static/private';", 'src/routes/example/+server.ts'],
 		["import { env } from '$env/dynamic/private';", 'src/routes/example/+page.server.ts'],
 		["import { createHash } from 'node:crypto';", 'src/lib/server/example.ts'],
-		["import { api } from '../convex/_generated/api';", 'src/lib/example.ts'],
 		["import type { Session } from '$lib/server/session';", 'src/lib/example.ts'],
 		["import { type Session } from '$lib/server/session';", 'src/lib/example.ts'],
 		["export type { Session } from '$lib/server/session';", 'src/lib/example.ts'],
@@ -56,29 +52,6 @@ test('server modules, generated client API and erased type imports remain usable
 		["import { name } from './config/app';", 'src/lib/example.ts']
 	]) {
 		expect(boundaries(code, filename), code).toEqual([]);
-	}
-});
-
-test('Convex rejects SvelteKit dependencies and requires Node action runtime for built-ins', () => {
-	for (const code of [
-		"import { env } from '$env/static/public';",
-		"import type { Config } from '$lib/config/app';",
-		"export * from '$app/environment';",
-		"await import('../lib/server/integrations/email');",
-		'await import(`../../slices/dashboard`);',
-		"import { redirect } from '@sveltejs/kit';",
-		"import { createHash } from 'node:crypto';"
-	]) {
-		expect(boundaries(code, 'src/convex/example.ts'), code).toHaveLength(1);
-	}
-	for (const code of [
-		"import { query } from './_generated/server';",
-		"import { v } from 'convex/values';",
-		"import manifest from '../../version.json';",
-		"'use node'; import { createHash } from 'node:crypto';",
-		"import type { Buffer } from 'node:buffer';"
-	]) {
-		expect(boundaries(code, 'src/convex/example.ts'), code).toEqual([]);
 	}
 });
 
@@ -160,56 +133,4 @@ test('Svelte snippets allow explicit unused arguments without ignoring unused lo
 	expect(await lint('<script lang="ts">const _unused = 1;</script><p>Example</p>', file)).toContain(
 		'@typescript-eslint/no-unused-vars'
 	);
-});
-
-test('Convex query rules distinguish database builders from bounded reads and ordinary arrays', async () => {
-	const file = 'src/convex/starter.ts';
-	const prefix =
-		"import type { GenericDatabaseReader, GenericDataModel } from 'convex/server'; declare const db: GenericDatabaseReader<GenericDataModel>;";
-	expect(
-		await lint(
-			`${prefix} export async function list() { return db.query('messages').collect(); }`,
-			file
-		)
-	).toContain('starter/no-convex-collect');
-	expect(
-		await lint(
-			`${prefix} export async function list() { const selected = db.query('messages').withIndex('by_owner', q => q.eq('owner', 'me')); return selected['collect'](); }`,
-			file
-		)
-	).toContain('starter/no-convex-collect');
-	expect(
-		await lint(
-			`${prefix} export async function list() { return db.query('messages').filter(q => q.eq(q.field('owner'), 'me')).take(10); }`,
-			file
-		)
-	).toContain('@convex-dev/no-filter-in-query');
-	expect(
-		await lint(
-			`${prefix} export async function list() { const rows = await db.query('messages').take(10); return rows.filter(row => row.owner === 'me'); }`,
-			file
-		)
-	).toEqual([]);
-	expect(
-		await lint(
-			'export const result = [1, 2].filter(value => value > 1); export const bag = { collect: () => [1] }; export const values = bag.collect();',
-			file
-		)
-	).toEqual([]);
-});
-
-test('Convex argument validators are required by the installed official rule', async () => {
-	const file = 'src/convex/starter.ts';
-	expect(
-		await lint(
-			"import { query } from './_generated/server'; export const list = query({ handler: () => null });",
-			file
-		)
-	).toContain('@convex-dev/require-args-validator');
-	expect(
-		await lint(
-			"import { query } from './_generated/server'; export const list = query({ args: {}, handler: () => null });",
-			file
-		)
-	).toEqual([]);
 });

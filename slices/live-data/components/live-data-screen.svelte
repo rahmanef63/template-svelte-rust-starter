@@ -1,23 +1,23 @@
 <script lang="ts">
-	import { env } from '$env/dynamic/public';
+	import { page } from '$app/state';
 	import * as Card from '$lib/components/ui/card';
 	import { Badge } from '$lib/components/ui/badge';
 	import { FeatureGrid, SignalBanner, ViewportSnapSection } from '$lib/components/app-ui';
 	import LiveStatus from './live-status.svelte';
-	const configured = Boolean(env.PUBLIC_CONVEX_URL);
+	const configured = $derived(page.data.backend.configured);
 </script>
 
 <div class="space-y-5">
 	{#if configured}
-		<SignalBanner title="Convex URL configured">
-			Check the query result below to confirm that your backend is reachable.
+		<SignalBanner title="Rust API configured">
+			Check the status below to confirm that your backend is reachable.
 		</SignalBanner>
 		<FeatureGrid density="comfortable">
 			<LiveStatus />
 			<Card.Root>
 				<Card.Header
 					><Card.Title>Runtime behavior</Card.Title><Card.Description
-						>Realtime data is a feature capability, not a boot requirement.</Card.Description
+						>SQLite stores data on the Rust server.</Card.Description
 					></Card.Header
 				>
 				<Card.Content class="text-sm leading-6 text-muted-foreground"
@@ -29,28 +29,26 @@
 	{:else}
 		<SignalBanner title="Connect your backend">
 			The frontend works without a backend connection. Follow the steps below when you need data
-			from Convex.
+			from the Rust API.
 		</SignalBanner>
 		<ViewportSnapSection>
 			<FeatureGrid density="comfortable">
 				<Card.Root>
 					<Card.Header>
 						<Card.Title class="flex flex-wrap items-center gap-2"
-							>Convex is ready to link <Badge variant="outline">Not configured</Badge></Card.Title
+							>Rust API is ready to connect <Badge variant="outline">Not configured</Badge
+							></Card.Title
 						>
 						<Card.Description
-							>The frontend still builds cleanly before a Convex deployment exists.</Card.Description
+							>The frontend builds before you start the Rust server.</Card.Description
 						>
 					</Card.Header>
 					<Card.Content class="space-y-3 text-sm text-muted-foreground">
 						<p>
-							Run <code class="rounded bg-muted px-1.5 py-0.5">bunx convex dev</code>, then expose
-							its URL as <code>PUBLIC_CONVEX_URL</code>.
+							Run <code class="rounded bg-muted px-1.5 py-0.5">bun run dev:api</code>, then set
+							<code>RUST_API_URL</code> on the SvelteKit server.
 						</p>
-						<p>
-							Do not reuse another project's deployment merely to make a starter screen look
-							connected.
-						</p>
+						<p>Use a separate SQLite database for each environment.</p>
 					</Card.Content>
 				</Card.Root>
 				<Card.Root>
@@ -60,8 +58,7 @@
 						></Card.Header
 					>
 					<Card.Content class="text-sm leading-6 text-muted-foreground"
-						>Regenerate Convex types after adding functions, and keep growing reads indexed and
-						bounded.</Card.Content
+						>Update the shared response schemas when you change the Rust API.</Card.Content
 					>
 				</Card.Root>
 			</FeatureGrid>

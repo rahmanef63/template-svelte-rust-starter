@@ -131,10 +131,7 @@ export function clearSession(event: AuthEvent, config: AuthConfig) {
 	event.cookies.delete(cookieName(config, 'transaction'), cookieOptions(config));
 }
 
-async function readRecord(
-	event: AuthEvent,
-	forceRefreshToken = false
-): Promise<SessionRecord | null> {
+async function readRecord(event: AuthEvent): Promise<SessionRecord | null> {
 	const config = authConfiguration();
 	if (!config.enabled) return null;
 	const raw = event.cookies.get(cookieName(config, 'session'));
@@ -150,7 +147,7 @@ async function readRecord(
 		clearSession(event, config);
 		return null;
 	}
-	if (record.refreshToken && (forceRefreshToken || record.idTokenExpiresAt <= now + 60)) {
+	if (record.refreshToken && record.idTokenExpiresAt <= now + 60) {
 		try {
 			record = { ...(await refreshIdentity(config, record)), expiresAt: record.expiresAt };
 			await saveRecord(event, config, record);
@@ -186,16 +183,4 @@ export async function requireSession(event: AuthEvent): Promise<Session> {
 	const session = await readSession(event);
 	if (!session) error(401, 'Sign in to continue.');
 	return session;
-}
-
-export async function getConvexToken(
-	event: AuthEvent,
-	options: { forceRefreshToken?: boolean } = {}
-): Promise<string | null> {
-	const config = authConfiguration();
-	if (config.enabled && config.profile === 'better-auth') {
-		const { readBetterAuth } = await import('./better-auth');
-		return (await readBetterAuth(config, event.request))?.idToken ?? null;
-	}
-	return (await readRecord(event, options.forceRefreshToken))?.idToken ?? null;
 }

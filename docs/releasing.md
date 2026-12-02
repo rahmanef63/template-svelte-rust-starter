@@ -45,20 +45,11 @@ For the 0.4 migration from 0.3:
 - Read the canonical `AGENTS.md`, `DESIGN.md` and focused implementation guides. Adapt
   the PRD to the product instead of importing historical example requirements.
 
-The historical 0.4 baseline had an empty Convex schema and added no data migration.
-A generated product with its own tables must review schema and runtime compatibility.
-Provider changes need explicit handling for old transactions, callbacks and identities;
-see [integrations](integrations.md).
+The first Rust release is based on the Svelte Convex Starter. Projects adopting
+it from that template should plan a separate data export and migration if they
+already hold notes. Keep the original database backed up while validating any
+new import.
 
-## Updating from 0.5 to 0.6
-
-The template adds an optional owner-scoped `notes` table and Google auth configuration.
-Review name collisions before merging into a product with existing data. Set matching
-Google client IDs on frontend and Convex only when enabling auth; an unset ID preserves
-the unlinked baseline. Regenerate Convex types after merging schema/functions.
-
-Feature barrels now export metadata and `loadScreen`, not eager screen components.
-Update custom registry entries to the lazy API. New typed lint/import checks can reveal
-existing Promise or boundary issues; fix those boundaries rather than disabling the gate.
-Google settings replace the old auth recipe fields. AI/MCP remain disabled until models,
-endpoints, scopes and credentials are configured. Node hosting is selected at build time.
+Run `bun run verify`, `bun run test:api`, and the frontend and Rust smokes before
+tagging. Back up and test SQLite migrations in staging before upgrading a
+running product.

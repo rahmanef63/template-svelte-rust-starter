@@ -13,7 +13,7 @@ that the template or a generated product has already passed each item.
 - [ ] Assets and prompts are regenerated when config changes; custom assets survive regeneration.
 - [ ] `bun run assets:check` passes; actual artwork is reviewed at small/mobile sizes.
 - [ ] The clean clone builds without secrets and unused integrations remain disabled.
-- [ ] Generated Convex files are current; changed backend functions have development/local smoke evidence.
+- [ ] Cargo.lock is committed. Rust formatting, Clippy, tests, and the API smoke pass.
 - [ ] Environment examples document the executing runtime; no private values reach public files or Git.
 - [ ] Version manifest, package metadata and changelog agree.
 - [ ] README commands and agent guides match implemented behavior and known limitations.
@@ -26,7 +26,7 @@ that the template or a generated product has already passed each item.
 Apply only the rows relevant to the product; record omissions explicitly in its PRD.
 
 - [ ] Acceptance criteria have real evidence, including denied, empty, failed and retry states.
-- [ ] Private Convex functions validate, authorize ownership/tenancy and use bounded/indexed reads.
+- [ ] Private Rust handlers validate payloads, enforce ownership, and use bounded indexed queries.
 - [ ] Auth refresh, sign-out, expired tokens and wrong-owner/tenant denial are tested.
 - [ ] Payment lifecycle passes merchant sandbox tests, including invalid signatures, duplicates,
       reordered events, amount/currency mismatch and timeout reconciliation.
@@ -44,7 +44,7 @@ Mocked transport checks do not complete provider lifecycle rows. Follow the prod
 ## Optional capability acceptance
 
 - [ ] Keep disabled capabilities credential-free and cover denied access before enabling them.
-- [ ] Google: register the exact callback, configure matching Convex audience, test real login,
+- [ ] Google: register the exact callback, configure the Rust service token, test real login,
       refresh/logout and two-user isolation on the selected deployment.
 - [ ] AI/MCP: verify model access, cancellation, provider errors, exact tool review and key
       clearing with a disposable scoped credential; no request-body logging.

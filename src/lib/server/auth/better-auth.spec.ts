@@ -10,7 +10,7 @@ import { resolveAuthConfig } from './config';
 
 afterEach(() => vi.unstubAllGlobals());
 
-test('Better Auth signs in through Google and supplies the existing Convex identity', async () => {
+test('Better Auth signs in through Google and supplies the server-side Google identity', async () => {
 	const origin = 'https://starter.example';
 	const config = resolveAuthConfig({
 		AUTH_ENABLED: 'true',

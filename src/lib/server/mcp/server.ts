@@ -24,7 +24,7 @@ export async function statusMcpResponse(request: Request, parsedBody: unknown) {
 					text: JSON.stringify({
 						name: packageJson.name,
 						version: packageJson.version,
-						backend: 'convex'
+						backend: 'rust'
 					})
 				}
 			]
