@@ -12,7 +12,8 @@ roles, account linking, invitations or an account-deletion workflow.
    `https://your-domain.example/auth/callback`; local development may use
    `http://localhost:5173/auth/callback`. This template cannot provision your consent
    screen, verified domain or credentials.
-2. Set these values on the **SvelteKit server**. Keep all `AUTH_*` values private:
+2. Set these values on the **SvelteKit server**. See the [local](../.env.example)
+   and [Vercel](../.env.vercel.example) examples for formats and sources.
 
    | Variable              | Value                                        |
    | --------------------- | -------------------------------------------- |
@@ -30,7 +31,8 @@ roles, account linking, invitations or an account-deletion workflow.
    bun -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
    ```
 
-3. Set the same `AUTH_CLIENT_ID` on the **Convex deployment**, then deploy its functions.
+3. Set the same `AUTH_CLIENT_ID` on the **Convex deployment** using the
+   [Convex environment example](../.env.convex.example), then deploy its functions.
    Convex needs the public client identifier to verify the token's audience; it does
    **not** need the Google client secret or application session key. Without this ID,
    `src/convex/auth.config.ts` exports an empty provider list. Removing the frontend

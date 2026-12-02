@@ -17,6 +17,8 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+!.env.vercel.example
+!.env.convex.example
 !.env.test
 
 # Vite

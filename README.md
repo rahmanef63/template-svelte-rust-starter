@@ -98,6 +98,15 @@ regeneration preserves it. [Follow the asset workflow](docs/assets.md).
 Public config and asset prompts must never contain credentials or private user data.
 The web manifest supplies install metadata and icons; offline behavior is not included.
 
+## Environment examples
+
+- [Local web app](.env.example) for `.env.local`.
+- [Vercel frontend and build](.env.vercel.example) for Vercel Project Settings → Environment Variables.
+- [Convex backend](.env.convex.example) for the selected Convex deployment's Environment Variables.
+
+Each file shows the expected value format and where to get it. See the
+[environment reference](docs/environment.md) for when each variable is needed.
+
 ## Connect Convex
 
 From a second terminal at the repository root:

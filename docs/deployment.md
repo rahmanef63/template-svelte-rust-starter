@@ -22,8 +22,9 @@ as the root directory. Install with `bun install --frozen-lockfile`; build with
 Select a supported Node major with the minimum patch listed in `engines.node` and
 `.node-version`.
 
-Leave `PUBLIC_CONVEX_URL` unset for the unlinked scaffold or select an already-deployed
-backend. This build does not deploy Convex and needs no credentials for the unlinked app.
+Use [the Vercel environment example](../.env.vercel.example) in your project's
+Environment Variables settings. Leave `PUBLIC_CONVEX_URL` unset for an unlinked deploy
+or set it to an existing Convex deployment URL. This build only deploys the frontend.
 
 ## Standalone Node and Docker
 
@@ -113,21 +114,20 @@ separately and the Worker connects to it over HTTPS.
 
 ## Web and Convex deployment
 
-For linked deployment, create the application's own Convex project and separate
-development/production deployments. In Vercel Production, set that deployment's
-`CONVEX_DEPLOY_KEY` and use `bun run build:deploy` as the build command.
+For a linked deployment, use `bun run build:deploy` and the
+[environment mapping](project-blueprint.md). Vercel Preview uses an isolated Convex
+preview key. Staging uses the Vercel Production target of a dedicated Vercel project
+with a deploy key from its own staging Convex project. The product's production
+deployment uses Cloudflare and the product's production Convex project.
 
-The command runs the full offline gate, including a frontend build, before contacting
-Convex. Then `convex deploy` runs the linked web build with `PUBLIC_CONVEX_URL` injected.
-For an explicitly selected Node build, the same command produces `build/`; shipping or
-running that artifact is still the host's deployment step. Remove a manually configured
-URL pointing at another backend. A passing build does not validate provider settings.
+The command runs the offline gate before contacting Convex. Then `convex deploy`
+supplies `PUBLIC_CONVEX_URL` to the web build. The deployment guard checks that the
+logical environment, adapter and key prefix match. The [Vercel environment example](../.env.vercel.example)
+shows where to configure these inputs and how to get them.
 
-The deploy guard requires a preview key in Vercel Preview and a production key in
-Production, rejecting mismatches before remote changes. On other hosts, the operator
-must select the intended deployment key explicitly; the Vercel environment guard does
-not identify those hosts. Prefer separately managed Convex deployment and Node image
-publishing when the hosting pipeline needs that separation.
+For a standalone Node host, deploy Convex independently and set the resulting
+`PUBLIC_CONVEX_URL` on the web app. Use the [standalone Node steps](#standalone-node-and-docker)
+to build and run the frontend.
 
 Use isolated Convex preview backends with preview credentials. If they are unavailable,
 use an unlinked frontend preview. CI receives no production credentials. Keep backend
@@ -135,11 +135,10 @@ keys, provider keys and private data out of untrusted preview environments.
 
 ## Runtime environment and indexing
 
-Set public and private app variables on the frontend host. For Convex actions, configure
-secrets on the intended Convex deployment separately; host variables do not transfer
-there automatically. Consult `.env.example`, the [environment consumer matrix](environment.md),
-and [integrations](integrations.md) for activation requirements. Do not expose resolved
-private config through page data, logs or public endpoints.
+Set frontend variables on the web host. Set backend variables on the intended Convex
+deployment using [the Convex environment example](../.env.convex.example). Consult the
+[environment reference](environment.md) and [integration guide](integrations.md) for
+activation requirements. Keep resolved private config out of page data, logs and public endpoints.
 
 `PUBLIC_SITE_URL` is a public HTTP(S) origin without path, query, fragment or credentials;
 production uses HTTPS. It supplies canonical and absolute social-image URLs. Leave it

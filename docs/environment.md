@@ -1,19 +1,29 @@
 # Environment reference
 
-A clean clone runs without credentials. Copy `.env.example` to `.env.local` only when
-configuring a capability. Frontend hosting, Convex deployments and infrastructure tools
-have separate environments. No secret belongs in a `PUBLIC_` variable or loader result.
+A clean clone runs without credentials. Each example lists value formats and their sources.
+
+| Example                                         | Where to set values                                                                                                                       |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| [`.env.example`](../.env.example)               | Local SvelteKit in `.env.local`. If Convex CLI already created the file, add the entries you need.                                        |
+| [`.env.vercel.example`](../.env.vercel.example) | [Vercel dashboard](https://vercel.com/dashboard) → Project → Settings → Environment Variables. Select the appropriate Vercel environment. |
+| [`.env.convex.example`](../.env.convex.example) | [Convex dashboard](https://dashboard.convex.dev/) → select the deployment → Settings → Environment Variables.                             |
+
+The provider examples are references for separate dashboards. Store credentials as
+private environment variables. `PUBLIC_` values are visible in the browser.
 
 ## Public settings
 
-| Setting                           | Default | Actual consumer                                                                                                                                    |
-| --------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PUBLIC_CONVEX_URL`               | Empty   | Root layout connects the browser to the selected Convex deployment.                                                                                |
-| `PUBLIC_SITE_URL`                 | Empty   | Canonical/social URLs, auth redirect and API origin checks. HTTPS origin, no path; HTTP loopback allowed locally. Required for auth/AI/MCP client. |
-| `PUBLIC_SEO_INDEXABLE`            | `false` | Metadata and crawler endpoints; true requires an origin. Demo app routes remain noindex.                                                           |
-| `PUBLIC_GOOGLE_SITE_VERIFICATION` | Empty   | Google verification meta content only.                                                                                                             |
-| `PUBLIC_BING_SITE_VERIFICATION`   | Empty   | Bing verification meta content only.                                                                                                               |
-| `PUBLIC_TWITTER_SITE`             | Empty   | Optional `@handle` in Twitter/X metadata.                                                                                                          |
+| Setting                           | Default            | Actual consumer                                                                                                                                    |
+| --------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_CONVEX_URL`               | Empty              | Root layout connects the browser to the selected Convex deployment.                                                                                |
+| `PUBLIC_SITE_URL`                 | Empty              | Canonical/social URLs, auth redirect and API origin checks. HTTPS origin, no path; HTTP loopback allowed locally. Required for auth/AI/MCP client. |
+| `PUBLIC_SEO_INDEXABLE`            | `false`            | Metadata and crawler endpoints; true requires an origin. Demo app routes remain noindex.                                                           |
+| `PUBLIC_GOOGLE_SITE_VERIFICATION` | Empty              | Google verification meta content only.                                                                                                             |
+| `PUBLIC_BING_SITE_VERIFICATION`   | Empty              | Bing verification meta content only.                                                                                                               |
+| `PUBLIC_TWITTER_SITE`             | Empty              | Optional `@handle` in Twitter/X metadata.                                                                                                          |
+| `PUBLIC_POSTHOG_ENABLED`          | `false`            | Enables client-side pageview capture.                                                                                                              |
+| `PUBLIC_POSTHOG_KEY`              | Empty              | Public PostHog project token for pageview capture.                                                                                                 |
+| `PUBLIC_POSTHOG_HOST`             | US Cloud ingestion | HTTPS PostHog ingestion origin for the project's region.                                                                                           |
 
 `src/lib/config/metadata.ts` validates public settings. Preview environments stay noindex.
 Google/Bing tokens are verification content, not API credentials. See
@@ -25,13 +35,14 @@ Google/Bing tokens are verification content, not API credentials. See
 `src/lib/server/auth/config.ts` validates these settings on the SvelteKit server.
 Follow [auth.md](auth.md) for the matching Convex issuer/audience setup and test boundaries.
 
-| Setting               | Default  | Actual consumer                                                                               |
-| --------------------- | -------- | --------------------------------------------------------------------------------------------- |
-| `AUTH_ENABLED`        | `false`  | Enables Google login routes and safe session data.                                            |
-| `AUTH_PROVIDER`       | `google` | Only Google OIDC is implemented; unknown providers fail.                                      |
-| `AUTH_CLIENT_ID`      | Empty    | Google web client ID; must match the Convex application's audience.                           |
-| `AUTH_CLIENT_SECRET`  | Empty    | Private confidential-client credential for code exchange.                                     |
-| `AUTH_SESSION_SECRET` | Empty    | 32 random bytes encoded as base64url; encrypts bounded HTTP-only session/transaction cookies. |
+| Setting               | Default       | Actual consumer                                                                               |
+| --------------------- | ------------- | --------------------------------------------------------------------------------------------- |
+| `AUTH_ENABLED`        | `false`       | Enables Google login routes and safe session data.                                            |
+| `AUTH_PROVIDER`       | `google`      | Identifies the provider. Google is supported by both auth profiles.                           |
+| `AUTH_PROFILE`        | `google-oidc` | Selects the existing OIDC flow or `better-auth`.                                              |
+| `AUTH_CLIENT_ID`      | Empty         | Google web client ID; must match the Convex application's audience.                           |
+| `AUTH_CLIENT_SECRET`  | Empty         | Private confidential-client credential for code exchange.                                     |
+| `AUTH_SESSION_SECRET` | Empty         | 32 random bytes encoded as base64url; encrypts bounded HTTP-only session/transaction cookies. |
 
 Google issuer is fixed by the implemented provider. Legacy recipe placeholders
 `AUTH_ISSUER_URL` and `AUTH_AUDIENCE` are removed; arbitrary issuers are not supported
@@ -95,14 +106,18 @@ own bindings and application integration.
 
 ## Convex deployment
 
-| Setting             | Runtime                        | Consumer                                                             |
-| ------------------- | ------------------------------ | -------------------------------------------------------------------- |
-| `CONVEX_DEPLOYMENT` | CLI-managed local `.env.local` | Selects the linked development deployment.                           |
-| `CONVEX_DEPLOY_KEY` | Hosting/CI secret store        | Deployment script/CLI. Scope preview and production keys separately. |
+| Setting                                                      | Runtime                                        | Consumer                                                                                                      |
+| ------------------------------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `CONVEX_DEPLOYMENT`                                          | CLI-managed local `.env.local`                 | Selects the linked development deployment.                                                                    |
+| `PUBLIC_CONVEX_URL`                                          | Web frontend                                   | Points the browser to a Convex deployment. A linked build supplies it through the CLI.                        |
+| `CONVEX_DEPLOY_KEY`                                          | Hosting/CI secret store                        | Authorizes the linked build to deploy Convex. Scope preview and deployment keys separately.                   |
+| `PROJECT_ENV`, `VERCEL_ENV`                                  | Build host                                     | Logical environment and Vercel's system environment for the deployment guard.                                 |
+| `CONVEX_EXPECTED_DEPLOYMENT`, `CONVEX_PRODUCTION_DEPLOYMENT` | Build host                                     | Expected project or deployment and the production deployment name used to check environment separation.       |
+| `AUTH_CLIENT_ID`                                             | Convex backend deployment and SvelteKit server | Google OAuth web client ID for the same environment. The Convex deployment uses it to verify token audiences. |
 
-Backend settings belong on the corresponding Convex deployment, not only the frontend
-host. Never copy another project's deployment identifiers, secrets or private files into
-a generated repository. Update the example, this table and the actual validator together.
+The [deploy key guide](https://docs.convex.dev/cli/deploy-key-types) explains which key to
+generate. See the [environment mapping](project-blueprint.md) to pair web and Convex
+deployments. Update the relevant example when the application starts consuming a new variable.
 
 ## Rust service
 

@@ -35,7 +35,7 @@ application. Detailed implementation guidance lives in [architecture](docs/archi
 | Private integration selection       | `src/lib/server/integrations/config.ts`                                 |
 | Authentication                      | `src/lib/server/auth/`, `src/convex/auth.config.ts`                     |
 | AI/MCP selection and request access | `src/lib/server/ai/`, `src/lib/server/mcp/`, `src/lib/server/access.ts` |
-| Environment requirements            | `.env.example`, [consumer matrix](docs/environment.md)                  |
+| Environment requirements            | [Examples and consumer matrix](docs/environment.md)                     |
 
 Do not duplicate version pins, menus, brand constants or provider checks in other files.
 Ordinary feature-local copy stays local; sharing configuration does not require turning
