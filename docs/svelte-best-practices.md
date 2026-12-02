@@ -44,7 +44,7 @@ user/session/token state in a mutable server singleton: server modules may serve
 than one user. Use request-scoped data and component context for per-user state. Do
 not assume a component remounts when a route parameter changes.
 
-Keep secrets and provider SDKs in server-only modules. Anything
+Keep secrets and provider SDKs in server-only modules or Convex actions. Anything
 returned by a server loader may reach the browser; return only what the UI needs.
 Access browser APIs only in a browser-safe lifecycle and never during SSR module
 initialization. See [state management](https://svelte.dev/docs/kit/state-management)
@@ -57,10 +57,25 @@ fixed sleeps; see [hydration testing](https://playwright.dev/docs/navigations#hy
 
 ## Data, forms and errors
 
-Use server loaders for request-scoped application data and same-origin API routes
-for browser interactions. Validate HTTP responses at the boundary and present
-loading, empty, permission and failure states. Keep SQL ownership and writes in
-the Rust backend.
+Initialize the Convex client at the existing layout boundary. `useQuery` supplies a
+reactive result; read its data/loading/error states directly instead of adding an
+effect or derived wrapper that refetches. Supply reactive arguments through the
+documented getter when they change. Use the documented SvelteKit SSR helpers only
+where initial server data benefits the route, with request-scoped credentials.
+See [Convex Svelte queries](https://docs.convex.dev/client/svelte/reactivity) and
+[SSR](https://docs.convex.dev/client/svelte/sveltekit-server-rendering).
+
+Use semantic forms, explicit labels and appropriate input types. Validate on the
+server even when the browser checks the same value. Prevent accidental duplicate
+submission, retain recoverable input and connect field errors to their controls.
+SvelteKit form actions suit server form work; Convex mutations suit transactional
+Convex data changes. Do not invent a second API layer just to wrap the same operation.
+See [form actions](https://svelte.dev/docs/kit/form-actions).
+
+Use safe domain errors where a user can recover; keep stack traces, credentials and
+provider payloads off the page. Unknown errors need an actionable fallback, not a
+swallowed catch or unconditional success toast. Log necessary server context without
+personal data. The disabled/unlinked state is distinct from a failed request.
 
 ## Verification
 

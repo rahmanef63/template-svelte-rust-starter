@@ -18,7 +18,7 @@ conversation history is supporting context, not a substitute for current files.
 | ---------------------------------- | ------------------------------------------------------------------------ |
 | Feature and runtime boundaries     | [Architecture](docs/architecture.md)                                     |
 | Components, routes and state       | [Svelte](docs/svelte-best-practices.md)                                  |
-| Schema, functions and private data | [Rust backend](docs/architecture.md#rust-and-authorization)              |
+| Schema, functions and private data | [Convex](docs/convex-best-practices.md)                                  |
 | Layout, accessibility and identity | [Design](DESIGN.md), [assets](docs/assets.md)                            |
 | Payment, email, auth or cloud      | [Integrations](docs/integrations.md), [environment](docs/environment.md) |
 | Auth, private notes, AI or MCP     | [Auth](docs/auth.md), [AI/MCP](docs/ai-mcp.md)                           |

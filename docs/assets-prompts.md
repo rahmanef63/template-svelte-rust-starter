@@ -49,7 +49,7 @@ Create a maskable variant of the approved Svelte Rust Starter app icon. Essentia
 - Canvas: 1200 × 630
 - Status: placeholder
 
-Create a social sharing illustration for Svelte Rust Starter: A SvelteKit and Bun starter with example screens, Rust API setup, and guides for building your application.. Follow the approved brand mark and #171717 palette. Leave safe margins and room for the title. Do not generate text; overlay the exact app name with typography in a design tool after generation.
+Create a social sharing illustration for Svelte Rust Starter: A SvelteKit and Bun starter with Convex realtime data, a Rust service, and guides for building your application.. Follow the approved brand mark and #171717 palette. Leave safe margins and room for the title. Do not generate text; overlay the exact app name with typography in a design tool after generation.
 
 ## hero
 
@@ -57,7 +57,7 @@ Create a social sharing illustration for Svelte Rust Starter: A SvelteKit and Bu
 - Canvas: 1600 × 900
 - Status: placeholder
 
-Create a product hero illustration for Svelte Rust Starter: A SvelteKit and Bun starter with example screens, Rust API setup, and guides for building your application.. Show only capabilities approved in the PRD. Use the approved visual direction and #171717 accent. No fake product screenshots, statistics, testimonials, logos, or text.
+Create a product hero illustration for Svelte Rust Starter: A SvelteKit and Bun starter with Convex realtime data, a Rust service, and guides for building your application.. Show only capabilities approved in the PRD. Use the approved visual direction and #171717 accent. No fake product screenshots, statistics, testimonials, logos, or text.
 
 ## emptyState
 

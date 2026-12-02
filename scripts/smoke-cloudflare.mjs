@@ -23,7 +23,7 @@ const child = spawn(
 		'--var',
 		'PUBLIC_SEO_INDEXABLE:false',
 		'--var',
-		'RUST_API_URL:',
+		'PUBLIC_CONVEX_URL:',
 		'--var',
 		'AUTH_ENABLED:true',
 		'--var',
@@ -96,7 +96,13 @@ try {
 	const callback = await request('/api/auth/callback/google?code=fixture&state=invalid');
 	assert.equal(callback.status, 302);
 	assert.match(callback.headers.get('location') ?? '', /error=/);
-	assert.equal((await request('/api/notes')).status, 401);
+	const token = await request('/auth/token', {
+		method: 'POST',
+		headers: { origin, 'content-type': 'application/json' },
+		body: '{}'
+	});
+	assert.equal(token.status, 200);
+	assert.deepEqual(await token.json(), { idToken: null });
 	const ai = await request('/api/ai/config');
 	assert.deepEqual(await ai.json(), {
 		ai: { enabled: false, providers: [] },

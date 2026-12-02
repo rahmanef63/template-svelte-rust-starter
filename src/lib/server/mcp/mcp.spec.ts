@@ -153,5 +153,5 @@ test('official stateless MCP server advertises only read-only template status', 
 		params: { name: 'starter_status', arguments: {} }
 	};
 	const output = await (await statusMcpResponse(request(call), call)).json();
-	expect(JSON.parse(output.result.content[0].text)).toMatchObject({ backend: 'rust' });
+	expect(JSON.parse(output.result.content[0].text)).toMatchObject({ backend: 'convex' });
 });

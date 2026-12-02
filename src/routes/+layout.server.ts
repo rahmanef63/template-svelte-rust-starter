@@ -1,5 +1,5 @@
+import { env } from '$env/dynamic/private';
 import { authConfiguration, readSession } from '$lib/server/auth/session';
-import { backendAvailability } from '$lib/server/backend/client';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async (event) => {
@@ -7,6 +7,6 @@ export const load: LayoutServerLoad = async (event) => {
 	event.setHeaders({ 'cache-control': 'private, no-store' });
 	return {
 		auth: { enabled: authConfiguration().enabled, session: await readSession(event) },
-		backend: backendAvailability()
+		rustConfigured: Boolean(env.RUST_API_URL)
 	};
 };
