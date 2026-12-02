@@ -1,5 +1,11 @@
 # Changelog
 
+## Svelte Rust 0.2.0
+
+- Restored Convex realtime subscriptions, private notes and Google auth integration from the source starter.
+- Kept Rust as a separate Axum service and wired its health endpoint into SvelteKit.
+- Removed SQLite from the current starter. Existing local files are retained.
+
 ## Svelte Rust 0.1.0
 
 - Cloned the SvelteKit application and replaced the backend with Axum and SQLite.

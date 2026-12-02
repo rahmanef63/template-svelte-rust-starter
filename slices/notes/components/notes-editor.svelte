@@ -1,37 +1,16 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { notesList, type Note } from '$lib/backend';
+	import { useAuth, useConvexClient, useQuery } from 'convex-svelte';
+	import { ConvexError } from 'convex/values';
+	import { api } from '../../../src/convex/_generated/api';
+	import type { Id } from '../../../src/convex/_generated/dataModel';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 
-	let notes = $state<Note[]>([]);
-	let loading = $state(true);
-	let loadFailed = $state(false);
-	let signedOut = $state(false);
-
-	async function refresh() {
-		loading = true;
-		loadFailed = false;
-		try {
-			const response = await fetch('/api/notes', { signal: AbortSignal.timeout(6000) });
-			if (response.status === 401) {
-				signedOut = true;
-				notes = [];
-				return;
-			}
-			if (!response.ok) throw new Error('Notes unavailable.');
-			notes = notesList.parse(await response.json());
-		} catch {
-			loadFailed = true;
-		} finally {
-			loading = false;
-		}
-	}
-	onMount(() => {
-		refresh().catch(() => undefined);
-	});
+	const client = useConvexClient();
+	const auth = useAuth();
+	const notes = useQuery(api.notes.list, () => (auth.isAuthenticated ? {} : 'skip'));
 	let body = $state('');
-	let editing = $state<string | null>(null);
+	let editing = $state<Id<'notes'> | null>(null);
 	let pending = $state(false);
 	let failure = $state('');
 	let message = $state('');
@@ -41,23 +20,11 @@
 		body = '';
 		editing = null;
 	}
-	async function change(method: 'POST' | 'PATCH' | 'DELETE', id?: string) {
-		const response = await fetch(id ? `/api/notes/${id}` : '/api/notes', {
-			method,
-			...(method !== 'DELETE'
-				? { headers: { 'content-type': 'application/json' }, body: JSON.stringify({ body }) }
-				: {}),
-			signal: AbortSignal.timeout(6000)
-		});
-		if (response.status === 401) {
-			signedOut = true;
-			notes = [];
-		}
-		if (response.status === 409)
-			throw new Error('This example allows up to 100 notes per account.');
-		if (!response.ok)
-			throw new Error('The note could not be changed. Check your connection and try again.');
-		await refresh();
+	function showError(cause: unknown) {
+		failure =
+			cause instanceof ConvexError && typeof cause.data === 'string'
+				? cause.data
+				: 'The note could not be changed. Check your connection and try again.';
 	}
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
@@ -66,33 +33,36 @@
 		failure = '';
 		message = '';
 		try {
-			await change(editing ? 'PATCH' : 'POST', editing ?? undefined);
+			if (editing) await client.mutation(api.notes.update, { id: editing, body });
+			else await client.mutation(api.notes.create, { body });
 			reset();
 			message = 'Note saved.';
 		} catch (cause) {
-			failure = cause instanceof Error ? cause.message : 'The request failed.';
+			showError(cause);
 		} finally {
 			pending = false;
 		}
 	}
-	async function remove(id: string) {
+	async function remove(id: Id<'notes'>) {
 		if (pending || !window.confirm('Delete this note? This cannot be undone.')) return;
 		pending = true;
 		failure = '';
 		message = '';
 		try {
-			await change('DELETE', id);
+			await client.mutation(api.notes.remove, { id });
 			if (editing === id) reset();
 			message = 'Note deleted.';
 		} catch (cause) {
-			failure = cause instanceof Error ? cause.message : 'The request failed.';
+			showError(cause);
 		} finally {
 			pending = false;
 		}
 	}
 </script>
 
-{#if signedOut}
+{#if auth.isLoading}
+	<p role="status" class="text-sm text-muted-foreground">Checking your sign-in…</p>
+{:else if !auth.isAuthenticated}
 	<div class="space-y-3">
 		<p role="alert" class="text-sm text-destructive">
 			Your session expired or the backend could not verify it. Sign in again to open your notes.
@@ -132,17 +102,17 @@
 			<p role="status" class="mt-3 text-sm text-muted-foreground">{message}</p>
 		</Card.Content>
 	</Card.Root>
-	{#if loading}
+	{#if notes.isLoading}
 		<p role="status" class="text-sm text-muted-foreground">Loading your notes…</p>
-	{:else if loadFailed}
+	{:else if notes.error}
 		<p role="alert" class="text-sm text-destructive">
 			Your notes could not be loaded. Check your connection and sign-in.
 		</p>
-	{:else if notes.length === 0}
+	{:else if notes.data.length === 0}
 		<p class="text-sm text-muted-foreground">You have no notes yet. Save your first draft above.</p>
 	{:else}
 		<ul class="space-y-3" aria-label="Your notes">
-			{#each notes as note (note.id)}
+			{#each notes.data as note (note._id)}
 				<li class="space-y-3 rounded-xl border bg-card p-4">
 					<p class="text-sm wrap-anywhere whitespace-pre-wrap">{note.body}</p>
 					<div class="flex gap-2">
@@ -151,7 +121,7 @@
 							variant="outline"
 							disabled={pending}
 							onclick={() => {
-								editing = note.id;
+								editing = note._id;
 								body = note.body;
 								failure = '';
 								message = '';
@@ -162,7 +132,7 @@
 							type="button"
 							variant="destructive"
 							disabled={pending}
-							onclick={() => remove(note.id)}>Delete</Button
+							onclick={() => remove(note._id)}>Delete</Button
 						>
 					</div>
 				</li>

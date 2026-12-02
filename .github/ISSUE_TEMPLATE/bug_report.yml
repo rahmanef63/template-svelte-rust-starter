@@ -12,6 +12,6 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Template version, Bun and Node versions, OS, browser, and Rust version and whether the API is running.
+      description: Template version, Bun and Node versions, OS, browser, whether Convex is linked, and whether the Rust API is running.
     validations:
       required: true

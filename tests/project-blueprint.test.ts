@@ -7,7 +7,7 @@ const base: BlueprintInput = {
 	productionOrigin: 'https://sample.example.com',
 	stagingOrigin: 'https://staging.sample.example.com',
 	auth: 'google-oidc',
-	rust: true,
+	convex: true,
 	storage: false,
 	analytics: false
 };
@@ -19,15 +19,15 @@ describe('project provisioning blueprint', () => {
 			'https://staging.sample.example.com/auth/callback'
 		);
 		expect(plan.environments[2].hosting).toBe('cloudflare');
-		expect(plan.environments[1].rustService).not.toBe(plan.environments[2].rustService);
+		expect(plan.environments[1].convexProject).not.toBe(plan.environments[2].convexProject);
 		expect(createBlueprint({ ...base, auth: 'better-auth' }).environments[2].redirectUri).toBe(
 			'https://sample.example.com/api/auth/callback/google'
 		);
 	});
 	it('does not include disabled capability tasks or guess provider URLs', () => {
-		const plan = createBlueprint({ ...base, auth: 'none', rust: false });
+		const plan = createBlueprint({ ...base, auth: 'none', convex: false });
 		expect(plan.steps.map((step) => step.id)).not.toContain('google-oauth');
-		expect(plan.steps.map((step) => step.id)).not.toContain('rust');
+		expect(plan.steps.map((step) => step.id)).not.toContain('convex');
 		expect(plan.environments[0].resourceOutputs).toEqual([]);
 		expect(plan.googleBranding).toBeNull();
 		expect(JSON.stringify(plan)).not.toContain('CLIENT_SECRET');
@@ -48,7 +48,7 @@ describe('project provisioning blueprint', () => {
 		expect(stagingQa).toBeGreaterThan(order.indexOf('environment-sync'));
 		for (const step of [
 			'cloudflare-production',
-			'rust-production',
+			'convex-production',
 			'r2-production',
 			'production-environment-sync',
 			'release'
@@ -68,7 +68,7 @@ describe('project provisioning blueprint', () => {
 				for (const step of createBlueprint({
 					...base,
 					auth,
-					rust: enabled,
+					convex: enabled,
 					storage: enabled,
 					analytics: enabled
 				}).steps) {

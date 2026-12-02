@@ -5,7 +5,7 @@ export type BlueprintInput = {
 	productionOrigin: string;
 	stagingOrigin: string;
 	auth: AuthProfile;
-	rust: boolean;
+	convex: boolean;
 	storage: boolean;
 	analytics: boolean;
 };
@@ -27,7 +27,7 @@ function origin(value: string) {
 }
 
 export function createBlueprint(input: BlueprintInput) {
-	const { slug, owner, auth, rust, storage, analytics } = input;
+	const { slug, owner, auth, convex, storage, analytics } = input;
 	if (!/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(slug))
 		throw new Error('Use a lowercase project slug, at most 40 characters.');
 	if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(owner))
@@ -49,35 +49,35 @@ export function createBlueprint(input: BlueprintInput) {
 			origin: 'http://localhost:5173',
 			hosting: 'local',
 			platformEnvironment: 'development',
-			rustService: rust ? slug + '-staging' : null
+			convexProject: convex ? slug + '-staging' : null
 		},
 		{
 			name: 'staging',
 			origin: staging,
 			hosting: 'vercel',
 			platformEnvironment: 'production',
-			rustService: rust ? slug + '-staging' : null
+			convexProject: convex ? slug + '-staging' : null
 		},
 		{
 			name: 'production',
 			origin: production,
 			hosting: 'cloudflare',
 			platformEnvironment: 'worker',
-			rustService: rust ? slug + '-prod' : null
+			convexProject: convex ? slug + '-prod' : null
 		}
 	].map((env) => ({
 		...env,
 		oauthClientName: callback ? slug + '-' + env.name : null,
 		redirectUri: callback ? env.origin + callback : null,
 		publicEnvironment: { PUBLIC_SITE_URL: env.origin, PUBLIC_SEO_INDEXABLE: 'false' },
-		resourceOutputs: rust ? ['rustServiceId', 'rustApiUrl'] : [],
+		resourceOutputs: convex ? ['convexDeploymentId', 'convexUrl'] : [],
 		r2Bucket: storage && env.name !== 'development' ? slug + '-' + env.name + '-assets' : null
 	}));
 	const steps = [
 		{ id: 'brief', mode: 'manual', dependsOn: [] },
 		{ id: 'repository', mode: 'api', dependsOn: ['brief'] },
 		{ id: 'connections', mode: 'manual-assisted', dependsOn: ['brief'] },
-		...(rust ? [{ id: 'rust', mode: 'manual-assisted', dependsOn: ['connections'] }] : []),
+		...(convex ? [{ id: 'convex', mode: 'api', dependsOn: ['connections'] }] : []),
 		{ id: 'vercel-staging', mode: 'api', dependsOn: ['connections', 'repository'] },
 		{ id: 'dns', mode: 'approval', dependsOn: ['vercel-staging'] },
 		...(callback ? [{ id: 'google-oauth', mode: 'manual-assisted', dependsOn: ['dns'] }] : []),
@@ -88,7 +88,7 @@ export function createBlueprint(input: BlueprintInput) {
 			mode: 'approval',
 			dependsOn: [
 				'dns',
-				...(rust ? ['rust'] : []),
+				...(convex ? ['convex'] : []),
 				...(callback ? ['google-oauth'] : []),
 				...(storage ? ['r2'] : []),
 				...(analytics ? ['posthog'] : [])
@@ -102,8 +102,8 @@ export function createBlueprint(input: BlueprintInput) {
 			dependsOn: ['staging-qa', 'connections', 'repository']
 		},
 		{ id: 'production-dns', mode: 'approval', dependsOn: ['cloudflare-production'] },
-		...(rust
-			? [{ id: 'rust-production', mode: 'approval', dependsOn: ['staging-qa', 'connections'] }]
+		...(convex
+			? [{ id: 'convex-production', mode: 'approval', dependsOn: ['staging-qa', 'connections'] }]
 			: []),
 		...(callback
 			? [{ id: 'google-oauth-production', mode: 'manual-assisted', dependsOn: ['production-dns'] }]
@@ -116,7 +116,7 @@ export function createBlueprint(input: BlueprintInput) {
 			mode: 'approval',
 			dependsOn: [
 				'production-dns',
-				...(rust ? ['rust-production'] : []),
+				...(convex ? ['convex-production'] : []),
 				...(callback ? ['google-oauth-production'] : []),
 				...(storage ? ['r2-production'] : []),
 				...(analytics ? ['posthog'] : [])
@@ -143,10 +143,10 @@ export function createBlueprint(input: BlueprintInput) {
 		preview: {
 			hosting: 'vercel',
 			platformEnvironment: 'preview',
-			backend: 'isolated-rust-or-unlinked',
+			backend: 'isolated-or-unlinked',
 			indexable: false
 		},
-		capabilities: { rust, storage, analytics },
+		capabilities: { convex, storage, analytics },
 		steps
 	};
 }

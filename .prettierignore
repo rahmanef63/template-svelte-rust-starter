@@ -10,6 +10,7 @@ bun.lockb
 
 # Miscellaneous
 /static/
+src/convex/_generated/
 
 /backend/target/
 /data/

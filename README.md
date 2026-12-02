@@ -4,9 +4,9 @@
 [![Version](https://img.shields.io/github/package-json/v/rahmanef63/template-svelte-rust-starter)](CHANGELOG.md)
 [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A **Svelte 5 Runes + SvelteKit + Bun + Rust** template with typed feature slices,
+A **SvelteKit + Convex + Rust + Bun** template with typed feature slices,
 an adaptive application shell, shared brand configuration and practical agent guidance.
-Start without credentials; start the Rust API when the product needs data.
+Convex owns persistent data and realtime queries. A separate Rust service is ready for native backend work. Both can be linked independently after the frontend boots.
 
 [Use this template](https://github.com/rahmanef63/template-svelte-rust-starter/generate)
 · [Agent start](docs/agent-start.md) · [PRD template](docs/prd-template.md)
@@ -19,20 +19,22 @@ Start without credentials; start the Rust API when the product needs data.
 - Desktop rail, mobile dock, accessible menu and shared shadcn-svelte/app UI primitives.
 - Public brand configuration, canonical/social metadata and eight replaceable asset placeholders.
 - Asset generation/check commands and brand-aware prompts for final artwork.
-- Rust/Axum health and owner-scoped notes backed by SQLite.
+- Convex subscriptions, committed generated types and owner-scoped notes.
+- Rust/Axum service with a typed health endpoint integrated into the SvelteKit live-data screen.
 - Optional Google sign-in, BYOK chat and manually reviewed MCP calls using maintained SDKs.
 - Lazy feature screens with initial server rendering, dynamic skeletons and safe error recovery.
 - Disabled server transport adapters for basic DOKU Checkout/signature verification and Resend email.
 - Type-aware ESLint/import boundaries, Vitest, Playwright, CI, version checks and MIT licensing.
 
-| Capability     | Included                                                         | Configuration or product acceptance                                                        |
-| -------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Backend / auth | Public status, Google OIDC and owner-scoped notes CRUD           | Rust API origin, a Google web client, and a shared service token for notes.                |
-| AI chatbot     | BYOK OpenAI/Anthropic/Google streaming, cancel and recovery      | Approve current model IDs; users provide their own keys.                                   |
-| MCP            | Official SDK client, manual tool review, read-only status server | Configure private HTTPS aliases and exact tools; Composio direct-tool setup is documented. |
-| Payments       | DOKU transport and signature verification                        | Orders, webhook deduplication, fulfillment and merchant sandbox acceptance.                |
-| Email          | Resend transport with required idempotency key                   | Authorized triggers, verified sender and durable delivery/outbox acceptance.               |
-| Hosting        | Vercel, Cloudflare Workers and Node/container frontend targets   | Run the separate Rust process on a host with persistent storage.                           |
+| Capability     | Included                                                                 | Configuration or product acceptance                                                                 |
+| -------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| Backend / auth | Convex realtime, Google OIDC or Better Auth, and owner-scoped notes CRUD | Own Convex deployment, Google web client and matching audience; tenant sharing is product-specific. |
+| AI chatbot     | BYOK OpenAI/Anthropic/Google streaming, cancel and recovery              | Approve current model IDs; users provide their own keys.                                            |
+| MCP            | Official SDK client, manual tool review, read-only status server         | Configure private HTTPS aliases and exact tools; Composio direct-tool setup is documented.          |
+| Payments       | DOKU transport and signature verification                                | Orders, webhook deduplication, fulfillment and merchant sandbox acceptance.                         |
+| Email          | Resend transport with required idempotency key                           | Authorized triggers, verified sender and durable delivery/outbox acceptance.                        |
+| Rust service   | Axum health and a same-origin SvelteKit request                          | Run the native service locally or on a separate HTTPS host.                                         |
+| Hosting        | Vercel, Cloudflare Workers and Node/container frontend targets           | Configure frontend, Convex, and Rust for each application environment.                              |
 
 All optional capabilities are **disabled by default**. BYOK credentials and conversation
 history stay in current request/tab memory; no shared server key pays for user requests.
@@ -61,7 +63,7 @@ Open [localhost:5173](http://localhost:5173). No environment file is required.
 | ----------------- | --------------------------------------- |
 | `/`               | Starter entry page                      |
 | `/apps/dashboard` | Stack versions and interaction examples |
-| `/apps/live-data` | Rust setup state or live backend status |
+| `/apps/live-data` | Convex realtime and Rust service status |
 | `/apps/notes`     | Google sign-in/setup and private notes  |
 | `/apps/assistant` | Optional BYOK chat and MCP tools        |
 | `/apps/settings`  | Local form state and template version   |
@@ -96,19 +98,41 @@ regeneration preserves it. [Follow the asset workflow](docs/assets.md).
 Public config and asset prompts must never contain credentials or private user data.
 The web manifest supplies install metadata and icons; offline behavior is not included.
 
-## Connect the Rust API
+## Connect Convex
 
-Install Rust with [rustup](https://rust-lang.org/install/) to use the version pinned in
-`rust-toolchain.toml`. From a second terminal at the repository root, run:
+From a second terminal at the repository root:
+
+```sh
+bun run convex:dev
+```
+
+Select **this application's own development deployment** and keep the process running.
+It writes local deployment settings and generates `src/convex/_generated/`. Set the
+printed deployment URL as `PUBLIC_CONVEX_URL` in `.env.local` if the CLI did not add it:
+
+```dotenv
+PUBLIC_CONVEX_URL=https://your-deployment.convex.cloud
+```
+
+Restart the web server and open `/apps/live-data`. The status query returns public
+build metadata. For the authenticated CRUD example, follow [Google auth setup](docs/auth.md)
+and open `/apps/notes`. After changing backend
+functions, run `bun run convex:codegen` and commit the generated types. Read
+[Convex best practices](docs/convex-best-practices.md) before adding private data.
+
+## Connect Rust
+
+Install [Rust with rustup](https://rust-lang.org/install/) to use the toolchain
+pinned in `rust-toolchain.toml`. From another terminal at the repo root:
 
 ```sh
 bun run dev:api
 ```
 
-Set `RUST_API_URL=http://127.0.0.1:8788` in `.env.local`, restart SvelteKit and
-open `/apps/live-data`. The Rust process uses `data/starter.sqlite3` by default
-and applies the checked-in migration at boot. See [Google auth setup](docs/auth.md)
-for private notes and [deployment](docs/deployment.md) for the two runtimes.
+Set `RUST_API_URL=http://127.0.0.1:8788` in the SvelteKit server's `.env.local`,
+then restart the frontend and open `/apps/live-data`. The page checks
+`/api/backend/health`, which calls Axum's `/health` endpoint. Convex supplies
+the page's realtime query and stores private notes separately from the Rust service.
 
 ## Commands and checks
 
@@ -117,7 +141,7 @@ for private notes and [deployment](docs/deployment.md) for the two runtimes.
 | `bun run dev`                                     | Start development server                                       |
 | `bun run check`                                   | Svelte/backend types, version consistency and asset validation |
 | `bun run lint` / `bun run format`                 | Check style and syntax / format files                          |
-| `bun run test:api`                                | Test the Rust API and SQLite ownership rules                   |
+| `bun run test:api`                                | Test the Rust API                                              |
 | `bun run test`                                    | Run Vitest unit tests                                          |
 | `bun run test:e2e`                                | Build and exercise browser flows                               |
 | `bun run test:dev`                                | Check development modules and keyboard navigation              |
@@ -125,6 +149,8 @@ for private notes and [deployment](docs/deployment.md) for the two runtimes.
 | `bun run verify`                                  | Check → lint → unit tests → production build                   |
 | `bun run assets:generate`                         | Generate placeholders/manifests while preserving custom assets |
 | `bun run assets:prompts` / `bun run assets:check` | Generate artwork briefs / validate asset outputs               |
+| `bun run convex:dev` / `bun run convex:codegen`   | Link/watch backend / regenerate API types                      |
+| `bun run build:deploy`                            | Verify, then deploy Convex and build the web app               |
 | `bun run version:bump <MAJOR.MINOR.PATCH>`        | Synchronize release metadata                                   |
 
 Use `bun run test`, not bare `bun test`, because Vitest's Vite/Svelte configuration is
@@ -145,9 +171,11 @@ separate. On Windows, Vercel output needs symlink permission: if builds fail wit
 ## Project map
 
 ```text
+├── backend/                     # Rust/Axum service and Cargo.lock
 ├── assets.config.ts             # public asset catalog and generation briefs
 ├── slices/                      # app shell/registry and feature barrels
 ├── src/
+│   ├── convex/                  # schema, functions and generated API
 │   ├── lib/config/              # public app identity and metadata
 │   ├── lib/server/integrations/ # private config and provider transports
 │   ├── lib/components/          # UI and app layout primitives
@@ -170,7 +198,7 @@ then register it once. [Architecture](docs/architecture.md) explains the boundar
 | Efficient implementation and context    | [Ponytail, Caveman and optional RTK](docs/agent-workflow.md)                                |
 | Requirements and acceptance             | [PRD template](docs/prd-template.md)                                                        |
 | UI, accessibility and interaction       | [DESIGN.md](DESIGN.md)                                                                      |
-| Svelte / Rust implementation            | [Svelte](docs/svelte-best-practices.md), [Rust API](docs/deployment.md)                     |
+| Svelte / Convex implementation          | [Svelte](docs/svelte-best-practices.md), [Convex](docs/convex-best-practices.md)            |
 | Branding and generated artwork          | [Assets](docs/assets.md), [prompts](docs/assets-prompts.md)                                 |
 | Payment, email, auth and cloud          | [Optional integrations](docs/integrations.md), [environment](docs/environment.md)           |
 | Auth and BYOK AI/MCP                    | [Google/notes](docs/auth.md), [AI/MCP and Composio](docs/ai-mcp.md)                         |
@@ -180,7 +208,7 @@ then register it once. [Architecture](docs/architecture.md) explains the boundar
 
 The default adapter targets Vercel; `DEPLOY_TARGET=node` builds a standalone Node app,
 and the Dockerfile supplies a portable nonroot container. Use `bun run verify` for a frontend build or
-the Rust API build and the corresponding frontend adapter for your chosen environment.
+`bun run build:deploy` with correctly scoped Convex keys for a linked deployment.
 Generated repositories have independent histories; review upstream release notes and
 selectively port changes instead of replacing customized product code.
 
@@ -188,9 +216,9 @@ selectively port changes instead of replacing customized product code.
 
 Repository presentation and contributor tooling were informed by
 [dzikrisyairozi/monorepo-fullstack-starter](https://github.com/dzikrisyairozi/monorepo-fullstack-starter).
-This starter started from the Svelte Convex template and uses a Rust API for backend features.
+This variant is based on the Svelte Convex Starter and adds an independent Rust service.
 
 Implementation references: [SvelteKit](https://svelte.dev/docs/kit),
-[Axum](https://docs.rs/axum/latest/axum/),
+[Convex Svelte](https://docs.convex.dev/client/svelte/overview),
 [Bun](https://bun.sh/docs), [shadcn-svelte](https://www.shadcn-svelte.com/docs).
 Licensed under [MIT](LICENSE).

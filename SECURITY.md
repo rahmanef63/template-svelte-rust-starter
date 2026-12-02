@@ -8,8 +8,12 @@ Use [GitHub private vulnerability reporting](https://github.com/rahmanef63/templ
 when available. If it is unavailable, contact the maintainer through the contact information
 on their GitHub profile before sharing sensitive details.
 
-Rust health returns service and SQLite status. Private notes require a valid
-application session and the server credential. Rust checks ownership on every
-note operation. Keep `RUST_API_TOKEN` private on both runtimes, use TLS for hosted
-requests, and restrict write access to the SQLite database and its backups.
-See [auth](docs/auth.md) for the identity boundary.
+The Convex and Rust health endpoints return public template metadata. The notes demo uses
+Convex and checks the authenticated owner on each query and mutation. Configure your chosen
+auth provider and issuer before enabling private notes. Enforce authorization on any new
+private Convex functions and protect additional Rust endpoints according to the data they handle.
+
+`PUBLIC_*` values are browser-visible. Store deployment keys only in the hosting provider's
+secret environment and function secrets on the Convex deployment. Scope production deploy keys
+to Production; previews require their own deployments and keys. Do not run untrusted PR code
+with production credentials.
