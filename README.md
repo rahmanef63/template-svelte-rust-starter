@@ -234,4 +234,4 @@ Licensed under [MIT](LICENSE).
 
 ## Start a product
 
-Preview `bun run scaffold site my-app ../my-app` and add `--write` to create a new directory from committed HEAD. See [profiles and upgrade workflow](docs/project-blueprint.md) for data, rust and demo. For a clean release rehearsal install Chromium, Firefox and WebKit with Playwright and run `bun run verify:release` without deployment credentials.
+Preview `bun run scaffold site my-app ../my-app` and add `--write` to create a new directory from committed HEAD. See [profiles and upgrade workflow](docs/project-blueprint.md) for data, rust and demo. For a clean release rehearsal install cargo-audit 0.23.0, then install Chromium, Firefox and WebKit with Playwright and run `bun run verify:release` without deployment credentials.

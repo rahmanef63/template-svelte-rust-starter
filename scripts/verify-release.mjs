@@ -7,6 +7,8 @@ function run(command, args, target = 'vercel') {
 }
 const manifest = ['--manifest-path', 'backend/Cargo.toml'];
 run('bun', ['install', '--frozen-lockfile']);
+run('bun', ['audit']);
+run('cargo', ['audit', '--file', 'backend/Cargo.lock']);
 run('cargo', ['fmt', '--check', ...manifest]);
 run('cargo', ['clippy', '--locked', ...manifest, '--all-targets', '--', '-D', 'warnings']);
 for (const script of ['test:api', 'verify', 'test:e2e', 'test:dev', 'test:profiles'])
