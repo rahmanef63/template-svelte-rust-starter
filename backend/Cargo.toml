@@ -1,8 +1,9 @@
 [package]
 name = "starter-api"
-version = "0.2.0"
+version = "1.0.0"
 edition = "2024"
 publish = false
+license = "MIT"
 
 [dependencies]
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }

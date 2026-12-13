@@ -34,6 +34,11 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
+      - name: Inventory installed packages and review license exceptions
+        run: |
+          git ls-files | grep -Ei '(auth/|\.spec\.ts$|email|notes|\.env|\.pem|\.key)' || true
+          node -e 'const fs=require("node:fs"); for(const p of fs.globSync("node_modules/**/package.json")) {const d=JSON.parse(fs.readFileSync(p)); if(d.name && d.version && !/^(MIT|ISC|Apache-2.0|BSD-[23]-Clause|0BSD|Unlicense|CC0-1.0|BlueOak-1.0.0|Zlib)$/.test(d.license)) console.log(d.name,String(d.license))}'
+          cargo metadata --locked --format-version 1 --manifest-path backend/Cargo.toml | jq -r '.packages[].license' | sort | uniq -c
       - run: rustup show
       - run: cargo fmt --check --manifest-path backend/Cargo.toml
       - run: cargo clippy --locked --manifest-path backend/Cargo.toml --all-targets -- -D warnings
@@ -126,3 +131,29 @@ jobs:
           trap 'docker stop "$id"' EXIT
           curl --retry 15 --retry-all-errors --retry-delay 1 --max-time 5 -fsS http://127.0.0.1:3199/ > /dev/null || { docker logs "$id"; exit 1; }
           docker exec "$id" node -e 'if (process.getuid() === 0) process.exit(1)'
+  release-review:
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'release/') && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+    steps:
+      - name: Review retained workflow logs and count artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/retained"
+          mkdir -p "$root"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '.artifacts | length'
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" --jq '.workflow_runs[] | select(.status=="completed") | [.id,.conclusion] | @tsv' > "$RUNNER_TEMP/runs"
+          while read -r id conclusion; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/logs" > "$RUNNER_TEMP/run.zip" 2>/dev/null; then
+              unzip -p "$RUNNER_TEMP/run.zip" > "$root/$id.log"
+            else
+              echo "No logs available for $id ($conclusion)"
+            fi
+          done < "$RUNNER_TEMP/runs"
+          echo "Log archives scanned"
+          ls "$root" | wc -l
+          docker run --rm --network none -v "$root:/logs:ro" ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb dir --redact --no-banner /logs

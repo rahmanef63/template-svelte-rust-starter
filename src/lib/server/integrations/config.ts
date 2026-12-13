@@ -10,6 +10,7 @@ export type PaymentConfig =
 			secretKey: string;
 	  };
 export type EmailConfig =
+	| { enabled: true; provider: 'cloudflare'; apiKey: string; accountId: string; from: string }
 	| Disabled
 	| {
 			enabled: true;
@@ -58,6 +59,17 @@ export function resolveIntegration(
 	if (capability === 'email') {
 		if (!enabled(env, 'EMAIL_ENABLED')) return { enabled: false };
 		const provider = env.EMAIL_PROVIDER || 'resend';
+		if (provider === 'cloudflare') {
+			const accountId = required(env, 'CLOUDFLARE_ACCOUNT_ID');
+			if (!/^[a-f0-9]{32}$/i.test(accountId)) throw new Error('Invalid CLOUDFLARE_ACCOUNT_ID');
+			return {
+				enabled: true,
+				provider,
+				accountId,
+				from: required(env, 'EMAIL_FROM'),
+				apiKey: required(env, 'CLOUDFLARE_EMAIL_TOKEN')
+			};
+		}
 		if (provider !== 'resend')
 			throw new Error('Unsupported EMAIL_PROVIDER; implement its adapter before enabling it');
 		return {

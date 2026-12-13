@@ -2,8 +2,8 @@ import { siteOrigin } from '#lib/config/metadata.ts';
 
 export type AuthConfig = {
 	enabled: true;
-	provider: 'google';
-	profile?: 'google-oidc' | 'better-auth';
+	provider: 'google' | 'workos';
+	profile?: 'google-oidc' | 'better-auth' | 'workos';
 	clientId: string;
 	clientSecret: string;
 	sessionKey: Uint8Array;
@@ -18,10 +18,14 @@ export function resolveAuthConfig(
 	const flag = env.AUTH_ENABLED || 'false';
 	if (flag === 'false') return { enabled: false };
 	if (flag !== 'true') throw new Error('AUTH_ENABLED must be true or false.');
-	if ((env.AUTH_PROVIDER || 'google') !== 'google')
+	const provider = env.AUTH_PROVIDER || 'google';
+	if (provider !== 'google' && provider !== 'workos')
 		throw new Error('Unsupported AUTH_PROVIDER; implement and verify its OIDC integration first.');
-	const profile = env.AUTH_PROFILE || 'google-oidc';
-	if (profile !== 'google-oidc' && profile !== 'better-auth')
+	const profile = env.AUTH_PROFILE || (provider === 'workos' ? 'workos' : 'google-oidc');
+	if (provider === 'workos') {
+		if (profile !== 'workos' || !/^client_[a-zA-Z0-9]+$/.test(env.AUTH_CLIENT_ID ?? ''))
+			throw new Error('WorkOS requires AUTH_PROFILE=workos and its client ID.');
+	} else if (profile !== 'google-oidc' && profile !== 'better-auth')
 		throw new Error('AUTH_PROFILE must be google-oidc or better-auth.');
 	const required = (key: string) => {
 		const value = env[key];
@@ -34,7 +38,7 @@ export function resolveAuthConfig(
 	const origin = siteOrigin(required('PUBLIC_SITE_URL'))!;
 	return {
 		enabled: true,
-		provider: 'google',
+		provider,
 		profile,
 		clientId: required('AUTH_CLIENT_ID'),
 		clientSecret: required('AUTH_CLIENT_SECRET'),
