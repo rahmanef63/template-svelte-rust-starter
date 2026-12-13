@@ -1,0 +1,21 @@
+name: Prepare clean history
+on:
+  push:
+    branches: [maintenance/snapshot-d09bc00]
+permissions:
+  contents: write
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Create an unreferenced root commit from the exact reviewed tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/git/commits"
+          tree=$(gh api "$api/d09bc006140cc563fd635a4f96aef8c639803e71" --jq '.tree.sha')
+          jq -n --arg tree "$tree" '{message:"Svelte Rust Starter 1.0.0 — clean baseline",tree:$tree,parents:[],author:{name:"rahmanef63",email:"71124675+rahmanef63@users.noreply.github.com"},committer:{name:"github-actions[bot]",email:"41898282+github-actions[bot]@users.noreply.github.com"}}' | gh api "$api" --method POST --input - > "$RUNNER_TEMP/root.json"
+          jq -e --arg tree "$tree" '.tree.sha == $tree and (.parents | length == 0)' "$RUNNER_TEMP/root.json"
+          jq -r '"ROOT " + .sha + " TREE " + .tree.sha' "$RUNNER_TEMP/root.json"
