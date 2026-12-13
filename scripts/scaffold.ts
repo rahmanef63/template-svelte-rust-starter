@@ -37,7 +37,7 @@ const common = [
 	'src/app.html',
 	'src/app.d.ts',
 	'src/hooks.server.ts',
-	'svelte.config.js',
+	'adapters.js',
 	'tsconfig.json',
 	'wrangler.jsonc',
 	'version.json'
@@ -71,7 +71,7 @@ if (!demo) {
 			version: '0.1.0',
 			packageManager: pkg.packageManager,
 			engines: pkg.engines,
-			overrides: pkg.overrides,
+			overrides: pkg.overrides,imports:pkg.imports,
 			scripts: {
 				dev: 'vite dev',
 				build: 'vite build',
@@ -90,7 +90,7 @@ if (!demo) {
 				'@sveltejs/adapter-vercel',
 				'@sveltejs/adapter-node',
 				'@sveltejs/adapter-cloudflare',
-				'@types/node',
+				'wrangler','@types/node',
 				'typescript',
 				'svelte',
 				'svelte-check',
@@ -102,19 +102,19 @@ if (!demo) {
 			)
 		})
 	);
-	files.set('version.json', json({ version: '0.1.0' }));
+	files.set('src/env.ts',"import {defineEnvVars} from '@sveltejs/kit/env';\nexport const variables=defineEnvVars("+JSON.stringify(data?{PUBLIC_CONVEX_URL:{public:true}}:plan.capabilities.rust?{RUST_API_URL:{}}:{})+");\n");files.set('version.json', json({ version: '0.1.0' }));
 	files.set(
 		'src/lib/config/app.ts',
 		"export const appConfig = {locale:'en',name:" + JSON.stringify(slug) + '} as const;\n'
 	);
 	files.set(
 		'vite.config.ts',
-		"import { sveltekit } from '@sveltejs/kit/vite';\nimport { defineConfig } from 'vite';\nexport default defineConfig({ plugins: [sveltekit()] });\n"
+		"import {deploymentAdapter} from './adapters.js';\nimport { sveltekit } from '@sveltejs/kit/vite';\nimport { defineConfig } from 'vite';\nexport default defineConfig({ plugins: [sveltekit({adapter:deploymentAdapter()})] });\n"
 	);
 	files.set(
 		'src/routes/+page.svelte',
 		`<script lang="ts">
- import { appConfig } from '$lib/config/app';
+ import { appConfig } from '#lib/config/app.ts';
  ${data ? "import type { PageProps } from './$types'; let { data }:PageProps = $props();" : ''}
 </script>
 <svelte:head><title>{appConfig.name}</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
@@ -126,7 +126,7 @@ if (!demo) {
 			'src/routes/+page.server.ts',
 			`import { ConvexHttpClient } from 'convex/browser';
 import { api } from '../convex/_generated/api';
-import { env } from '$env/dynamic/public';
+import * as env from '$app/env/public';
 export async function load(){
  const url=env.PUBLIC_CONVEX_URL;
  if(!url)return {stack:'Data service not configured'};

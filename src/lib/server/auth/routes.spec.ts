@@ -9,8 +9,8 @@ const { privateEnv, publicEnv } = vi.hoisted(() => ({
 	privateEnv: {} as Record<string, string>,
 	publicEnv: { PUBLIC_SITE_URL: 'https://app.example.com' }
 }));
-vi.mock('$env/dynamic/private', () => ({ env: privateEnv }));
-vi.mock('$env/dynamic/public', () => ({ env: publicEnv }));
+vi.mock('$app/env/private', () => (privateEnv));
+vi.mock('$app/env/public', () => (publicEnv));
 
 function event<Route extends '/auth/token' | '/auth/logout' | '/auth/callback'>(
 	path: Route,

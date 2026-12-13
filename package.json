@@ -57,10 +57,10 @@
 		"@internationalized/date": "3.12.4",
 		"@playwright/test": "1.66.0",
 		"@resvg/resvg-js": "2.6.2",
-		"@sveltejs/adapter-cloudflare": "7.2.10",
-		"@sveltejs/adapter-node": "5.5.8",
-		"@sveltejs/adapter-vercel": "6.3.5",
-		"@sveltejs/kit": "2.70.4",
+		"@sveltejs/adapter-cloudflare": "9.1.0",
+		"@sveltejs/adapter-node": "6.0.7",
+		"@sveltejs/adapter-vercel": "7.0.5",
+		"@sveltejs/kit": "3.5.2",
 		"@sveltejs/vite-plugin-svelte": "7.3.3",
 		"@tailwindcss/vite": "4.3.5",
 		"@types/node": "^22.20.8",
@@ -110,8 +110,11 @@
 		"tailwind-merge": "3.7.3"
 	},
 	"overrides": {
-		"cookie": "0.7.2",
 		"tar": "^8.0.2",
 		"minimatch": "11.0.13"
+	},
+	"imports": {
+		"#lib": "./src/lib/index.ts",
+		"#lib/*": "./src/lib/*"
 	}
 }

@@ -1,5 +1,5 @@
-import type { Handle, HandleServerError } from '@sveltejs/kit';
-import { appConfig } from '$lib/config/app';
+import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
+import { appConfig } from '#lib/config/app.ts';
 
 if (!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(appConfig.locale)) {
 	throw new Error('Set a valid language tag in appConfig.locale.');
@@ -21,7 +21,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	return response;
 };
 
-export const handleError: HandleServerError = ({ event, status }) => {
+export const handleError: HandleServerError = ({event,kind})=>{if(kind!=='unknown')return; const status=500;
 	const id = event.locals.requestId ?? crypto.randomUUID();
 	// Provider exceptions may contain credentials or request payloads. Log only correlation data.
 	console.error('request_failed', {

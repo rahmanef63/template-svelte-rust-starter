@@ -1,6 +1,6 @@
 {
-	"extends": "./.svelte-kit/tsconfig.json",
-	"compilerOptions": {
+	"extends": "$app/tsconfig",
+	"exclude":["src/service-worker","node_modules"], "compilerOptions": {"paths":{"$features/*":["./slices/*"]},
 		"rewriteRelativeImportExtensions": true,
 		"allowJs": true,
 		"checkJs": true,
@@ -13,10 +13,6 @@
 		"moduleResolution": "bundler"
 	},
 	"include": [
-		".svelte-kit/ambient.d.ts",
-		".svelte-kit/env.d.ts",
-		".svelte-kit/non-ambient.d.ts",
-		".svelte-kit/types/**/$types.d.ts",
 		"src/**/*.d.ts",
 		"src/**/*.js",
 		"src/**/*.ts",

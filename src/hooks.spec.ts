@@ -38,8 +38,7 @@ test('unexpected server errors expose correlation data without provider exceptio
 	current.locals.requestId = 'server-correlation';
 	const result = await handleError({
 		event: current,
-		status: 500,
-		message: 'Internal Error',
+		kind:'unknown',
 		error: new Error('provider-secret-key and private request payload')
 	});
 	expect(result).toEqual({

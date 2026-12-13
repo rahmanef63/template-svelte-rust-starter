@@ -1,8 +1,8 @@
-import { env } from '$env/dynamic/private';
+import * as env from '$app/env/private';
 import { error } from '@sveltejs/kit';
-import { requireCapabilityAccess, readJsonBody } from '$lib/server/access';
-import { parseChat } from '$lib/server/ai/config';
-import { chatResponse } from '$lib/server/ai/chat';
+import { requireCapabilityAccess, readJsonBody } from '#lib/server/access.ts';
+import { parseChat } from '#lib/server/ai/config.ts';
+import { chatResponse } from '#lib/server/ai/chat.ts';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async (event) => {

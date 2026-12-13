@@ -1,5 +1,5 @@
-import { env } from '$env/dynamic/private';
-import { authConfiguration, readSession } from '$lib/server/auth/session';
+import * as env from '$app/env/private';
+import { authConfiguration, readSession } from '#lib/server/auth/session.ts';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async (event) => {

@@ -1,12 +1,12 @@
 <script lang="ts">
 	import './layout.css';
-	import { appConfig } from '$lib/config/app';
+	import { appConfig } from '#lib/config/app.ts';
 	import { assets, assetMimeType } from '../../assets.config';
-	import { pageMetadata, pageIndexable, seoSettings } from '$lib/config/metadata';
+	import { pageMetadata, pageIndexable, seoSettings } from '#lib/config/metadata.ts';
 	import { afterNavigate } from '$app/navigation';
-	import { capturePageview } from '$lib/analytics';
+	import { capturePageview } from '#lib/analytics.ts';
 	import { page } from '$app/state';
-	import { env } from '$env/dynamic/public';
+	import * as env from '$app/env/public';
 	import { setupConvex, setupAuth } from 'convex-svelte';
 	import type { LayoutProps } from './$types';
 

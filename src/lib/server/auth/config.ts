@@ -1,4 +1,4 @@
-import { siteOrigin } from '$lib/config/metadata';
+import { siteOrigin } from '#lib/config/metadata.ts';
 
 export type AuthConfig = {
 	enabled: true;

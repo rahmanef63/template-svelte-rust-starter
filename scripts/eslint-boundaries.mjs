@@ -28,7 +28,7 @@ function resolveLocal(filename, source) {
 	const value = source.split(/[?#]/)[0];
 	for (const [alias, directory] of [
 		['$features', sliceRoot],
-		['$lib', path.join(projectRoot, 'src', 'lib')]
+		['#lib', path.join(projectRoot, 'src', 'lib')]
 	]) {
 		if (value === alias || value.startsWith(`${alias}/`)) {
 			return path.resolve(directory, value.slice(alias.length + 1));
@@ -123,7 +123,7 @@ export const runtimeBoundary = {
 			const target = resolveLocal(filename, source);
 			if (isConvex) {
 				if (
-					/^(?:\$(?:app|env|lib|features)(?:\/|$)|\$service-worker$|@sveltejs\/kit(?:\/|$))/.test(
+					/^(?:#lib(?:\/|$)|\$(?:app|env|lib|features)(?:\/|$)|\$service-worker$|@sveltejs\/kit(?:\/|$))/.test(
 						source
 					) ||
 					(target &&

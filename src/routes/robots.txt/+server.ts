@@ -1,5 +1,5 @@
-import { env } from '$env/dynamic/public';
-import { robotsDocument, seoSettings } from '$lib/config/metadata';
+import * as env from '$app/env/public';
+import { robotsDocument, seoSettings } from '#lib/config/metadata.ts';
 
 export function GET() {
 	return new Response(robotsDocument(seoSettings(env)), {
