@@ -60,7 +60,19 @@ const commands = [
 for (const args of commands) {
 	if (process.argv.includes('--dry-run')) console.log(`bun ${args.join(' ')}`);
 	else {
-		const result = spawnSync(process.execPath, args, { stdio: 'inherit',env:args[0]==='run'?Object.fromEntries(Object.entries(process.env).filter(([key])=> /^(PATH|HOME|TEMP|TMP|TMPDIR|SystemRoot|CI|DEPLOY_TARGET|PROJECT_ENV|VERCEL_ENV|PUBLIC_.*)$/i.test(key))):process.env });
+		const result = spawnSync(process.execPath, args, {
+			stdio: 'inherit',
+			env:
+				args[0] === 'run'
+					? Object.fromEntries(
+							Object.entries(process.env).filter(([key]) =>
+								/^(PATH|HOME|TEMP|TMP|TMPDIR|SystemRoot|CI|DEPLOY_TARGET|PROJECT_ENV|VERCEL_ENV|PUBLIC_.*)$/i.test(
+									key
+								)
+							)
+						)
+					: process.env
+		});
 		if (result.status !== 0) process.exit(result.status ?? 1);
 	}
 }

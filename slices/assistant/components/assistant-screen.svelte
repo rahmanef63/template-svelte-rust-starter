@@ -127,7 +127,8 @@
 			try {
 				while (true) {
 					const { done, value } = await reader.read();
-					if (session !== generation || chatController.signal.aborted) throw new Error('Generation stopped');
+					if (session !== generation || chatController.signal.aborted)
+						throw new Error('Generation stopped');
 					if (done) break;
 					buffer += decoder.decode(value, { stream: true });
 					const lines = buffer.split('\n');
@@ -154,7 +155,7 @@
 				reader.releaseLock();
 			}
 		} catch (error) {
-			if(session !== generation) return;
+			if (session !== generation) return;
 			chatError = chatController.signal.aborted
 				? 'Generation stopped. Any partial response is retained.'
 				: error instanceof Error
@@ -162,11 +163,12 @@
 					: 'Generation failed.';
 			chatStatus = '';
 		} finally {
- if(session === generation){chatController.abort();
-			if (messages[index]?.content === '') messages = messages.filter((_, i) => i !== index);
-			chatBusy = false;
+			if (session === generation) {
+				chatController.abort();
+				if (messages[index]?.content === '') messages = messages.filter((_, i) => i !== index);
+				chatBusy = false;
+			}
 		}
-}
 	}
 
 	async function discover() {
@@ -187,22 +189,24 @@
 			});
 			if (!response.ok) throw new Error(failure(response.status));
 			const discovered: ToolListing[] = await response.json();
-			if (session !== generation || mcpController.signal.aborted) throw new Error('Discovery stopped');
+			if (session !== generation || mcpController.signal.aborted)
+				throw new Error('Discovery stopped');
 			tools = discovered;
 			selectedTool = tools[0]?.name ?? '';
 			if (!tools.length) mcpError = 'This server advertised no tools allowed by the application.';
 		} catch (error) {
-			if(session !== generation) return;
+			if (session !== generation) return;
 			mcpError = mcpController.signal.aborted
 				? 'Discovery stopped.'
 				: error instanceof Error
 					? error.message
 					: 'Discovery failed.';
 		} finally {
- if(session === generation){mcpController.abort();
-			mcpBusy = false;
+			if (session === generation) {
+				mcpController.abort();
+				mcpBusy = false;
+			}
 		}
-}
 	}
 
 	function reviewCall() {
@@ -244,20 +248,22 @@
 					`${failure(response.status)} A submitted action may already have completed; inspect its state before retrying.`
 				);
 			const output: unknown = await response.json();
-			if (session !== generation || mcpController.signal.aborted) throw new Error('Tool request stopped');
+			if (session !== generation || mcpController.signal.aborted)
+				throw new Error('Tool request stopped');
 			toolOutput = JSON.stringify(output, null, 2);
 		} catch (error) {
-			if(session !== generation) return;
+			if (session !== generation) return;
 			mcpError = mcpController.signal.aborted
 				? 'Request stopped. The remote action may still have completed; inspect its state before retrying.'
 				: error instanceof Error
 					? error.message
 					: 'Tool call failed.';
 		} finally {
- if(session === generation){mcpController.abort();
-			mcpBusy = false;
+			if (session === generation) {
+				mcpController.abort();
+				mcpBusy = false;
+			}
 		}
-}
 	}
 
 	function resetChat() {
@@ -317,25 +323,26 @@
 		still applies.
 	</SignalBanner>
 	<section aria-label="Assistant access" class="space-y-3 rounded-xl border p-4">
-		<label for="assistant-access" class="text-sm font-medium"
-			>Application access token <span class="font-normal text-muted-foreground"
-				>(optional with an active sign-in)</span
-			></label
-		>
+		<label for="assistant-access" class="text-sm font-medium">
+			Application access token <span class="font-normal text-muted-foreground">
+				(optional with an active sign-in)
+			</span>
+		</label>
 		<Input
 			id="assistant-access"
 			class="min-h-11"
 			type="password"
 			autocomplete="off"
-			bind:value={accessToken} oninput={resetSession}
+			bind:value={accessToken}
+			oninput={resetSession}
 			disabled={busy || !ready}
 		/>
 		<div class="flex flex-wrap gap-2">
-			<Button class="min-h-11" variant="outline" onclick={loadSettings} disabled={busy || !ready}
-				>{loading ? 'Checking setup…' : 'Check setup'}</Button
-			><Button class="min-h-11" variant="ghost" onclick={clear} disabled={!ready}
-				>Clear keys and conversation</Button
-			>
+			<Button class="min-h-11" variant="outline" onclick={loadSettings} disabled={busy || !ready}>
+				{loading ? 'Checking setup…' : 'Check setup'}
+			</Button><Button class="min-h-11" variant="ghost" onclick={clear} disabled={!ready}>
+				Clear keys and conversation
+			</Button>
 		</div>
 		{#if setupError}<p role="alert" class="text-sm text-destructive">{setupError}</p>{/if}
 	</section>
@@ -356,23 +363,26 @@
 							class={inputClass}
 							bind:value={provider}
 							onchange={(event) => {
- resetChat();
- model = settings?.ai.providers.find((item) => item.id === event.currentTarget.value)?.models[0] ?? '';
-}}
+								resetChat();
+								model =
+									settings?.ai.providers.find((item) => item.id === event.currentTarget.value)
+										?.models[0] ?? '';
+							}}
 						>
-							{#each settings.ai.providers as item (item.id)}<option value={item.id}
-									>{item.label}</option
-								>{/each}
+							{#each settings.ai.providers as item (item.id)}<option value={item.id}>
+									{item.label}
+								</option>{/each}
 						</select>
 					</div>
 					<div class="space-y-1">
 						<label for="chat-model" class="text-sm font-medium">Approved model</label><select
 							id="chat-model"
 							class={inputClass}
-							bind:value={model} onchange={resetChat}
-							>{#each availableModels as name (name)}<option value={name}>{name}</option
-								>{/each}</select
+							bind:value={model}
+							onchange={resetChat}
 						>
+							{#each availableModels as name (name)}<option value={name}>{name}</option>{/each}
+						</select>
 					</div>
 					<div class="space-y-1 sm:col-span-2">
 						<label for="chat-key" class="text-sm font-medium">Your provider API key</label><Input
@@ -380,7 +390,13 @@
 							class="min-h-11"
 							type="password"
 							autocomplete="off"
-							bind:value={apiKey} oninput={() => { messages=[]; prompt=""; chatError=""; chatStatus="" }}
+							bind:value={apiKey}
+							oninput={() => {
+								messages = [];
+								prompt = '';
+								chatError = '';
+								chatStatus = '';
+							}}
 							required
 						/>
 					</div>
@@ -409,12 +425,16 @@
 					<Button
 						type="submit"
 						class="min-h-11"
-						disabled={busy || !ready || !apiKey || !model || !prompt.trim()}>Send message</Button
-					>{#if chatBusy}<Button
+						disabled={busy || !ready || !apiKey || !model || !prompt.trim()}
+					>
+						Send message
+					</Button>{#if chatBusy}<Button
 							class="min-h-11"
 							variant="outline"
-							onclick={() => chatController?.abort()}>Stop generation</Button
-						>{/if}
+							onclick={() => chatController?.abort()}
+						>
+							Stop generation
+						</Button>{/if}
 				</div>
 				<p role="status" class="text-sm text-muted-foreground">{chatStatus}</p>
 				{#if chatError}<p role="alert" class="text-sm text-destructive">{chatError}</p>{/if}
@@ -430,9 +450,9 @@
 		</p>
 		{#if !settings?.mcp.enabled}
 			<p class="text-sm text-muted-foreground">
-				Remote tools are disabled or setup has not been loaded. Configure <code
-					>MCP_CLIENT_ENABLED</code
-				>
+				Remote tools are disabled or setup has not been loaded. Configure <code>
+					MCP_CLIENT_ENABLED
+				</code>
 				and approved servers; see <code>docs/ai-mcp.md</code>.
 			</p>
 		{:else}
@@ -443,38 +463,51 @@
 						class={inputClass}
 						bind:value={alias}
 						onchange={resetServer}
-						>{#each settings.mcp.servers as server (server.alias)}<option value={server.alias}
-								>{server.alias}</option
-							>{/each}</select
 					>
+						{#each settings.mcp.servers as server (server.alias)}<option value={server.alias}>
+								{server.alias}
+							</option>{/each}
+					</select>
 				</div>
 				<div class="space-y-1">
-					<label for="mcp-token" class="text-sm font-medium">Your server token or API key</label
-					><Input
+					<label for="mcp-token" class="text-sm font-medium">
+						Your server token or API key
+					</label><Input
 						id="mcp-token"
 						class="min-h-11"
 						type="password"
 						autocomplete="off"
-						bind:value={mcpToken} oninput={() => {tools=[]; selectedTool="";resetTool()}}
+						bind:value={mcpToken}
+						oninput={() => {
+							tools = [];
+							selectedTool = '';
+							resetTool();
+						}}
 					/>
 				</div>
-				<Button class="min-h-11" variant="outline" onclick={discover} disabled={!alias || !mcpToken}
-					>Discover tools</Button
+				<Button
+					class="min-h-11"
+					variant="outline"
+					onclick={discover}
+					disabled={!alias || !mcpToken}
 				>
+					Discover tools
+				</Button>
 				{#if tools.length}
 					<div class="space-y-1">
 						<label for="mcp-tool" class="text-sm font-medium">Allowed tool</label><select
 							id="mcp-tool"
 							class={inputClass}
-							bind:value={selectedTool} onchange={resetTool}
-							>{#each tools as tool (tool.name)}<option value={tool.name}>{tool.name}</option
-								>{/each}</select
+							bind:value={selectedTool}
+							onchange={resetTool}
 						>
+							{#each tools as tool (tool.name)}<option value={tool.name}>{tool.name}</option>{/each}
+						</select>
 					</div>
 					{#if currentTool}<details class="rounded-lg border p-3">
-							<summary class="cursor-pointer text-sm font-medium"
-								>Tool description and argument schema</summary
-							>
+							<summary class="cursor-pointer text-sm font-medium">
+								Tool description and argument schema
+							</summary>
 							<p class="mt-2 text-sm break-words whitespace-pre-wrap">{currentTool.description}</p>
 							<pre
 								class="mt-2 max-h-64 overflow-auto text-xs break-all whitespace-pre-wrap">{JSON.stringify(
@@ -484,17 +517,18 @@
 								)}</pre>
 						</details>{/if}
 					<div class="space-y-1">
-						<label for="mcp-arguments" class="text-sm font-medium">Arguments (JSON object)</label
-						><textarea
+						<label for="mcp-arguments" class="text-sm font-medium">
+							Arguments (JSON object)
+						</label><textarea
 							id="mcp-arguments"
 							class={inputClass}
 							rows="5"
 							maxlength="16000"
 							bind:value={argumentsText}></textarea>
 					</div>
-					<Button class="min-h-11" onclick={reviewCall} disabled={!selectedTool}
-						>Review tool call</Button
-					>
+					<Button class="min-h-11" onclick={reviewCall} disabled={!selectedTool}>
+						Review tool call
+					</Button>
 				{/if}
 			</fieldset>
 			{#if review}<div
@@ -517,15 +551,17 @@
 						<Button class="min-h-11" onclick={execute}>Confirm and execute once</Button><Button
 							class="min-h-11"
 							variant="outline"
-							onclick={() => (review = null)}>Cancel review</Button
+							onclick={() => (review = null)}
 						>
+							Cancel review
+						</Button>
 					</div>
 				</div>{/if}
 			{#if mcpBusy}<div class="flex flex-wrap items-center gap-3">
 					<p role="status" class="text-sm">Waiting for the remote server…</p>
-					<Button class="min-h-11" variant="outline" onclick={() => mcpController?.abort()}
-						>Stop request</Button
-					>
+					<Button class="min-h-11" variant="outline" onclick={() => mcpController?.abort()}>
+						Stop request
+					</Button>
 				</div>{/if}
 			{#if mcpError}<p role="alert" class="text-sm text-destructive">{mcpError}</p>{/if}
 			{#if toolOutput}<div class="space-y-2">

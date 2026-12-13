@@ -24,7 +24,7 @@ const bodySchema = z.discriminatedUnion('action', [
 export const POST: RequestHandler = async (event) => {
 	if (env.MCP_CLIENT_ENABLED !== 'true') error(404, 'Remote tools are disabled.');
 	await requireCapabilityAccess(event);
-	const value = await readJsonBody(event.request);
+	const value = await readJsonBody(event.request,48_000);
 	let input: z.infer<typeof bodySchema>;
 	let connection: ReturnType<typeof connectionFor>;
 	try {

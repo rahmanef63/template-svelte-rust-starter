@@ -38,6 +38,8 @@ try {
 	for (const path of ['/', '/apps/dashboard', '/apps/notes', '/apps/assistant']) {
 		const response = await fetch(`${origin}${path}`, { signal: AbortSignal.timeout(5000) });
 		assert.equal(response.status, 200, path);
+assert.match(response.headers.get('cache-control')??'',path==='/'?/public/:/private, no-store/);
+
 		const html = await response.text();
 		assert.match(html, /noindex,nofollow/, path);
 		if (path === '/') {
@@ -48,7 +50,8 @@ try {
 			assert.match(script.headers.get('content-type') ?? '', /javascript/);
 		}
 	}
-	const config = await fetch(`${origin}/api/ai/config`, { signal: AbortSignal.timeout(5000) });
+	assert.equal((await fetch(origin+'/api/backend/health')).status,503);
+const config = await fetch(`${origin}/api/ai/config`, { signal: AbortSignal.timeout(5000) });
 	assert.deepEqual(await config.json(), {
 		ai: { enabled: false, providers: [] },
 		mcp: { enabled: false, servers: [] }

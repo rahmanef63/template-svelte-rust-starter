@@ -1,0 +1,15 @@
+import {execFileSync} from 'node:child_process';
+function run(command,args,target='vercel'){
+execFileSync(command,args,{stdio:'inherit',env:{...process.env,DEPLOY_TARGET:target,WRANGLER_SEND_METRICS:'false'}});
+}
+const manifest=['--manifest-path','backend/Cargo.toml'];
+run('bun',['install','--frozen-lockfile']);
+run('cargo',['fmt','--check',...manifest]);
+run('cargo',['clippy','--locked',...manifest,'--all-targets','--','-D','warnings']);
+for(const script of ['test:api','verify','test:e2e','test:dev','test:profiles'])run('bun',['run',script]);
+run('bun',['run','build'],'node');
+run('node',['scripts/smoke-node.mjs'],'node');
+run('node',['scripts/smoke-rust.mjs'],'node');
+run('bun',['run','build'],'cloudflare');
+run('node',['scripts/smoke-cloudflare.mjs'],'cloudflare');
+run('bun',['run','wrangler','deploy','--dry-run'],'cloudflare');

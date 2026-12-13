@@ -45,9 +45,9 @@
 			<Card.Root>
 				<Card.Header>
 					<Card.Title>Architecture contract</Card.Title>
-					<Card.Description
-						>Routes adapt. Root slices own features. Registry owns page families.</Card.Description
-					>
+					<Card.Description>
+						Routes adapt. Root slices own features. Registry owns page families.
+					</Card.Description>
 				</Card.Header>
 				<Card.Content>
 					<FeatureGrid density="compact">
@@ -76,26 +76,26 @@
 	{:else}
 		<FeatureGrid density="comfortable">
 			<Card.Root>
-				<Card.Header
-					><Card.Title>Adaptive grid</Card.Title><Card.Description
-						>Uses CSS auto-fit/minmax instead of one fixed breakpoint column count.</Card.Description
-					></Card.Header
-				>
+				<Card.Header>
+					<Card.Title>Adaptive grid</Card.Title><Card.Description>
+						Uses CSS auto-fit/minmax instead of one fixed breakpoint column count.
+					</Card.Description>
+				</Card.Header>
 			</Card.Root>
 			<Card.Root>
-				<Card.Header
-					><Card.Title>Overflow-aware rail</Card.Title><Card.Description
-						>Horizontal snap is intentional on small screens and becomes a grid when space returns.</Card.Description
-					></Card.Header
-				>
+				<Card.Header>
+					<Card.Title>Overflow-aware rail</Card.Title><Card.Description>
+						Horizontal snap is intentional on small screens and becomes a grid when space returns.
+					</Card.Description>
+				</Card.Header>
 			</Card.Root>
 			<Card.Root>
-				<Card.Header
-					><Card.Title>Measured viewport snap</Card.Title><Card.Description
-						>ResizeObserver marks only sections near a full content viewport as vertical snap
-						targets.</Card.Description
-					></Card.Header
-				>
+				<Card.Header>
+					<Card.Title>Measured viewport snap</Card.Title><Card.Description>
+						ResizeObserver marks only sections near a full content viewport as vertical snap
+						targets.
+					</Card.Description>
+				</Card.Header>
 			</Card.Root>
 			<DisclosureCard summary="Why this stays dynamic">
 				<p class="text-sm leading-6 text-muted-foreground">

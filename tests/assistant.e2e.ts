@@ -154,3 +154,18 @@ await expect(page.locator('#mcp-token')).toHaveValue('');
 		true
 	);
 });
+
+test('model, access and setup changes discard private input',async({page})=>{
+await openAssistant(page);
+const key=page.locator('#chat-key');
+await key.fill(providerKey);
+await page.getByLabel('Message',{exact:true}).fill('unsent');
+await page.locator('#chat-model').selectOption('alternate');
+await expect(key).toHaveValue('');
+await expect(page.getByLabel('Message',{exact:true})).toHaveValue('');
+await key.fill(providerKey);
+await page.locator('#assistant-access').fill('other-user');
+await expect(key).toHaveCount(0);
+await page.getByRole('button',{name:'Check setup'}).click();
+await expect(key).toHaveValue('');
+});

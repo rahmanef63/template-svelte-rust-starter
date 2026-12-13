@@ -185,3 +185,5 @@ References: [Node adapter](https://svelte.dev/docs/kit/adapter-node),
 [Cloudflare adapter](https://svelte.dev/docs/kit/adapter-cloudflare),
 [Workers Node compatibility](https://developers.cloudflare.com/workers/runtime-apis/nodejs/),
 [Convex on Vercel](https://docs.convex.dev/production/hosting/vercel).
+
+Test the non-root Node image and repeat Worker smoke and dry-run before release. A dry-run does not validate remote bindings, custom domains or provider credentials.

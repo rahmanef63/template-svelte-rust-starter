@@ -62,3 +62,7 @@ Update custom registry entries to the lazy API. New typed lint/import checks can
 existing Promise or boundary issues; fix those boundaries rather than disabling the gate.
 Google settings replace the old auth recipe fields. AI/MCP remain disabled until models,
 endpoints, scopes and credentials are configured. Node hosting is selected at build time.
+
+## Release rehearsal
+
+Use `bun run verify:release` with all Playwright browsers installed. CI also exercises the final image. Version examples above are historical. Keep source provenance separate from product and API releases.

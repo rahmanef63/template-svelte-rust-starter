@@ -77,3 +77,5 @@ Checks live in `package.json` and [CHECKLIST.md](CHECKLIST.md); evidence belongs
 actual revision and environment tested. Keep transient progress in the task/PRD, not
 as a second status ledger here. Use [agent-workflow.md](docs/agent-workflow.md) to resume
 from current files and preserve clear, compact handoffs.
+
+Installed modules, runtime enablement and per-request authorization are separate decisions. Keep public pages independent of session reads. Clear assistant state on destination or credential changes.

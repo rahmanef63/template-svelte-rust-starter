@@ -31,7 +31,7 @@ function auth(config: AuthConfig) {
 export async function startBetterAuth(config: AuthConfig, request: Request) {
 	const response = await auth(config).api.signInSocial({
 		headers: request.headers,
-		body: { provider: 'google', callbackURL: '/apps/notes', disableRedirect: true },
+		body: { provider: 'google', callbackURL: '/', disableRedirect: true },
 		asResponse: true
 	});
 	if (!response.ok) return new Response(null, { status: 502 });
@@ -49,7 +49,7 @@ export function betterAuthCallback(config: AuthConfig, request: Request) {
 export async function logoutBetterAuth(config: AuthConfig, request: Request) {
 	const response = await auth(config).api.signOut({ headers: request.headers, asResponse: true });
 	if (!response.ok) return new Response(null, { status: 502 });
-	const headers = new Headers({ location: '/apps/notes' });
+	const headers = new Headers({ location: '/' });
 	for (const cookie of response.headers.getSetCookie()) headers.append('set-cookie', cookie);
 	return new Response(null, { status: 303, headers });
 }

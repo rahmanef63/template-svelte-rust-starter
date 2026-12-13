@@ -125,3 +125,5 @@ deployments. Update the relevant example when the application starts consuming a
 | -------------- | ---------------- | ----------------------------------------------------------------------------------------------- |
 | `RUST_API_URL` | SvelteKit server | Optional Axum origin. HTTP is accepted for loopback development. Use HTTPS for hosted services. |
 | `RUST_BIND`    | Rust process     | Listener address. Defaults to `127.0.0.1:8788`.                                                 |
+
+Supply deployment credentials only to trusted release jobs. Keep local environment files out of verification workspaces. The verification subprocess receives an allowlist of build variables.

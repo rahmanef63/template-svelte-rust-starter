@@ -16,7 +16,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,7 +27,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
-      - run: bun update --lockfile-only --ignore-scripts
+      - run: bun install --lockfile-only --ignore-scripts
       - run: bun install --frozen-lockfile
       - run: |
           bun run format > /dev/null
@@ -42,7 +42,7 @@ jobs:
       - run: cargo clippy --locked --manifest-path backend/Cargo.toml --all-targets -- -D warnings
       - run: bun run test:api
       - run: bun run verify
-      - run: bunx playwright install --with-deps chromium
+      - run: bunx playwright install --with-deps chromium firefox webkit
       - run: bun run test:e2e
       - run: bun run test:dev
       - run: bun run build && node scripts/smoke-node.mjs && node scripts/smoke-rust.mjs
@@ -58,3 +58,32 @@ jobs:
           name: playwright-failure
           path: test-results/
           retention-days: 7
+
+  profiles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install
+      - run: bun run test:profiles
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          docker build -t starter:test .
+          id=$(docker run --rm -d -p 127.0.0.1:3199:3000 starter:test)
+          trap 'docker stop "$id"' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3199/ > /dev/null
+          docker exec "$id" node -e 'if (process.getuid() === 0) process.exit(1)'

@@ -4,7 +4,10 @@ import { z } from 'zod';
 import packageJson from '../../../../package.json';
 
 export async function statusMcpResponse(request: Request, parsedBody: unknown) {
-	const server = new McpServer({ name: packageJson.name, version: packageJson.version },{maxToolInputElements:128});
+	const server = new McpServer(
+		{ name: packageJson.name, version: packageJson.version },
+		{ maxToolInputElements: 128 }
+	);
 	server.registerTool(
 		'starter_status',
 		{

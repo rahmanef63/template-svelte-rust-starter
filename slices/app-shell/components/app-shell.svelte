@@ -49,7 +49,7 @@
 <div class="flex h-dvh w-full overflow-hidden bg-background">
 	<aside class="hidden w-64 shrink-0 flex-col border-r bg-card/70 p-4 lg:flex">
 		<a
-			href={resolve('/apps/dashboard')}
+			href={resolve('/')}
 			class="flex min-h-12 items-center gap-3 rounded-xl px-2"
 			aria-label={`${appConfig.name} home`}
 		>

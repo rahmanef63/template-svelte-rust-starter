@@ -41,7 +41,7 @@ test('navigation loads feature code on demand and announces the pending screen',
 		await route.continue();
 	});
 	const nav = page.getByRole('navigation', {
-		name: testInfo.project.name === 'desktop' ? 'Apps' : 'Mobile app dock'
+		name: !testInfo.project.name.includes('mobile') ? 'Apps' : 'Mobile app dock'
 	});
 	try {
 		const navigation = nav.getByRole('link', { name: 'Assistant', exact: true }).click();
@@ -138,7 +138,7 @@ test('fresh clone boots, opens live-data and preserves keyboard navigation', asy
 		'true'
 	);
 	const nav = page.getByRole('navigation', {
-		name: testInfo.project.name === 'desktop' ? 'Apps' : 'Mobile app dock'
+		name: !testInfo.project.name.includes('mobile') ? 'Apps' : 'Mobile app dock'
 	});
 	await nav.getByRole('link', { name: 'Live data' }).click();
 	await expect(page.getByText('Convex is ready to link')).toBeVisible();
@@ -206,7 +206,7 @@ test('dynamic app shell stays responsive and semantic', async ({ page }, testInf
 		scroll: node.scrollWidth
 	}));
 
-	if (testInfo.project.name !== 'desktop') {
+	if (testInfo.project.name.includes('mobile')) {
 		await expect(page.getByRole('navigation', { name: 'Mobile app dock' })).toBeVisible();
 		await expect(page.getByRole('navigation', { name: 'Apps' })).toBeHidden();
 		expect(rail.scroll).toBeGreaterThan(rail.client);
@@ -222,7 +222,7 @@ test('dynamic app shell stays responsive and semantic', async ({ page }, testInf
 	const columns = await interactionGrid.evaluate(
 		(node) => getComputedStyle(node).gridTemplateColumns.split(' ').filter(Boolean).length
 	);
-	if (testInfo.project.name !== 'desktop') expect(columns).toBe(1);
+	if (testInfo.project.name.includes('mobile')) expect(columns).toBe(1);
 	else expect(columns).toBeGreaterThan(1);
 });
 

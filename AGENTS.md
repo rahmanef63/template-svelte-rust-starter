@@ -42,3 +42,5 @@ Update [CONTRACT.md](CONTRACT.md) when a shared invariant or source of truth cha
 Keep current product decisions and remaining acceptance work in the PRD. Report the
 revision, checks and limitations clearly; deploy only within existing authorization.
 Keep this entry point compact. Do not duplicate it as `AGENT.md` or copy entire skills here.
+
+Use [project profiles](docs/project-blueprint.md) for new projects. Record the source SHA and verify the selected profile with isolated dependencies. Report mock, local, dry-run and live evidence separately.

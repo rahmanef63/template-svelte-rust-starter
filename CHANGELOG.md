@@ -117,3 +117,7 @@ During 0.x, minor releases may change template structure; patch releases are com
 - Existing VPS starter: Svelte 5 Runes, SvelteKit, Bun, shadcn-svelte and optional Convex.
 - Root feature slices, registry-driven routes and responsive application shell.
 - Dynamic app UI primitives with initial unit and browser coverage.
+
+## Unreleased
+
+Added clean profile generation, browser and container checks, session isolation, strict provisioning input and graceful Rust termination. Login and logout now return to the public home page.
