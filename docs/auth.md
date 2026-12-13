@@ -1,11 +1,22 @@
-# Optional Google sign-in and private notes
+# Sign-in and private notes
+
+Choose one provider per deployment. Authentication starts disabled. Each Convex owner is identified by verified issuer and subject. Switching provider creates a different identity even when emails match. Plan a verified migration and have users sign in again after upgrading to 1.0.
+
+## WorkOS AuthKit
+
+1. Register the exact `PUBLIC_SITE_URL` origin plus `/auth/callback` in [WorkOS](https://workos.com/docs/authkit). Use the default per-client issuer and RS256. Legacy and custom issuers are unsupported.
+2. On the web server set `AUTH_ENABLED=true`, `AUTH_PROVIDER=workos`, `AUTH_PROFILE=workos`, `AUTH_CLIENT_ID` to the WorkOS `client_` identifier and `AUTH_CLIENT_SECRET` to the matching environment API key. Set the same site origin and session secret format described below.
+3. Set only the matching client ID in Convex as `AUTH_CLIENT_ID` and deploy the auth config. The `client_` prefix selects the [AuthKit JWT verifier](https://docs.convex.dev/auth/authkit/). Never copy the WorkOS API key to the browser.
+4. Open `/auth/login`. The server checks state and PKCE, verifies the token signature, issuer, expiry and client ID, and uses the access token for Convex. Sign-out clears local cookies. The hosted WorkOS session can persist. Configure provider logout in your product for shared devices.
+
+## Google options
 
 The starter includes a Google OpenID Connect flow and a small private Convex notes
 feature. `AUTH_ENABLED=false` is the default: a fresh clone needs no Google credentials.
 The application has one user identity per Google subject; it does not implement teams,
 roles, account linking, invitations or an account-deletion workflow.
 
-## Enable a project
+## Enable Google
 
 1. Create a Google OAuth **web application** client for your own project. Configure its
    consent screen, audience and test users. Register the exact redirect URI

@@ -26,6 +26,9 @@ jobs:
         run: |
           git rev-list --all --count
           git log --all --format='%ae%n%ce' | sort -u | grep -vcE '(@users.noreply.github.com|@github.com)$' || true
+          echo "Non-GitHub commit addresses by category (counts only)"
+          git log --all --format='%ae%n%ce' | sort -u | awk '/@users.noreply.github.com$|@github.com$/ {next} /@(example\.(com|org|net)|localhost|.*\.invalid)$/ {example++;next} /@(gmail.com|outlook.com|yahoo.com|hotmail.com|proton.me)$/ {personal++;next} {other++} END {print "Example",example+0,"Personal provider",personal+0,"Other",other+0}'
+          git grep -IlE '(@(gmail|outlook|hotmail|yahoo)\.com|rahmanef\.com|manef\.dev|[A-Za-z0-9-]+\.convex\.cloud)' -- ':!bun.lock' || test "$?" = 1
           docker run --rm -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo -v "$PWD:/repo:ro" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb git --redact --log-opts=--all .
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

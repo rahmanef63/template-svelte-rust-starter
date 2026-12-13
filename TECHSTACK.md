@@ -4,19 +4,19 @@
 the exact installation and `.node-version` selects the tooling runtime. Read those files
 for version numbers rather than maintaining another version list here.
 
-| Layer               | Choice / responsibility                                                                    |
-| ------------------- | ------------------------------------------------------------------------------------------ |
-| Package manager     | Bun; one committed `bun.lock`                                                              |
-| Framework           | Svelte 5 Runes and SvelteKit                                                               |
-| Language / build    | Strict TypeScript, Vite                                                                    |
-| UI                  | Tailwind CSS 4, source-owned shadcn-svelte, Bits UI and Lucide                             |
-| Data and realtime   | Convex with `convex-svelte`; frontend connection optional                                  |
-| Rust service        | Axum and Tokio with committed `backend/Cargo.lock`                                         |
-| Deploy              | Vercel by default, Cloudflare Workers for production, optional Node container              |
-| Asset tooling       | Development-only resvg renders SVG placeholders to PNG; files are committed                |
-| Verification        | Svelte/TypeScript checks, Prettier, ESLint, Vitest, Playwright and GitHub Actions          |
-| Optional auth / AI  | Google OIDC (`openid-client`, `jose`), Vercel AI SDK provider clients and official MCP SDK |
-| Optional transports | DOKU Checkout and Resend using server-side fetch and Node crypto where needed              |
+| Layer               | Choice / responsibility                                                                                 |
+| ------------------- | ------------------------------------------------------------------------------------------------------- |
+| Package manager     | Bun; one committed `bun.lock`                                                                           |
+| Framework           | Svelte 5 Runes and SvelteKit                                                                            |
+| Language / build    | Strict TypeScript, Vite                                                                                 |
+| UI                  | Tailwind CSS 4, source-owned shadcn-svelte, Bits UI and Lucide                                          |
+| Data and realtime   | Convex with `convex-svelte`; frontend connection optional                                               |
+| Rust service        | Axum and Tokio with committed `backend/Cargo.lock`                                                      |
+| Deploy              | Vercel by default, Cloudflare Workers for production, optional Node container                           |
+| Asset tooling       | Development-only resvg renders SVG placeholders to PNG; files are committed                             |
+| Verification        | Svelte/TypeScript checks, Prettier, ESLint, Vitest, Playwright and GitHub Actions                       |
+| Optional auth / AI  | Google OIDC, Better Auth or WorkOS AuthKit, Vercel AI SDK provider clients and official MCP SDK         |
+| Optional transports | DOKU Checkout, Cloudflare Email Sending and Resend using server-side fetch and Node crypto where needed |
 
 ## Compatibility and updates
 
@@ -33,7 +33,7 @@ the documented toolchain. Adding another package manager or lockfile is not requ
 ## Boundaries
 
 The app starts without credentials. Convex generated types are committed; its base
-notes schema is owner-scoped through verified Google identity. Cross-user/tenant sharing
+notes schema is owner-scoped through verified issuer and subject. Cross-user/tenant sharing
 is product work; local workspace examples do not grant permissions.
 Payment/email transports are disabled building blocks verified with mocked HTTP,
 not complete business flows. Auth and BYOK AI/MCP are implemented opt-ins; additional

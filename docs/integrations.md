@@ -2,7 +2,7 @@
 
 Convex is the default backend. Google auth/private notes and BYOK AI/MCP are implemented,
 optional features: follow [auth.md](auth.md) and [ai-mcp.md](ai-mcp.md). Node/Vercel hosting
-is covered in [deployment.md](deployment.md). DOKU Checkout and Resend remain callable
+is covered in [deployment.md](deployment.md). DOKU Checkout, Cloudflare Email Sending and Resend are callable
 server transport adapters, tested with mocked HTTP. Product checkout/email workflows
 need their own durable state, authorization and actual merchant/mail acceptance.
 
@@ -50,12 +50,18 @@ Application acceptance tests must cover duplicate/concurrent events, amount/curr
 
 Before exposing any email-triggering feature, implement authorization, recipient derivation, rate limits, a durable outbox/delivery record and retry ownership. Use a stable key such as `receipt/<order-id>` with an immutable payload; Resend remembers keys for 24 hours, so provider idempotency alone does not prevent duplicates forever. Same-key/different-payload conflicts require correcting the workflow; do not blindly generate another key. Bounce, complaint and delivery webhooks need their own signature checks and state handling when the product requires them. [Resend idempotency](https://resend.com/docs/dashboard/emails/idempotency-keys)
 
+## Cloudflare Email Sending
+
+Set `EMAIL_ENABLED=true`, `EMAIL_PROVIDER=cloudflare`, a bare verified sender in `EMAIL_FROM`, the 32-character hexadecimal `CLOUDFLARE_ACCOUNT_ID` and a dedicated send-only `CLOUDFLARE_EMAIL_TOKEN` on the server. Leave the generic `CLOUDFLARE_ENABLED` recipe switch off. No Worker binding is needed for the [REST API](https://developers.cloudflare.com/email-service/).
+
+Call the same `sendEmail` function with one bare recipient per call. Free accounts can send to verified destinations. A queued result is acceptance only. The adapter rejects suppressed and bounced recipients and makes one attempt. Persist the logical idempotency key and outcome in Convex before retrying. Only the Resend adapter sends the idempotency header. Reconcile unknown results with the provider first.
+
 ## Authentication
 
-The optional Google OIDC implementation now lives in [auth.md](auth.md), including
+Google OIDC, Better Auth and WorkOS AuthKit are documented in [auth.md](auth.md), including
 session/CSRF protections, Convex audience configuration and owner-scoped CRUD. Additional
 providers need a real integration and subject migration, not just a changed config value.
-AI and MCP use a Google session or a private operator token; provider keys remain BYOK.
+AI and MCP use an authenticated session or a private operator token; provider keys remain BYOK.
 
 ## GCP recipe
 

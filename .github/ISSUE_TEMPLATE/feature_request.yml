@@ -1,0 +1,17 @@
+name: Feature request
+description: Propose an improvement to a starter profile
+body:
+  - type: textarea
+    id: story
+    attributes:
+      label: Who needs this and what are they trying to do?
+      description: Include the affected profile and the smallest reproducible example. Omit private data.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: How would you test it?
+      description: Mention expected behavior when credentials are absent, ongoing cost and alternatives.
+    validations:
+      required: true
