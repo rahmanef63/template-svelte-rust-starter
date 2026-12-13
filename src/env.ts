@@ -41,5 +41,5 @@ export const variables = defineEnvVars({
 	CLOUDFLARE_ENABLED: { schema },
 	CLOUDFLARE_ACCOUNT_ID: { schema },
 	CLOUDFLARE_ZONE_ID: { schema },
-	CLOUDFLARE_API_TOKEN: {}
+	CLOUDFLARE_API_TOKEN: { schema }
 });
