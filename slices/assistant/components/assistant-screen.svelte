@@ -11,6 +11,7 @@
 		ToolListing
 	} from '../contracts';
 
+	let generation = 0;
 	let ready = $state(false);
 	let settings = $state<AssistantSettings | null>(null);
 	let loading = $state(false);
@@ -62,6 +63,8 @@
 	}
 
 	async function loadSettings() {
+		resetSession();
+		const session = generation;
 		loading = true;
 		setupError = '';
 		setupController?.abort();
@@ -72,7 +75,9 @@
 				signal: setupController.signal
 			});
 			if (!response.ok) throw new Error(failure(response.status));
-			settings = await response.json();
+			const config: AssistantSettings = await response.json();
+			if (session !== generation) return;
+			settings = config;
 			provider = settings?.ai.providers[0]?.id ?? 'openai';
 			model = settings?.ai.providers[0]?.models[0] ?? '';
 			alias = settings?.mcp.servers[0]?.alias ?? '';
@@ -80,14 +85,15 @@
 			selectedTool = '';
 			review = null;
 		} catch (error) {
-			if (!setupController.signal.aborted)
+			if (session === generation && !setupController.signal.aborted)
 				setupError = error instanceof Error ? error.message : 'Could not load setup.';
 		} finally {
-			loading = false;
+			if (session === generation) loading = false;
 		}
 	}
 
 	async function send(event: SubmitEvent) {
+		const session = generation;
 		event.preventDefault();
 		if (chatBusy || !prompt.trim()) return;
 		const conversation: ChatMessage[] = [...messages, { role: 'user', content: prompt }];
@@ -121,7 +127,7 @@
 			try {
 				while (true) {
 					const { done, value } = await reader.read();
-					if (chatController.signal.aborted) throw new Error('Generation stopped');
+					if (session !== generation || chatController.signal.aborted) throw new Error('Generation stopped');
 					if (done) break;
 					buffer += decoder.decode(value, { stream: true });
 					const lines = buffer.split('\n');
@@ -148,6 +154,7 @@
 				reader.releaseLock();
 			}
 		} catch (error) {
+			if(session !== generation) return;
 			chatError = chatController.signal.aborted
 				? 'Generation stopped. Any partial response is retained.'
 				: error instanceof Error
@@ -155,13 +162,15 @@
 					: 'Generation failed.';
 			chatStatus = '';
 		} finally {
-			chatController.abort();
+ if(session === generation){chatController.abort();
 			if (messages[index]?.content === '') messages = messages.filter((_, i) => i !== index);
 			chatBusy = false;
 		}
+}
 	}
 
 	async function discover() {
+		const session = generation;
 		mcpBusy = true;
 		mcpError = '';
 		toolOutput = '';
@@ -178,20 +187,22 @@
 			});
 			if (!response.ok) throw new Error(failure(response.status));
 			const discovered: ToolListing[] = await response.json();
-			if (mcpController.signal.aborted) throw new Error('Discovery stopped');
+			if (session !== generation || mcpController.signal.aborted) throw new Error('Discovery stopped');
 			tools = discovered;
 			selectedTool = tools[0]?.name ?? '';
 			if (!tools.length) mcpError = 'This server advertised no tools allowed by the application.';
 		} catch (error) {
+			if(session !== generation) return;
 			mcpError = mcpController.signal.aborted
 				? 'Discovery stopped.'
 				: error instanceof Error
 					? error.message
 					: 'Discovery failed.';
 		} finally {
-			mcpController.abort();
+ if(session === generation){mcpController.abort();
 			mcpBusy = false;
 		}
+}
 	}
 
 	function reviewCall() {
@@ -213,6 +224,7 @@
 	}
 
 	async function execute() {
+		const session = generation;
 		if (!review || mcpBusy) return;
 		const approved = review;
 		review = null;
@@ -232,37 +244,57 @@
 					`${failure(response.status)} A submitted action may already have completed; inspect its state before retrying.`
 				);
 			const output: unknown = await response.json();
-			if (mcpController.signal.aborted) throw new Error('Tool request stopped');
+			if (session !== generation || mcpController.signal.aborted) throw new Error('Tool request stopped');
 			toolOutput = JSON.stringify(output, null, 2);
 		} catch (error) {
+			if(session !== generation) return;
 			mcpError = mcpController.signal.aborted
 				? 'Request stopped. The remote action may still have completed; inspect its state before retrying.'
 				: error instanceof Error
 					? error.message
 					: 'Tool call failed.';
 		} finally {
-			mcpController.abort();
+ if(session === generation){mcpController.abort();
 			mcpBusy = false;
 		}
+}
 	}
 
-	function clear() {
+	function resetChat() {
+		apiKey = '';
+		messages = [];
+		prompt = '';
+		chatError = '';
+		chatStatus = '';
+	}
+	function resetTool() {
+		argumentsText = '{}';
+		toolOutput = '';
+		mcpError = '';
+		review = null;
+	}
+	function resetServer() {
+		mcpToken = '';
+		tools = [];
+		selectedTool = '';
+		resetTool();
+	}
+	function resetSession() {
+		generation++;
 		chatController?.abort();
 		mcpController?.abort();
 		setupController?.abort();
-		apiKey = '';
-		mcpToken = '';
-		accessToken = '';
-		messages = [];
-		prompt = '';
-		toolOutput = '';
-		chatError = '';
-		chatStatus = '';
-		mcpError = '';
+		chatBusy = false;
+		mcpBusy = false;
+		loading = false;
 		setupError = '';
-		review = null;
-		tools = [];
-		selectedTool = '';
+		settings = null;
+		resetChat();
+		resetServer();
+	}
+	function clear() {
+		accessToken = '';
+		resetSession();
 	}
 	onMount(() => {
 		ready = true;
@@ -270,6 +302,7 @@
 			setupError = 'Could not load setup.';
 		});
 		return () => {
+			generation++;
 			chatController?.abort();
 			mcpController?.abort();
 			setupController?.abort();
@@ -294,7 +327,7 @@
 			class="min-h-11"
 			type="password"
 			autocomplete="off"
-			bind:value={accessToken}
+			bind:value={accessToken} oninput={resetSession}
 			disabled={busy || !ready}
 		/>
 		<div class="flex flex-wrap gap-2">
@@ -322,11 +355,10 @@
 							id="chat-provider"
 							class={inputClass}
 							bind:value={provider}
-							onchange={() => {
-								apiKey = '';
-								model =
-									settings?.ai.providers.find((item) => item.id === provider)?.models[0] ?? '';
-							}}
+							onchange={(event) => {
+ resetChat();
+ model = settings?.ai.providers.find((item) => item.id === event.currentTarget.value)?.models[0] ?? '';
+}}
 						>
 							{#each settings.ai.providers as item (item.id)}<option value={item.id}
 									>{item.label}</option
@@ -337,7 +369,7 @@
 						<label for="chat-model" class="text-sm font-medium">Approved model</label><select
 							id="chat-model"
 							class={inputClass}
-							bind:value={model}
+							bind:value={model} onchange={resetChat}
 							>{#each availableModels as name (name)}<option value={name}>{name}</option
 								>{/each}</select
 						>
@@ -348,7 +380,7 @@
 							class="min-h-11"
 							type="password"
 							autocomplete="off"
-							bind:value={apiKey}
+							bind:value={apiKey} oninput={() => { messages=[]; prompt=""; chatError=""; chatStatus="" }}
 							required
 						/>
 					</div>
@@ -410,11 +442,7 @@
 						id="mcp-alias"
 						class={inputClass}
 						bind:value={alias}
-						onchange={() => {
-							tools = [];
-							selectedTool = '';
-							toolOutput = '';
-						}}
+						onchange={resetServer}
 						>{#each settings.mcp.servers as server (server.alias)}<option value={server.alias}
 								>{server.alias}</option
 							>{/each}</select
@@ -427,7 +455,7 @@
 						class="min-h-11"
 						type="password"
 						autocomplete="off"
-						bind:value={mcpToken}
+						bind:value={mcpToken} oninput={() => {tools=[]; selectedTool="";resetTool()}}
 					/>
 				</div>
 				<Button class="min-h-11" variant="outline" onclick={discover} disabled={!alias || !mcpToken}
@@ -438,7 +466,7 @@
 						<label for="mcp-tool" class="text-sm font-medium">Allowed tool</label><select
 							id="mcp-tool"
 							class={inputClass}
-							bind:value={selectedTool}
+							bind:value={selectedTool} onchange={resetTool}
 							>{#each tools as tool (tool.name)}<option value={tool.name}>{tool.name}</option
 								>{/each}</select
 						>

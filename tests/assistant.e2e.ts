@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const settings = {
-	ai: { enabled: true, providers: [{ id: 'openai', label: 'OpenAI', models: ['fixture-model'] }] },
-	mcp: { enabled: true, servers: [{ alias: 'fixture-service' }] }
+	ai: { enabled: true, providers: [{ id: 'openai', label: 'OpenAI', models: ['fixture-model','alternate'] },{id:'google',label:'Google',models:['second']}] },
+	mcp: { enabled: true, servers: [{ alias: 'fixture-service' },{alias:'other'}] }
 };
 const providerKey = 'fixture-provider-key';
 const serverKey = 'fixture-server-key';
@@ -50,8 +50,12 @@ test('enabled assistant sends BYOK chat, displays streamed text and clears sensi
 	);
 	expect(storage).not.toContain(providerKey);
 	expect(storage).not.toContain('A fixture question');
-	await page.getByRole('button', { name: 'Clear keys and conversation' }).click();
-	await expect(page.getByLabel('Your provider API key', { exact: true })).toHaveValue('');
+	await page.locator('#chat-provider').selectOption('google');
+await expect(page.locator('#chat-model')).toHaveValue('second');
+await expect(page.locator('#chat-key')).toHaveValue('');
+await expect(page.getByRole('list',{name:'Conversation'})).toHaveCount(0);
+await page.getByRole('button', { name: 'Clear keys and conversation' }).click();
+	await expect(page.locator('#chat-key')).toHaveCount(0);
 	await expect(page.getByRole('list', { name: 'Conversation' })).toHaveCount(0);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
 		true
@@ -135,8 +139,16 @@ test('MCP discovery and review never execute a tool until the exact call is conf
 		}
 	]);
 	await expect(page.getByRole('region', { name: 'Confirm tool call' })).toHaveCount(0);
+await page.locator('#mcp-alias').selectOption('other');
+await expect(page.locator('#mcp-token')).toHaveValue('');
+await expect(page.getByText('Fixture tool result',{exact:false})).toHaveCount(0);
+await page.locator('#mcp-token').fill('second-token');
+await page.getByRole('button',{name:'Discover tools'}).click();
+await expect(argumentsInput).toHaveValue('{}');
+await page.getByRole('button',{name:'Check setup'}).click();
+await expect(page.locator('#mcp-token')).toHaveValue('');
 	await page.getByRole('button', { name: 'Clear keys and conversation' }).click();
-	await expect(page.getByLabel('Your server token or API key', { exact: true })).toHaveValue('');
+	await expect(page.locator('#mcp-token')).toHaveCount(0);
 	await expect(page.getByText('Fixture tool result', { exact: false })).toHaveCount(0);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
 		true
