@@ -59,7 +59,7 @@
 		"@resvg/resvg-js": "2.6.2",
 		"@sveltejs/adapter-cloudflare": "7.2.10",
 		"@sveltejs/adapter-node": "5.5.8",
-		"@sveltejs/adapter-vercel": "6.3.5",
+		"@sveltejs/adapter-vercel": "7.0.5",
 		"@sveltejs/kit": "2.70.4",
 		"@sveltejs/vite-plugin-svelte": "7.3.3",
 		"@tailwindcss/vite": "4.3.5",
