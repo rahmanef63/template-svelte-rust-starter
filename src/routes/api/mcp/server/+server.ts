@@ -14,7 +14,7 @@ export const POST: RequestHandler = async ({ request }) => {
 		error(401, 'MCP authorization required.');
 	if (request.headers.has('origin')) requireAppOrigin(request, publicEnv.PUBLIC_SITE_URL);
 	consumeBurst(`mcp-server:${token}`);
-	const body = await readJsonBody(request,16_384);
+	const body = await readJsonBody(request, 16_384);
 	try {
 		return await statusMcpResponse(request, body);
 	} catch {

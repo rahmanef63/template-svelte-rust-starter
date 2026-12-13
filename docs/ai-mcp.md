@@ -45,7 +45,7 @@ There is no automatic model choice or fallback when a selected model is unavaila
 
 This example is configuration structure, not a working model ID. After replacing it,
 open the Assistant screen, check setup, select the provider/model, enter your own key,
-and send a message. Switching providers clears the previous provider key. The page
+and send a message. Changing provider or model clears the provider key, draft and conversation. Changing the server alias clears its credentials, review, arguments and output. Check setup resets both tools and chat. After Clear, check setup to start again. The page
 shows streamed text, partial failures and a stop button. Starting another conversation
 uses **Clear keys and conversation**.
 

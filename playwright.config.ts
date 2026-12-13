@@ -36,7 +36,7 @@ export default defineConfig({
 		{ name: 'narrow-mobile', use: { ...devices['iPhone SE'], browserName: 'chromium' } },
 		{ name: 'mobile', use: { ...devices['iPhone 13'], browserName: 'chromium' } },
 		{ name: 'desktop', use: { ...devices['Desktop Chrome'] } },
-{ name: 'webkit', use: { ...devices['Desktop Safari'] } },
-{ name: 'firefox', use: { ...devices['Desktop Firefox'] } }
+		{ name: 'webkit', use: { ...devices['Desktop Safari'] } },
+		{ name: 'firefox', use: { ...devices['Desktop Firefox'] } }
 	]
 });

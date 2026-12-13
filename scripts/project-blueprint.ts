@@ -1,13 +1,21 @@
 import { z } from 'zod';
 const schema = z.strictObject({
- slug:z.string(),owner:z.string(),productionOrigin:z.string(),stagingOrigin:z.string(),
- auth:z.enum(['none','google-oidc','better-auth']),convex:z.boolean(),storage:z.boolean(),analytics:z.boolean(),rust:z.boolean().optional(),demo:z.boolean().optional()
+	slug: z.string(),
+	owner: z.string(),
+	productionOrigin: z.string(),
+	stagingOrigin: z.string(),
+	auth: z.enum(['none', 'google-oidc', 'better-auth']),
+	convex: z.boolean(),
+	storage: z.boolean(),
+	analytics: z.boolean(),
+	rust: z.boolean().optional(),
+	demo: z.boolean().optional()
 });
-export type BlueprintInput=z.input<typeof schema>;
+export type BlueprintInput = z.input<typeof schema>;
 function origin(value: string) {
 	const url = new URL(value);
 	if (
-		(value!==url.origin && value!==url.origin+'/') ||
+		(value !== url.origin && value !== url.origin + '/') ||
 		url.protocol !== 'https:' ||
 		url.username ||
 		url.password ||
@@ -22,8 +30,9 @@ function origin(value: string) {
 }
 
 export function createBlueprint(raw: unknown) {
-	const input=schema.parse(raw);
-	if(input.demo && !(input.rust && input.convex && input.analytics))throw new Error('Demo requires Rust, analytics and Convex modules.');
+	const input = schema.parse(raw);
+	if (input.demo && !(input.rust && input.convex && input.analytics))
+		throw new Error('Demo requires Rust, analytics and Convex modules.');
 	const { slug, owner, auth, convex, storage, analytics } = input;
 	if (!/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(slug))
 		throw new Error('Use a lowercase project slug, at most 40 characters.');
@@ -143,7 +152,13 @@ export function createBlueprint(raw: unknown) {
 			backend: 'isolated-or-unlinked',
 			indexable: false
 		},
-		capabilities: { convex, storage, analytics,rust:input.rust??false,demo:input.demo??false },
+		capabilities: {
+			convex,
+			storage,
+			analytics,
+			rust: input.rust ?? false,
+			demo: input.demo ?? false
+		},
 		steps
 	};
 }

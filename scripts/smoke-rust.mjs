@@ -87,6 +87,6 @@ try {
 } finally {
 	await browser?.close();
 	for (const service of [web, rust]) service.child.kill('SIGTERM');
-	const [, [code,signal]]=await Promise.all([web.closed, rust.closed]);
- if(process.platform!=='win32')assert.deepEqual([code,signal],[0,null]);
+	const [, [code, signal]] = await Promise.all([web.closed, rust.closed]);
+	if (process.platform !== 'win32') assert.deepEqual([code, signal], [0, null]);
 }

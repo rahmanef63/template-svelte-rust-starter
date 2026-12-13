@@ -3,7 +3,11 @@ import type { PostHog } from 'posthog-js/dist/module.no-external';
 const defaultHost = 'https://us.i.posthog.com';
 let client: Promise<PostHog> | undefined;
 
-export async function capturePageview(env: Readonly<Record<string, string | undefined>>, url: URL, route: string | null) {
+export async function capturePageview(
+	env: Readonly<Record<string, string | undefined>>,
+	url: URL,
+	route: string | null
+) {
 	const token = env.PUBLIC_POSTHOG_KEY;
 	if (!route || env.PUBLIC_POSTHOG_ENABLED !== 'true' || !token) return;
 	try {
@@ -27,7 +31,15 @@ export async function capturePageview(env: Readonly<Record<string, string | unde
 					disable_session_recording: true,
 					disable_surveys: true,
 					person_profiles: 'never',
-					disable_persistence:true,save_referrer:false,property_denylist: ['$initial_current_url','$initial_pathname','$referrer', '$initial_referrer', '$entry_referrer']
+					disable_persistence: true,
+					save_referrer: false,
+					property_denylist: [
+						'$initial_current_url',
+						'$initial_pathname',
+						'$referrer',
+						'$initial_referrer',
+						'$entry_referrer'
+					]
 				});
 				return posthog;
 			})
@@ -35,7 +47,7 @@ export async function capturePageview(env: Readonly<Record<string, string | unde
 				client = undefined;
 				throw error;
 			});
-		(await client).capture('$pageview', { $current_url: url.origin + route, $pathname:route });
+		(await client).capture('$pageview', { $current_url: url.origin + route, $pathname: route });
 	} catch {
 		// Analytics is independent of app navigation.
 	}

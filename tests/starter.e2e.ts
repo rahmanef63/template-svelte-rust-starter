@@ -253,3 +253,14 @@ test('invalid registry slug is a real 404', async ({ page }) => {
 	await expect(page.getByRole('heading', { name: 'App not found' })).toBeVisible();
 	await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex,nofollow');
 });
+
+test('all default dock targets fit a 320px screen',async({page})=>{
+await page.setViewportSize({width:320,height:620});
+await page.goto('/apps/dashboard');
+const dock=page.getByRole('navigation',{name:'Mobile app dock'});
+await expect(dock).toBeVisible();
+expect(await dock.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+const sizes=await dock.getByRole('link').evaluateAll(links=>links.map(link=>link.getBoundingClientRect().width));
+expect(sizes.length).toBeGreaterThan(0);
+expect(Math.min(...sizes)).toBeGreaterThanOrEqual(44);
+});

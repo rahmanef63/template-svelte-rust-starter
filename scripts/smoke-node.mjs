@@ -1,8 +1,15 @@
+import {gzipSync} from 'node:zlib';
+import {readdirSync,readFileSync} from 'node:fs';
+import {join} from 'node:path';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { setTimeout } from 'node:timers/promises';
 
+const client='build/client/_app/immutable';
+const compressed=readdirSync(client,{recursive:true}).filter(path=>path.endsWith('.js')).reduce((sum,path)=>sum+gzipSync(readFileSync(join(client,path))).length,0);
+assert.ok(compressed>0 && compressed<=1024*1024,'Compressed JS across all routes exceeds 1 MiB: '+compressed);
+console.log('All client JS (gzip bytes)',compressed);
 const origin = 'http://127.0.0.1:4199';
 const child = spawn(process.execPath, ['build'], {
 	stdio: ['ignore', 'inherit', 'inherit'],

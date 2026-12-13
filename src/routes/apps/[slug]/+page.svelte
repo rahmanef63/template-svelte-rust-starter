@@ -4,4 +4,6 @@
 	let { data }: PageProps = $props();
 </script>
 
-<AppShell activeSlug={data.slug} screen={data.screen} />
+{#key data.auth.session?.tokenIdentifier}
+	<AppShell activeSlug={data.slug} screen={data.screen} />
+{/key}

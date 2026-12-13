@@ -1,5 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
-import { beginAuthorization } from '$lib/server/auth/oidc';
+import { beginAuthorization, GOOGLE_ISSUER } from '$lib/server/auth/oidc';
 import { configuredAuth, saveTransaction } from '$lib/server/auth/session';
 import type { RequestHandler } from './$types';
 
@@ -12,6 +12,7 @@ export const GET: RequestHandler = async (event) => {
 		return startBetterAuth(config, event.request);
 	}
 	const { url, transaction } = await beginAuthorization(config);
+	if (url.origin !== GOOGLE_ISSUER || url.username || url.password) error(502, 'Invalid identity provider destination.');
 	await saveTransaction(event, config, transaction);
 	event.setHeaders({ 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
 	redirect(303, url.href);

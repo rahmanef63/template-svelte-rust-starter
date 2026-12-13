@@ -12,7 +12,7 @@ for version numbers rather than maintaining another version list here.
 | UI                  | Tailwind CSS 4, source-owned shadcn-svelte, Bits UI and Lucide                             |
 | Data and realtime   | Convex with `convex-svelte`; frontend connection optional                                  |
 | Rust service        | Axum and Tokio with committed `backend/Cargo.lock`                                         |
-| Deploy              | Vercel by default, Cloudflare Workers for production, optional Node container                    |
+| Deploy              | Vercel by default, Cloudflare Workers for production, optional Node container              |
 | Asset tooling       | Development-only resvg renders SVG placeholders to PNG; files are committed                |
 | Verification        | Svelte/TypeScript checks, Prettier, ESLint, Vitest, Playwright and GitHub Actions          |
 | Optional auth / AI  | Google OIDC (`openid-client`, `jose`), Vercel AI SDK provider clients and official MCP SDK |

@@ -169,3 +169,29 @@ await expect(key).toHaveCount(0);
 await page.getByRole('button',{name:'Check setup'}).click();
 await expect(key).toHaveValue('');
 });
+
+test('clear drops pending chat and a new setup can send again',async({page})=>{
+let release!:()=>void;
+const gate=new Promise<void>(resolve=>{release=resolve});
+let count=0;
+await page.route('**/api/ai/chat',async route=>{
+const first=++count===1;
+if(first)await gate;
+await route.fulfill({contentType:'application/x-ndjson',body:JSON.stringify({type:'text',text:first?'old response':'new response'})+'\n{"type":"done"}\n'}).catch(()=>undefined);
+});
+await openAssistant(page);
+async function send(){
+await page.locator('#chat-key').fill(providerKey);
+await page.getByLabel('Message',{exact:true}).fill('test');
+await page.getByRole('button',{name:'Send message'}).click();
+}
+try{
+await send();
+await expect.poll(()=>count).toBe(1);
+await page.getByRole('button',{name:'Clear keys and conversation'}).click();
+await page.getByRole('button',{name:'Check setup'}).click();
+await send();
+await expect(page.getByText('new response',{exact:true})).toBeVisible();
+}finally{release();await page.unrouteAll({behavior:'wait'})}
+await expect(page.getByText('old response',{exact:true})).toHaveCount(0);
+});
