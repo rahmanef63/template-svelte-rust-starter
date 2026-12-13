@@ -37,6 +37,33 @@ export async function sendEmail(env: IntegrationEnv, input: EmailInput) {
 	) {
 		throw new Error('Email requires plain text; text and optional HTML must each be at most 1 MB');
 	}
+	if (config.provider === 'cloudflare') {
+		const [to] = input.to;
+		if (!to || input.to.length !== 1 || /[<>]/.test(to + config.from))
+			throw new Error('Cloudflare requires one recipient and bare addresses.');
+		const data = record(
+			await postJson(
+				'Cloudflare',
+				'https://api.cloudflare.com/client/v4/accounts/' + config.accountId + '/email/sending/send',
+				{ Authorization: 'Bearer ' + config.apiKey },
+				JSON.stringify({
+					from: config.from,
+					to,
+					subject: input.subject,
+					text: input.text,
+					html: input.html
+				})
+			)
+		);
+		const result = record(data.result);
+		if (
+			data.success !== true ||
+			![result.queued, result.delivered].some((list) => Array.isArray(list) && list.includes(to))
+		)
+			throw new Error('Cloudflare did not accept the recipient.');
+		textField(result.message_id, 'Cloudflare message ID', 256);
+		return { provider: config.provider, messageId: result.message_id };
+	}
 	const data = record(
 		await postJson(
 			'Resend',

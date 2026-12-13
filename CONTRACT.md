@@ -7,15 +7,15 @@ application. Detailed implementation guidance lives in [architecture](docs/archi
 ## Current baseline
 
 - One SvelteKit app uses Svelte 5 Runes and Bun. `bun.lock` locks JavaScript packages and `backend/Cargo.lock` locks Rust crates.
-- Convex is the default backend; its frontend connection is optional. A clean clone
+- Convex is the only application database, and its frontend connection is optional. A clean clone
   starts without credentials. Status metadata is public; notes require backend ownership checks.
 - The Rust/Axum service is stateless and optional at startup. SvelteKit reaches it through a private runtime origin.
 - Feature UI lives in root `slices/<slug>/`; cross-slice imports use `#features/<slug>`
   barrels. Routes are thin framework adapters; the existing app page family uses one registry.
 - Payments and email are disabled transport building blocks, preferring DOKU and Resend
-  when selected. Google auth/private notes, BYOK AI and remote MCP are implemented opt-ins. GCP service
+  when selected. Google or WorkOS auth/private notes, BYOK AI and remote MCP are implemented opt-ins. GCP service
   adapters remain recipes. Node, Vercel and Cloudflare Workers have build adapters.
-  Better Auth is a selectable Google sign-in profile. PostHog pageview capture is opt-in.
+  Better Auth is a selectable Google sign-in profile. Cloudflare Email Sending is an alternative to Resend. PostHog pageview capture is opt-in.
 - Workspace and settings examples are local UI state. They provide no identity, ownership
   or tenancy guarantee. Google subjects own private notes. Payment/email lifecycle acceptance
   remains product work; provider credentials and product deployment need tenant-specific setup.

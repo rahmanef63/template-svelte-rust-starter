@@ -1,3 +1,4 @@
+import { exchange, workosOrigin } from './workos';
 import * as client from 'openid-client';
 import type { AuthConfig } from './config';
 
@@ -37,12 +38,25 @@ function identity(tokens: client.TokenEndpointResponse & client.TokenEndpointRes
 }
 
 export async function beginAuthorization(config: AuthConfig) {
-	const oidc = await configuration(config);
 	const transaction = {
 		verifier: client.randomPKCECodeVerifier(),
 		state: client.randomState(),
 		nonce: client.randomNonce()
 	};
+	if (config.provider === 'workos') {
+		const url = new URL('/user_management/authorize', workosOrigin);
+		url.search = new URLSearchParams({
+			client_id: config.clientId,
+			provider: 'authkit',
+			response_type: 'code',
+			redirect_uri: config.redirectUri,
+			state: transaction.state,
+			code_challenge_method: 'S256',
+			code_challenge: await client.calculatePKCECodeChallenge(transaction.verifier)
+		}).toString();
+		return { url, transaction };
+	}
+	const oidc = await configuration(config);
 	const url = client.buildAuthorizationUrl(oidc, {
 		redirect_uri: config.redirectUri,
 		scope: 'openid email',
@@ -61,6 +75,18 @@ export async function completeAuthorization(
 	url: URL,
 	transaction: AuthTransaction
 ): Promise<IdentityTokens> {
+	if (config.provider === 'workos') {
+		const code = url.searchParams.get('code');
+		if (
+			!code ||
+			url.searchParams.has('error') ||
+			url.searchParams.getAll('code').length !== 1 ||
+			url.searchParams.getAll('state').length !== 1 ||
+			url.searchParams.get('state') !== transaction.state
+		)
+			throw new Error('Invalid WorkOS callback.');
+		return exchange(config, { code, code_verifier: transaction.verifier });
+	}
 	const oidc = await configuration(config);
 	return identity(
 		await client.authorizationCodeGrant(oidc, url, {
@@ -77,6 +103,11 @@ export async function refreshIdentity(
 	current: IdentityTokens
 ): Promise<IdentityTokens> {
 	if (!current.refreshToken) throw new Error('Sign in again to renew this session.');
+	if (config.provider === 'workos') {
+		const next = await exchange(config, { refresh_token: current.refreshToken });
+		if (next.subject !== current.subject) throw new Error('The refreshed identity changed.');
+		return next;
+	}
 	const oidc = await configuration(config);
 	const tokens = await client.refreshTokenGrant(oidc, current.refreshToken);
 	const next = identity(tokens);

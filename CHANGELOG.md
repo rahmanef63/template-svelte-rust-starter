@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0 — 2026-12-13
+
+- Generate a site, Convex data app, Rust service or full demo with SvelteKit 3.
+- Choose WorkOS AuthKit alongside the existing Google OIDC and Better Auth profiles. Sessions now bind to the provider and client. Existing users must sign in again.
+- Choose Cloudflare Email Sending or Resend. External services stay off by default.
+- Add a service cost guide, contribution templates and redacted history checks.
+- Upgrade from 0.2 by matching the pinned toolchain, reinstalling with the frozen lockfile and reviewing [provider setup](docs/services.md). Keep the original issuer to preserve note ownership.
+
 ## Svelte Rust 0.2.0
 
 - Restored Convex realtime subscriptions, private notes and Google auth integration from the source starter.

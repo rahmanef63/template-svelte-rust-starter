@@ -45,11 +45,21 @@ bun run dev
 
 The generator reads committed HEAD and refuses to overwrite an existing directory. Commit the generated lockfile and keep `starter-origin.json` for future upgrades. The demo preserves the sample branding until you customize it. [Profile details and upgrade workflow](docs/project-blueprint.md)
 
+## Pick your stack
+
+Bun runs the project scripts. SvelteKit and TypeScript handle the UI. Convex owns persistent application data. Add Rust and Axum for a separate service when the workload calls for it.
+
+- **Sign in** with Google OIDC, Better Auth with Google or hosted WorkOS AuthKit.
+- **Send mail** through Resend or Cloudflare Email Sending from an authorized server workflow.
+- **Measure usage** with optional PostHog pageviews. Deploy to Cloudflare Workers, Vercel or a Node container.
+
+[Compare free tiers and upgrade paths](docs/services.md) · [Configure sign-in](docs/auth.md) · [Connect email](docs/integrations.md) · [Releases](https://github.com/rahmanef63/template-svelte-rust-starter/releases)
+
 ## Explore the demo
 
 - **Dashboard** · `/apps/dashboard` shows the responsive shell, desktop rail and mobile dock.
 - **Live data** · `/apps/live-data` displays Convex and Rust status independently.
-- **Notes** · `/apps/notes` demonstrates [Google sign-in and private notes](docs/auth.md) with server-side ownership checks.
+- **Notes** · `/apps/notes` demonstrates [sign-in and private notes](docs/auth.md) with server-side ownership checks.
 - **Assistant** · `/apps/assistant` supports user-supplied provider keys and [manually confirmed MCP calls](MCP.md).
 - **Settings** · `/apps/settings` illustrates local form state and version metadata.
 
@@ -57,7 +67,7 @@ The generator reads committed HEAD and refuses to overwrite an existing director
 
 1. **Brand the app.** Edit [app identity](src/lib/config/app.ts) and the [asset catalog](assets.config.ts). Follow the [asset workflow](docs/assets.md) to keep custom artwork intact.
 2. **Add a feature.** Put UI and behavior in a slice, export its public interface and register it in the [typed registry](slices/app-shell/registry.ts). Screens load on demand and support server rendering.
-3. **Connect services when needed.** Convex owns persistent data. Rust runs separately. Google auth, AI, MCP, analytics, email and payment transports start disabled. See the [environment guide](docs/environment.md).
+3. **Connect services when needed.** Convex owns persistent data. Rust runs separately. Authentication, AI, MCP, analytics, email and payment transports start disabled. See the [environment guide](docs/environment.md).
 4. **Choose a host.** Build for Vercel, Cloudflare Workers or Node with Docker. Run Rust separately when enabled. [Deployment and local smoke tests](docs/deployment.md)
 
 ## Working with an AI agent
@@ -81,4 +91,4 @@ bun run test:dev
 
 Use `bun run test:profiles` to check all four generated projects. See the [command reference](GUIDE.md#commands-and-checks) for Rust, browser prerequisites and release checks. CI uses fixtures and dry-runs. Validate real credentials and provider behavior in your own staging environment.
 
-[Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
+[Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE) · [Third-party software](THIRD_PARTY.md) · [Community guidelines](CODE_OF_CONDUCT.md)

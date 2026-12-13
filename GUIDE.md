@@ -11,20 +11,20 @@
 - Asset generation/check commands and brand-aware prompts for final artwork.
 - Convex subscriptions, committed generated types and owner-scoped notes.
 - Rust/Axum service with a typed health endpoint integrated into the SvelteKit live-data screen.
-- Optional Google sign-in, BYOK chat and manually reviewed MCP calls using maintained SDKs.
+- Optional Google or WorkOS sign-in, BYOK chat and manually reviewed MCP calls using maintained SDKs.
 - Lazy feature screens with initial server rendering, dynamic skeletons and safe error recovery.
-- Disabled server transport adapters for basic DOKU Checkout/signature verification and Resend email.
+- Disabled server transport adapters for basic DOKU Checkout/signature verification and Resend or Cloudflare email.
 - Type-aware ESLint/import boundaries, Vitest, Playwright, CI, version checks and MIT licensing.
 
-| Capability     | Included                                                                 | Configuration or product acceptance                                                                 |
-| -------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| Backend / auth | Convex realtime, Google OIDC or Better Auth, and owner-scoped notes CRUD | Own Convex deployment, Google web client and matching audience; tenant sharing is product-specific. |
-| AI chatbot     | BYOK OpenAI/Anthropic/Google streaming, cancel and recovery              | Approve current model IDs; users provide their own keys.                                            |
-| MCP            | Official SDK client, manual tool review, read-only status server         | Configure private HTTPS aliases and exact tools; Composio direct-tool setup is documented.          |
-| Payments       | DOKU transport and signature verification                                | Orders, webhook deduplication, fulfillment and merchant sandbox acceptance.                         |
-| Email          | Resend transport with required idempotency key                           | Authorized triggers, verified sender and durable delivery/outbox acceptance.                        |
-| Rust service   | Axum health and a same-origin SvelteKit request                          | Run the native service locally or on a separate HTTPS host.                                         |
-| Hosting        | Vercel, Cloudflare Workers and Node/container frontend targets           | Configure frontend, Convex, and Rust for each application environment.                              |
+| Capability     | Included                                                                         | Configuration or product acceptance                                                         |
+| -------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Backend / auth | Convex realtime, Google OIDC, Better Auth or WorkOS, and owner-scoped notes CRUD | Own Convex deployment, matching identity configuration; tenant sharing is product-specific. |
+| AI chatbot     | BYOK OpenAI/Anthropic/Google streaming, cancel and recovery                      | Approve current model IDs; users provide their own keys.                                    |
+| MCP            | Official SDK client, manual tool review, read-only status server                 | Configure private HTTPS aliases and exact tools; Composio direct-tool setup is documented.  |
+| Payments       | DOKU transport and signature verification                                        | Orders, webhook deduplication, fulfillment and merchant sandbox acceptance.                 |
+| Email          | Resend or Cloudflare Email Sending                                               | Authorized triggers, verified sender and durable delivery/outbox acceptance.                |
+| Rust service   | Axum health and a same-origin SvelteKit request                                  | Run the native service locally or on a separate HTTPS host.                                 |
+| Hosting        | Vercel, Cloudflare Workers and Node/container frontend targets                   | Configure frontend, Convex, and Rust for each application environment.                      |
 
 All optional capabilities are **disabled by default**. BYOK credentials and conversation
 history stay in current request/tab memory; no shared server key pays for user requests.
@@ -54,7 +54,7 @@ Open [localhost:5173](http://localhost:5173). No environment file is required.
 | `/`               | Starter entry page                      |
 | `/apps/dashboard` | Stack versions and interaction examples |
 | `/apps/live-data` | Convex realtime and Rust service status |
-| `/apps/notes`     | Google sign-in/setup and private notes  |
+| `/apps/notes`     | Sign-in/setup and private notes         |
 | `/apps/assistant` | Optional BYOK chat and MCP tools        |
 | `/apps/settings`  | Local form state and template version   |
 | `/apps/<unknown>` | Real HTTP 404                           |
@@ -114,7 +114,7 @@ PUBLIC_CONVEX_URL=https://your-deployment.convex.cloud
 ```
 
 Restart the web server and open `/apps/live-data`. The status query returns public
-build metadata. For the authenticated CRUD example, follow [Google auth setup](docs/auth.md)
+build metadata. For the authenticated CRUD example, follow [auth setup](docs/auth.md)
 and open `/apps/notes`. After changing backend
 functions, run `bun run convex:codegen` and commit the generated types. Read
 [Convex best practices](docs/convex-best-practices.md) before adding private data.
@@ -200,7 +200,7 @@ then register it once. [Architecture](docs/architecture.md) explains the boundar
 | Svelte / Convex implementation          | [Svelte](docs/svelte-best-practices.md), [Convex](docs/convex-best-practices.md)            |
 | Branding and generated artwork          | [Assets](docs/assets.md), [prompts](docs/assets-prompts.md)                                 |
 | Payment, email, auth and cloud          | [Optional integrations](docs/integrations.md), [environment](docs/environment.md)           |
-| Auth and BYOK AI/MCP                    | [Google/notes](docs/auth.md), [AI/MCP and Composio](docs/ai-mcp.md)                         |
+| Auth and BYOK AI/MCP                    | [Auth/notes](docs/auth.md), [AI/MCP and Composio](docs/ai-mcp.md)                           |
 | Typed lint and runtime boundaries       | [Linting](docs/linting.md)                                                                  |
 | Hosting, release and upgrades           | [Deployment](docs/deployment.md), [releasing](docs/releasing.md), [checklist](CHECKLIST.md) |
 | Contributions and security              | [Contributing](CONTRIBUTING.md), [security policy](SECURITY.md)                             |

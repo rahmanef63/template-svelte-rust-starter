@@ -25,3 +25,7 @@ Explain the user-visible change and validation in the PR. Update documentation w
 environment, commands or behavior change. Record notable changes under Unreleased in the changelog.
 
 Maintainers bump versions at release time; see [release instructions](docs/releasing.md).
+
+## Sharing a release
+
+Use the [1280 × 640 social card](docs/social-preview.png) with the matching release. Update the version on the card when cutting a new release. A maintainer can upload the PNG under Settings → General → Social preview when the control is available. Check the release link in a signed-out browser before announcing it.

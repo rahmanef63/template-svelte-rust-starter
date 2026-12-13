@@ -1,3 +1,4 @@
+import { issuerFor } from './workos';
 import { error, type RequestEvent } from '@sveltejs/kit';
 import * as env from '$app/env/private';
 import * as publicEnv from '$app/env/public';
@@ -54,7 +55,7 @@ async function seal(config: AuthConfig, purpose: string, data: object, expiresAt
 	return await new EncryptJWT({ ...data })
 		.setProtectedHeader({ alg: 'dir', enc: 'A256GCM' })
 		.setIssuer(config.origin)
-		.setAudience(`starter-${purpose}`)
+		.setAudience(`starter-${purpose}-${config.provider}-${config.clientId}`)
 		.setIssuedAt()
 		.setExpirationTime(expiresAt)
 		.encrypt(config.sessionKey);
@@ -65,7 +66,7 @@ async function unseal(config: AuthConfig, purpose: string, value: string | undef
 	try {
 		const { payload } = await jwtDecrypt(value, config.sessionKey, {
 			issuer: config.origin,
-			audience: `starter-${purpose}`,
+			audience: `starter-${purpose}-${config.provider}-${config.clientId}`,
 			keyManagementAlgorithms: ['dir'],
 			contentEncryptionAlgorithms: ['A256GCM']
 		});
@@ -173,10 +174,10 @@ export async function readSession(event: AuthEvent): Promise<Session | null> {
 		return (await readBetterAuth(config, event.request))?.session ?? null;
 	}
 	const record = await readRecord(event);
-	if (!record) return null;
+	if (!record || !config.enabled) return null;
 	return {
 		subject: record.subject,
-		tokenIdentifier: `${GOOGLE_ISSUER}|${record.subject}`,
+		tokenIdentifier: `${config.provider === 'workos' ? issuerFor(config.clientId) : GOOGLE_ISSUER}|${record.subject}`,
 		...(record.email ? { email: record.email } : {}),
 		expiresAt: record.expiresAt * 1000
 	};

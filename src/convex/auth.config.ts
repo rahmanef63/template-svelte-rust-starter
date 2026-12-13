@@ -18,5 +18,17 @@ function optionalClientId() {
 const clientId = optionalClientId();
 
 export default {
-	providers: clientId ? [{ domain: 'https://accounts.google.com', applicationID: clientId }] : []
+	providers:
+		clientId && /^client_[a-zA-Z0-9]+$/.test(clientId)
+			? [
+					{
+						type: 'customJwt',
+						issuer: 'https://api.workos.com/user_management/' + clientId,
+						algorithm: 'RS256',
+						jwks: 'https://api.workos.com/sso/jwks/' + clientId
+					}
+				]
+			: clientId
+				? [{ domain: 'https://accounts.google.com', applicationID: clientId }]
+				: []
 } satisfies AuthConfig;
