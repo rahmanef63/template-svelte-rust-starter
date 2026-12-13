@@ -14,7 +14,7 @@ test('slice boundaries allow barrels and same-slice code but reject alternate de
 			{ filename: resolve(filename) }
 		);
 	for (const source of [
-		"import x from '$features/dashboard/components/private';",
+		"import x from '#features/dashboard/components/private';",
 		"export {x} from '../dashboard/components/private';",
 		"import('../dashboard/components/private');"
 	]) {
@@ -22,7 +22,7 @@ test('slice boundaries allow barrels and same-slice code but reject alternate de
 			lint(source, 'slices/settings/check.js').some((item) => item.ruleId === 'starter/boundary')
 		).toBe(true);
 	}
-	expect(lint("import x from '$features/dashboard';", 'slices/settings/check.js')).toEqual([]);
+	expect(lint("import x from '#features/dashboard';", 'slices/settings/check.js')).toEqual([]);
 	expect(lint("import x from './components/private';", 'slices/settings/check.js')).toEqual([]);
 	expect(
 		lint("import x from '../../slices/dashboard/components/private';", 'src/routes/check.js').some(

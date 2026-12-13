@@ -42,7 +42,7 @@ briefs and loader output must never contain secrets.
 4. Add the required Convex schema/functions for persistent data and regenerate types.
 5. Implement success, empty, denied, failure and recovery paths; verify behavior and accessibility.
 
-Cross-slice imports use `$features/<slug>` barrels. Thin SvelteKit routes adapt params,
+Cross-slice imports use `#features/<slug>` barrels. Thin SvelteKit routes adapt params,
 loading and rendering; reusable behavior stays in its slice. A different page family
 can have a different route. Shared facts belong in config, while feature-specific copy
 and behavior stay local. See [Svelte best practices](svelte-best-practices.md).

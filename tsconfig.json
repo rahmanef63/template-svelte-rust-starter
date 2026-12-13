@@ -2,7 +2,6 @@
 	"extends": "$app/tsconfig",
 	"exclude": ["src/service-worker", "node_modules"],
 	"compilerOptions": {
-		"paths": { "$features/*": ["./slices/*"] },
 		"noEmit": true,
 		"allowImportingTsExtensions": true,
 		"allowJs": true,
@@ -25,6 +24,7 @@
 		"assets.config.ts",
 		"scripts/**/*.ts",
 		"vite.config.ts",
+		"cloudflare.config.ts",
 		"tests/**/*.ts",
 		"playwright*.ts"
 	]

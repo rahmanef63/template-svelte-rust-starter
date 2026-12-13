@@ -17,7 +17,7 @@ Select `AUTH_PROFILE=google-oidc` for the existing callback at `/auth/callback`,
 
 Enable PostHog explicitly with `PUBLIC_POSTHOG_ENABLED=true` and a public `PUBLIC_POSTHOG_KEY`. Set `PUBLIC_POSTHOG_HOST` for a different HTTPS ingestion origin. The starter sends pageviews, with autocapture, replay and person profiles disabled.
 
-Run `DEPLOY_TARGET=cloudflare bun run build`, `node scripts/smoke-cloudflare.mjs` and `bun run wrangler deploy --dry-run` to exercise local Worker routing and bindings and inspect upload size. A real staging rollout still needs its own OAuth, data ownership, analytics and enabled integration checks.
+Run `DEPLOY_TARGET=cloudflare bun run build`, `node scripts/smoke-cloudflare.mjs` and `DEPLOY_TARGET=cloudflare bun run cf deploy --dry-run` to exercise local Worker routing and bindings and inspect upload size. A real staging rollout still needs its own OAuth, data ownership, analytics and enabled integration checks.
 
 Keep secrets in each runtime's environment. Composio, SI-Coder and MSO are optional.
 

@@ -39,7 +39,7 @@ const common = [
 	'src/hooks.server.ts',
 	'adapters.js',
 	'tsconfig.json',
-	'wrangler.jsonc',
+	'cloudflare.config.ts',
 	'version.json'
 ];
 for (const path of paths) {
@@ -72,7 +72,7 @@ if (!demo) {
 			packageManager: pkg.packageManager,
 			engines: pkg.engines,
 			overrides: pkg.overrides,
-			imports: pkg.imports,
+			imports: { '#lib/*': pkg.imports['#lib/*'] },
 			scripts: {
 				dev: 'vite dev',
 				build: 'vite build',
@@ -91,7 +91,7 @@ if (!demo) {
 				'@sveltejs/adapter-vercel',
 				'@sveltejs/adapter-node',
 				'@sveltejs/adapter-cloudflare',
-				'wrangler',
+				'cf',
 				'@types/node',
 				'typescript',
 				'svelte',
@@ -161,8 +161,8 @@ export async function load(){
 	);
 }
 files.set(
-	'wrangler.jsonc',
-	json({ ...JSON.parse(String(files.get('wrangler.jsonc'))), name: slug })
+	'cloudflare.config.ts',
+	String(files.get('cloudflare.config.ts')).replace('svelte-rust-starter',slug)
 );
 files.set(
 	'starter-origin.json',

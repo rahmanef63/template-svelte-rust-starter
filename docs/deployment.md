@@ -8,7 +8,7 @@ An empty or unsupported value fails configuration. Bun manages dependencies and 
 | ---------------------------------- | ------------------------------- | -------------------------------------------------- |
 | Vercel                             | Unset or `DEPLOY_TARGET=vercel` | Vercel adapter output and supported Node functions |
 | VPS, container host, GCP Cloud Run | `DEPLOY_TARGET=node`            | `build/`, started with `node build`                |
-| Cloudflare Workers                 | `DEPLOY_TARGET=cloudflare`      | `.svelte-kit/cloudflare/`, run by Workers          |
+| Cloudflare Workers                 | `DEPLOY_TARGET=cloudflare`      | Cloudflare build output, run by Workers          |
 
 Run the repository gates before publishing an image or deployment. Commit regenerated
 artwork, prompts and manifests first: verification checks asset freshness and does not
@@ -98,13 +98,13 @@ process's counter as a distributed limit.
 ## Cloudflare Workers
 
 Set `DEPLOY_TARGET=cloudflare` to build with the pinned Cloudflare adapter. The
-included Wrangler configuration selects the Worker entry point and static assets,
+adapter supplies the Worker entry point and static assets. The project configuration
 sets a compatibility date, and enables `nodejs_compat`.
 
 ```sh
 DEPLOY_TARGET=cloudflare bun run build
 node scripts/smoke-cloudflare.mjs
-bun run wrangler deploy --dry-run
+DEPLOY_TARGET=cloudflare bun run cf deploy --dry-run
 ```
 
 Use the [environment mapping](project-blueprint.md) to

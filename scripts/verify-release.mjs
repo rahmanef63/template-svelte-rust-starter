@@ -16,4 +16,4 @@ run('node', ['scripts/smoke-node.mjs'], 'node');
 run('node', ['scripts/smoke-rust.mjs'], 'node');
 run('bun', ['run', 'build'], 'cloudflare');
 run('node', ['scripts/smoke-cloudflare.mjs'], 'cloudflare');
-run('bun', ['run', 'wrangler', 'deploy', '--dry-run'], 'cloudflare');
+run('bun', ['run', 'cf', 'deploy', '--dry-run'], 'cloudflare');

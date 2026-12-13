@@ -196,7 +196,7 @@ separate. On Windows, Vercel output needs symlink permission: if builds fail wit
 └── .github/                     # CI and contributor templates
 ```
 
-`$features/*` resolves to root `slices/*`. Add a slice, export its metadata and lazy `loadScreen`,
+`#features/*` resolves to root `slices/*`. Add a slice, export its metadata and lazy `loadScreen`,
 then register it once. [Architecture](docs/architecture.md) explains the boundaries.
 
 ## Guides

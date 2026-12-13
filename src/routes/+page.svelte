@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { APP_REGISTRY } from '$features/app-shell';
+	import { APP_REGISTRY } from '#features/app-shell';
 	import { resolve } from '$app/paths';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import { Button } from '#lib/components/ui/button/index.ts';

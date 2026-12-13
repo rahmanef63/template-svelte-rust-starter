@@ -89,11 +89,11 @@ test('slice rules allow lazy own-screen imports and barrels but reject lazy cros
 	expect(
 		boundaries("await import('./components/screen.svelte');", 'slices/settings/index.ts')
 	).toEqual([]);
-	expect(boundaries("await import('$features/dashboard');", 'slices/settings/index.ts')).toEqual(
+	expect(boundaries("await import('#features/dashboard');", 'slices/settings/index.ts')).toEqual(
 		[]
 	);
 	for (const code of [
-		"await import('$features/dashboard/components/screen.svelte');",
+		"await import('#features/dashboard/components/screen.svelte');",
 		'await import(`../dashboard/components/screen.svelte`);',
 		"export * from '../dashboard/components/screen.svelte';"
 	]) {

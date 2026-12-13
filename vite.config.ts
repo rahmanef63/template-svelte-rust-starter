@@ -8,7 +8,6 @@ export default defineConfig({
 		tailwindcss(),
 		sveltekit({
 			adapter: deploymentAdapter(),
-			alias: { $features: './slices' },
 			compilerOptions: {
 				runes: ({ filename }) => (filename?.includes('node_modules') ? undefined : true)
 			}
