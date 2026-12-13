@@ -13,6 +13,8 @@ The optional `bun run build:deploy` command requires `PROJECT_ENV`, `CONVEX_DEPL
 
 The checklist schedules production resource preparation and environment updates after staging QA.
 
+For managed login choose `auth: "workos"` in the blueprint. It creates separate AuthKit setup steps for staging and production using `/auth/callback`. Set both `AUTH_PROFILE` and `AUTH_PROVIDER` to `workos` and follow [the WorkOS guide](auth.md#workos-authkit).
+
 Select `AUTH_PROFILE=google-oidc` for the existing callback at `/auth/callback`, or select `better-auth` for `/api/auth/callback/google`. Google OAuth branding, audience, test users and separate clients are configured in Google Auth Platform. Set the matching client ID in Convex to keep notes scoped to the Google account subject. Better Auth uses encrypted, database-free cookies with a 30-minute session. Users sign in again after switching profiles.
 
 Enable PostHog explicitly with `PUBLIC_POSTHOG_ENABLED=true` and a public `PUBLIC_POSTHOG_KEY`. Set `PUBLIC_POSTHOG_HOST` for a different HTTPS ingestion origin. The starter sends pageviews, with autocapture, replay and person profiles disabled.

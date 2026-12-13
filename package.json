@@ -114,7 +114,6 @@
 		"minimatch": "11.0.13"
 	},
 	"imports": {
-		"#lib": "./src/lib/index.ts",
 		"#lib/*": "./src/lib/*",
 		"#features/*": "./slices/*/index.ts"
 	}

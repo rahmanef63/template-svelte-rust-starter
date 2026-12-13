@@ -91,15 +91,15 @@ and real merchant/mail acceptance follow [integrations.md](integrations.md).
 
 ## Hosting and optional cloud services
 
-| Setting                                                               | Default             | Actual consumer                                                                                                  |
-| --------------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `DEPLOY_TARGET`                                                       | `vercel` when unset | `adapters.js`: `vercel`, `cloudflare`, or `node`. Docker selects Node.                                           |
-| `ORIGIN`                                                              | Unset               | Node adapter runtime trusted application origin; align with `PUBLIC_SITE_URL`.                                   |
-| `PORT`, `HOST`                                                        | Adapter defaults    | Node server listen settings; Docker listens on `0.0.0.0:3000`.                                                   |
-| `GCP_ENABLED`, `CLOUDFLARE_ENABLED`                                   | `false`             | Resolver guards for unimplemented application service adapters; these flags do not deploy infrastructure.        |
-| `GCP_PROJECT_ID`, `GCP_LOCATION`, `GCP_STORAGE_BUCKET`                | Empty               | Recipe-only identifiers for a future selected GCP service.                                                       |
-| `GOOGLE_APPLICATION_CREDENTIALS`                                      | Omitted             | Optional local ADC file path used by Google tooling when installed. Cloud Run uses an attached service identity. |
-| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_API_TOKEN` | Empty               | Recipe-only scoped infrastructure API access; ordinary DNS/proxy use needs no runtime token.                     |
+| Setting                                                               | Default             | Actual consumer                                                                                                        |
+| --------------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `DEPLOY_TARGET`                                                       | `vercel` when unset | `adapters.js`: `vercel`, `cloudflare`, or `node`. Docker selects Node.                                                 |
+| `ORIGIN`                                                              | Unset               | Node adapter runtime trusted application origin; align with `PUBLIC_SITE_URL`.                                         |
+| `PORT`, `HOST`                                                        | Adapter defaults    | Node server listen settings; Docker listens on `0.0.0.0:3000`.                                                         |
+| `GCP_ENABLED`, `CLOUDFLARE_ENABLED`                                   | `false`             | Resolver guards for unimplemented application service adapters; these flags do not deploy infrastructure.              |
+| `GCP_PROJECT_ID`, `GCP_LOCATION`, `GCP_STORAGE_BUCKET`                | Empty               | Recipe-only identifiers for a future selected GCP service.                                                             |
+| `GOOGLE_APPLICATION_CREDENTIALS`                                      | Omitted             | Optional local ADC file path used by Google tooling when installed. Cloud Run uses an attached service identity.       |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_API_TOKEN` | Empty               | Account ID also selects the Cloudflare email account. Zone and generic API token are optional infrastructure settings. |
 
 The Node artifact/container is suitable for VPS or Cloud Run. The Workers build uses
 the configuration in [deployment.md](deployment.md). R2 and Turnstile require their

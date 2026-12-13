@@ -4,7 +4,7 @@ const schema = z.strictObject({
 	owner: z.string(),
 	productionOrigin: z.string(),
 	stagingOrigin: z.string(),
-	auth: z.enum(['none', 'google-oidc', 'better-auth']),
+	auth: z.enum(['none', 'google-oidc', 'better-auth', 'workos']),
 	convex: z.boolean(),
 	storage: z.boolean(),
 	analytics: z.boolean(),
@@ -38,13 +38,12 @@ export function createBlueprint(raw: unknown) {
 		throw new Error('Use a lowercase project slug, at most 40 characters.');
 	if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(owner))
 		throw new Error('Enter the GitHub owner.');
-	if (!['none', 'google-oidc', 'better-auth'].includes(auth))
-		throw new Error('Unknown auth profile.');
+	const authStep = auth === 'workos' ? 'workos-authkit' : 'google-oauth';
 	const production = origin(input.productionOrigin);
 	const staging = origin(input.stagingOrigin);
 	if (production === staging) throw new Error('Staging and production must use different origins.');
 	const callback =
-		auth === 'google-oidc'
+		auth === 'google-oidc' || auth === 'workos'
 			? '/auth/callback'
 			: auth === 'better-auth'
 				? '/api/auth/callback/google'
@@ -86,7 +85,7 @@ export function createBlueprint(raw: unknown) {
 		...(convex ? [{ id: 'convex', mode: 'api', dependsOn: ['connections'] }] : []),
 		{ id: 'vercel-staging', mode: 'api', dependsOn: ['connections', 'repository'] },
 		{ id: 'dns', mode: 'approval', dependsOn: ['vercel-staging'] },
-		...(callback ? [{ id: 'google-oauth', mode: 'manual-assisted', dependsOn: ['dns'] }] : []),
+		...(callback ? [{ id: authStep, mode: 'manual-assisted', dependsOn: ['dns'] }] : []),
 		...(storage ? [{ id: 'r2', mode: 'api', dependsOn: ['connections'] }] : []),
 		...(analytics ? [{ id: 'posthog', mode: 'manual-assisted', dependsOn: ['connections'] }] : []),
 		{
@@ -95,7 +94,7 @@ export function createBlueprint(raw: unknown) {
 			dependsOn: [
 				'dns',
 				...(convex ? ['convex'] : []),
-				...(callback ? ['google-oauth'] : []),
+				...(callback ? [authStep] : []),
 				...(storage ? ['r2'] : []),
 				...(analytics ? ['posthog'] : [])
 			]
@@ -112,7 +111,7 @@ export function createBlueprint(raw: unknown) {
 			? [{ id: 'convex-production', mode: 'approval', dependsOn: ['staging-qa', 'connections'] }]
 			: []),
 		...(callback
-			? [{ id: 'google-oauth-production', mode: 'manual-assisted', dependsOn: ['production-dns'] }]
+			? [{ id: authStep + '-production', mode: 'manual-assisted', dependsOn: ['production-dns'] }]
 			: []),
 		...(storage
 			? [{ id: 'r2-production', mode: 'approval', dependsOn: ['staging-qa', 'connections'] }]
@@ -123,7 +122,7 @@ export function createBlueprint(raw: unknown) {
 			dependsOn: [
 				'production-dns',
 				...(convex ? ['convex-production'] : []),
-				...(callback ? ['google-oauth-production'] : []),
+				...(callback ? [authStep + '-production'] : []),
 				...(storage ? ['r2-production'] : []),
 				...(analytics ? ['posthog'] : [])
 			]
@@ -137,14 +136,15 @@ export function createBlueprint(raw: unknown) {
 		version: 1,
 		repository: owner + '/' + slug,
 		auth,
-		googleBranding: callback
-			? {
-					homePage: production,
-					privacyPolicy: production + '/privacy',
-					termsOfService: production + '/terms',
-					scopes: auth === 'better-auth' ? ['openid', 'email', 'profile'] : ['openid', 'email']
-				}
-			: null,
+		googleBranding:
+			callback && auth !== 'workos'
+				? {
+						homePage: production,
+						privacyPolicy: production + '/privacy',
+						termsOfService: production + '/terms',
+						scopes: auth === 'better-auth' ? ['openid', 'email', 'profile'] : ['openid', 'email']
+					}
+				: null,
 		environments,
 		preview: {
 			hosting: 'vercel',

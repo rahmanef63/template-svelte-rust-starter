@@ -61,8 +61,18 @@ describe('project provisioning blueprint', () => {
 		);
 	});
 
+	it('plans AuthKit without creating Google resources', () => {
+		const plan = createBlueprint({ ...base, auth: 'workos' });
+		expect(plan.googleBranding).toBeNull();
+		expect(plan.environments[2].redirectUri).toBe('https://sample.example.com/auth/callback');
+		const ids = plan.steps.map((step) => step.id);
+		expect(ids).toContain('workos-authkit');
+		expect(ids).toContain('workos-authkit-production');
+		expect(ids.some((id) => id.startsWith('google-'))).toBe(false);
+	});
+
 	it('emits a dependency-ordered graph with no missing steps', () => {
-		for (const auth of ['none', 'google-oidc', 'better-auth'] as const) {
+		for (const auth of ['none', 'google-oidc', 'better-auth', 'workos'] as const) {
 			for (const enabled of [false, true]) {
 				const seen = new Set<string>();
 				for (const step of createBlueprint({

@@ -26,6 +26,7 @@ export const variables = defineEnvVars({
 	EMAIL_ENABLED: { schema },
 	EMAIL_PROVIDER: { schema },
 	RESEND_API_KEY: { schema },
+	CLOUDFLARE_EMAIL_TOKEN: { schema },
 	EMAIL_FROM: { schema },
 	AI_ENABLED: { schema },
 	AI_MODELS_JSON: { schema },
