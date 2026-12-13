@@ -8,23 +8,47 @@ import { randomBytes } from 'node:crypto';
 const port = 4201;
 const origin = `http://localhost:${port}`;
 const vars = '.dev.vars.starter-smoke';
-writeFileSync(vars,[
-'PUBLIC_SITE_URL='+origin,
-'PUBLIC_SEO_INDEXABLE=false',
-'PUBLIC_CONVEX_URL=',
-'AUTH_ENABLED=true',
-'AUTH_PROFILE=better-auth',
-'AUTH_CLIENT_ID=smoke.apps.googleusercontent.com',
-'AUTH_CLIENT_SECRET=fixture-only',
-'AUTH_SESSION_SECRET='+randomBytes(32).toString('base64url'),
-'AI_ENABLED=false',
-'MCP_CLIENT_ENABLED=false',
-'MCP_SERVER_ENABLED=false'
-].join('\n'),{flag:'wx',mode:0o600});
-process.on('exit',()=>unlinkSync(vars));
-const child=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--mode','starter-smoke','--host','localhost','--strictPort','--port',String(port)],{
-stdio:['ignore','inherit','inherit'],env:{...process.env,DEPLOY_TARGET:'cloudflare',CLOUDFLARE_VITE_FORCE_LOCAL:'true',CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV:'false'}
-});
+writeFileSync(
+	vars,
+	[
+		'PUBLIC_SITE_URL=' + origin,
+		'PUBLIC_SEO_INDEXABLE=false',
+		'PUBLIC_CONVEX_URL=',
+		'AUTH_ENABLED=true',
+		'AUTH_PROFILE=better-auth',
+		'AUTH_CLIENT_ID=smoke.apps.googleusercontent.com',
+		'AUTH_CLIENT_SECRET=fixture-only',
+		'AUTH_SESSION_SECRET=' + randomBytes(32).toString('base64url'),
+		'AI_ENABLED=false',
+		'MCP_CLIENT_ENABLED=false',
+		'MCP_SERVER_ENABLED=false'
+	].join('\n'),
+	{ flag: 'wx', mode: 0o600 }
+);
+process.on('exit', () => unlinkSync(vars));
+const child = spawn(
+	process.execPath,
+	[
+		'node_modules/vite/bin/vite.js',
+		'preview',
+		'--mode',
+		'starter-smoke',
+		'--host',
+		'localhost',
+		'--strictPort',
+		'--port',
+		String(port)
+	],
+	{
+		stdio: ['ignore', 'inherit', 'inherit'],
+		env: {
+			...process.env,
+			DEPLOY_TARGET: 'cloudflare',
+			CLOUDFLARE_VITE_FORCE_LOCAL: 'true',
+			CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false'
+		}
+	}
+);
 const closed = once(child, 'close');
 function request(path, options) {
 	return fetch(origin + path, {

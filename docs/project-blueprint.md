@@ -9,7 +9,7 @@ Generate public configuration with `bun scripts/print-project-blueprint.ts publi
 | Staging              | Dedicated Vercel project | Production      | Production deployment of a dedicated staging Convex project |
 | Production           | Cloudflare Workers       | Worker          | Production Convex project                                   |
 
-The optional `bun run build:deploy` command requires `PROJECT_ENV`, `CONVEX_DEPLOY_KEY` and `CONVEX_EXPECTED_DEPLOYMENT`. Use `team:project` for a preview project reference. For staging and production, set `CONVEX_PRODUCTION_DEPLOYMENT` to the real production deployment name so the guard can distinguish it from staging. A dry run prints the commands after checking the mapping and key prefix. Regular `bun run build` has no provider write side effects. Use `DEPLOY_TARGET=cloudflare bun run build` for the Worker bundle.
+The optional `bun run build:deploy` command requires `PROJECT_ENV`, `CONVEX_DEPLOY_KEY` and `CONVEX_EXPECTED_DEPLOYMENT`. Use `team:project` for a preview project reference. For staging and production, set `CONVEX_PRODUCTION_DEPLOYMENT` to the real production deployment name so the guard can distinguish it from staging. A dry run prints the commands after checking the mapping and key prefix. Regular `bun run build` has no provider write side effects. Use `DEPLOY_TARGET=cloudflare bun run build --mode starter-smoke` for the Worker bundle.
 
 The checklist schedules production resource preparation and environment updates after staging QA.
 

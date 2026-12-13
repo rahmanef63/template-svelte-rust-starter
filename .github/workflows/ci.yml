@@ -14,34 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  formatting:
-    runs-on: ubuntu-latest
-    timeout-minutes: 6
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: package.json
-      - run: bun install --lockfile-only --ignore-scripts
-      - run: bun install --frozen-lockfile --ignore-scripts
-      - run: |
-          bun run format > /dev/null
-          for file in $(git diff --name-only); do
-            echo "FILE=$file"
-            gzip -c "$file" | base64 | sed 's/^/LOCKDATA /'
-          done
-          bun audit
-      - run: bun run check && bun run build && node scripts/smoke-cloudflare.mjs && bun run cf deploy --dry-run
-        env:
-          DEPLOY_TARGET: cloudflare
-          CLOUDFLARE_VITE_FORCE_LOCAL: 'true'
   verify:
-    needs: formatting
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -63,7 +36,6 @@ jobs:
       - run: git diff --exit-code -- src/convex/_generated
       - run: bun audit
   browser:
-    needs: formatting
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -88,7 +60,6 @@ jobs:
           retention-days: 7
 
   adapters:
-    needs: formatting
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -106,12 +77,11 @@ jobs:
       - run: bun run build && node scripts/smoke-node.mjs && node scripts/smoke-rust.mjs
         env:
           DEPLOY_TARGET: node
-      - run: bun run build && node scripts/smoke-cloudflare.mjs && bun run cf deploy --dry-run
+      - run: bun run build --mode starter-smoke && node scripts/smoke-cloudflare.mjs && bun run cf deploy --dry-run
         env:
           DEPLOY_TARGET: cloudflare
           CLOUDFLARE_VITE_FORCE_LOCAL: 'true'
   profiles:
-    needs: formatting
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -150,3 +120,24 @@ jobs:
           trap 'docker stop "$id"' EXIT
           curl --retry 15 --retry-all-errors --retry-delay 1 --max-time 5 -fsS http://127.0.0.1:3199/ > /dev/null || { docker logs "$id"; exit 1; }
           docker exec "$id" node -e 'if (process.getuid() === 0) process.exit(1)'
+  formatting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: |
+          bun run format > /dev/null
+          for file in $(git diff --name-only); do
+            echo "FILE=$file"
+            gzip -c "$file" | base64 | sed 's/^/LOCKDATA /'
+          done
+          bun audit

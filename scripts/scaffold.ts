@@ -162,7 +162,11 @@ export async function load(){
 }
 files.set(
 	'cloudflare.config.ts',
-	String(files.get('cloudflare.config.ts')).replace('svelte-rust-starter',slug)
+	demo
+		? String(files.get('cloudflare.config.ts')).replace('svelte-rust-starter', slug)
+		: "import { defineConfig } from 'cf/config';\nexport default defineConfig({worker:{name:" +
+				JSON.stringify(slug) +
+				",compatibilityDate:'2026-12-01',compatibilityFlags:['nodejs_compat'],workersDev:false,previewUrls:false}});\n"
 );
 files.set(
 	'starter-origin.json',

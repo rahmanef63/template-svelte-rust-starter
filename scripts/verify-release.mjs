@@ -14,6 +14,6 @@ for (const script of ['test:api', 'verify', 'test:e2e', 'test:dev', 'test:profil
 run('bun', ['run', 'build'], 'node');
 run('node', ['scripts/smoke-node.mjs'], 'node');
 run('node', ['scripts/smoke-rust.mjs'], 'node');
-run('bun', ['run', 'build'], 'cloudflare');
+run('bun', ['run', 'build', '--mode', 'starter-smoke'], 'cloudflare');
 run('node', ['scripts/smoke-cloudflare.mjs'], 'cloudflare');
 run('bun', ['run', 'cf', 'deploy', '--dry-run'], 'cloudflare');
