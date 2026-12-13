@@ -96,6 +96,17 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bun run test:profiles
+  rustsec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-audit@0.23.0
+      - run: cargo audit --file backend/Cargo.lock
   container:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -107,5 +118,5 @@ jobs:
           docker build -t starter:test .
           id=$(docker run --rm -d -p 127.0.0.1:3199:3000 starter:test)
           trap 'docker stop "$id"' EXIT
-          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3199/ > /dev/null
+          curl --retry 15 --retry-all-errors --retry-delay 1 --max-time 5 -fsS http://127.0.0.1:3199/ > /dev/null || { docker logs "$id"; exit 1; }
           docker exec "$id" node -e 'if (process.getuid() === 0) process.exit(1)'

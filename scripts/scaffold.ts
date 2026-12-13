@@ -107,13 +107,11 @@ if (!demo) {
 	files.set(
 		'src/env.ts',
 		"import {defineEnvVars} from '@sveltejs/kit/env';\nexport const variables=defineEnvVars(" +
-			JSON.stringify(
-				data
-					? { PUBLIC_CONVEX_URL: { public: true } }
-					: plan.capabilities.rust
-						? { RUST_API_URL: {} }
-						: {}
-			) +
+			(data
+				? '{PUBLIC_CONVEX_URL:{public:true,schema:(value)=>value}}'
+				: plan.capabilities.rust
+					? '{RUST_API_URL:{schema:(value)=>value}}'
+					: '{}') +
 			');\n'
 	);
 	files.set('version.json', json({ version: '0.1.0' }));
