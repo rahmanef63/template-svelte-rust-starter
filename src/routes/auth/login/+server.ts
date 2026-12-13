@@ -12,7 +12,8 @@ export const GET: RequestHandler = async (event) => {
 		return startBetterAuth(config, event.request);
 	}
 	const { url, transaction } = await beginAuthorization(config);
-	if (url.origin !== GOOGLE_ISSUER || url.username || url.password) error(502, 'Invalid identity provider destination.');
+	if (url.origin !== GOOGLE_ISSUER || url.username || url.password)
+		error(502, 'Invalid identity provider destination.');
 	await saveTransaction(event, config, transaction);
 	event.setHeaders({ 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
 	redirect(303, url.href);
