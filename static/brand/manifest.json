@@ -1,0 +1,29 @@
+{
+  "fingerprint": "8d6691683087e1c56dd59581b24b4dd8ca27836c43e27b9c928dd67d0ef3a803",
+  "assets": {
+    "favicon": {
+      "sha256": "5867d062f98f01494402028342a56fe78c1af4564958d0b944eade768a0ad485"
+    },
+    "logo": {
+      "sha256": "5867d062f98f01494402028342a56fe78c1af4564958d0b944eade768a0ad485"
+    },
+    "appleIcon": {
+      "sha256": "23b435e79c132b697ae00cf7c065d5c491e8570b9156ed607b6b95b60499302d"
+    },
+    "appIcon": {
+      "sha256": "e32c32db6cd55cbb60f77814f540a63ee755c13aad042e35735353cf8f0ebc3c"
+    },
+    "maskableIcon": {
+      "sha256": "ae88e43aade9f1843b4e396e019860e0ba890f0cfdd4de8d07c5d406b68af9be"
+    },
+    "socialImage": {
+      "sha256": "fd4da43416108690b2364dba0cb5d019d99a3d0324be2512722247b4b3fe9a76"
+    },
+    "hero": {
+      "sha256": "ef1b2767b61902facd96e68416e4c44e9e2d9c1cf9a8ff50c1041e4ff547ca8b"
+    },
+    "emptyState": {
+      "sha256": "217fe12487cd9b67d4dd667d4c7419878862f53199900a09f20140d68ab771a8"
+    }
+  }
+}

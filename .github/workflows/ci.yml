@@ -1,0 +1,161 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Scan reachable history without printing credentials
+        run: |
+          git rev-list --all --count
+          git log --all --format='%ae%n%ce' | sort -u | grep -vcE '(@users.noreply.github.com|@github.com)$' || true
+          echo "Non-GitHub commit addresses by category (counts only)"
+          git log --all --format='%ae%n%ce' | sort -u | awk '/@users.noreply.github.com$|@github.com$/ {next} /@(example\.(com|org|net)|localhost|.*\.invalid)$/ {example++;next} /@(gmail.com|outlook.com|yahoo.com|hotmail.com|proton.me)$/ {personal++;next} {other++} END {print "Example",example+0,"Personal provider",personal+0,"Other",other+0}'
+          git grep -IlE '(@(gmail|outlook|hotmail|yahoo)\.com|[A-Za-z0-9-]+\.convex\.cloud)' -- ':!bun.lock' || test "$?" = 1
+          docker run --rm -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo -v "$PWD:/repo:ro" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb git --redact --log-opts=--all .
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - name: Inventory installed packages and review license exceptions
+        run: |
+          node -e 'const fs=require("node:fs"); for(const p of fs.globSync("node_modules/**/package.json")) {const d=JSON.parse(fs.readFileSync(p)); if(d.name && d.version && !/^(MIT|ISC|Apache-2.0|BSD-[23]-Clause|0BSD|Unlicense|CC0-1.0|BlueOak-1.0.0|Zlib)$/.test(d.license)) console.log(d.name,String(d.license))}'
+          cargo metadata --locked --format-version 1 --manifest-path backend/Cargo.toml | jq -r '.packages[].license' | sort | uniq -c
+      - run: rustup show
+      - run: cargo fmt --check --manifest-path backend/Cargo.toml
+      - run: cargo clippy --locked --manifest-path backend/Cargo.toml --all-targets -- -D warnings
+      - run: bun run test:api
+      - run: bun run verify
+      - run: git diff --exit-code -- src/convex/_generated
+      - run: bun audit
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium firefox webkit
+      - run: bun run test:e2e
+      - run: bun run test:dev
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-failure
+          path: test-results/
+          retention-days: 7
+
+  adapters:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      - run: bun run build && node scripts/smoke-node.mjs && node scripts/smoke-rust.mjs
+        env:
+          DEPLOY_TARGET: node
+      - run: bun run build --mode starter-smoke && node scripts/smoke-cloudflare.mjs && bun run cf deploy --dry-run
+        env:
+          DEPLOY_TARGET: cloudflare
+          CLOUDFLARE_VITE_FORCE_LOCAL: 'true'
+  profiles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.24.0'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run test:profiles
+  rustsec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-audit@0.23.0
+      - run: cargo audit --file backend/Cargo.lock
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          docker build -t starter:test .
+          id=$(docker run --rm -d -p 127.0.0.1:3199:3000 starter:test)
+          trap 'docker stop "$id"' EXIT
+          curl --retry 15 --retry-all-errors --retry-delay 1 --max-time 5 -fsS http://127.0.0.1:3199/ > /dev/null || { docker logs "$id"; exit 1; }
+          docker exec "$id" node -e 'if (process.getuid() === 0) process.exit(1)'
+  release-review:
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'release/') && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+    steps:
+      - name: Review retained workflow logs and count artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/retained"
+          mkdir -p "$root"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '.artifacts | length'
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" --jq '.workflow_runs[] | select(.status=="completed") | [.id,.conclusion] | @tsv' > "$RUNNER_TEMP/runs"
+          while read -r id conclusion; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/logs" > "$RUNNER_TEMP/run.zip" 2>/dev/null; then
+              unzip -p "$RUNNER_TEMP/run.zip" > "$root/$id.log"
+            else
+              echo "No logs available for $id ($conclusion)"
+            fi
+          done < "$RUNNER_TEMP/runs"
+          echo "Log archives scanned"
+          ls "$root" | wc -l
+          docker run --rm --network none -v "$root:/logs:ro" ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb dir --redact --no-banner /logs

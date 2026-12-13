@@ -1,0 +1,16 @@
+# Package Managers
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+bun.lock
+bun.lockb
+
+# Local agent state and evidence
+.agent/
+
+# Miscellaneous
+/static/
+src/convex/_generated/
+
+/backend/target/
+/data/

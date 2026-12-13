@@ -1,0 +1,24 @@
+{
+  "name": "Svelte Rust Starter",
+  "short_name": "Svelte Rust",
+  "description": "A SvelteKit and Bun starter with Convex realtime data, a Rust service, and guides for building your application.",
+  "lang": "en",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fafafa",
+  "theme_color": "#171717",
+  "icons": [
+    {
+      "src": "/brand/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

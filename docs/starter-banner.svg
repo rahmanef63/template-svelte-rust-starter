@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="340" viewBox="0 0 1200 340" role="img" aria-labelledby="title desc">
+  <title id="title">Svelte Rust Starter</title>
+  <desc id="desc">Four interlocking tiles represent the site, data, Rust and demo profiles.</desc>
+  <defs>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#8395a9" opacity=".24"/>
+    </pattern>
+    <linearGradient id="bg" x2="1" y2=".25">
+      <stop stop-color="#10131b"/><stop offset="1" stop-color="#1d2836"/>
+    </linearGradient>
+    <path id="tile" d="M0 0h108v42H66a24 24 0 0 0-24 24v42H0Z"/>
+  </defs>
+  <rect width="1200" height="340" rx="26" fill="url(#bg)"/>
+  <rect x="690" width="490" height="340" fill="url(#dots)"/>
+  <g font-family="Arial, Helvetica, sans-serif">
+    <text x="69" y="85" fill="#ffc397" font-size="21" letter-spacing="4" font-weight="bold">SVELTEKIT 3   /   BUN   /   AXUM</text>
+    <text x="63" y="181" fill="#fffaf4" font-size="84" letter-spacing="-4" font-weight="bold">Svelte Rust Starter</text>
+    <text x="68" y="250" fill="#c4d0df" font-size="30">Start with a site. Add data or a Rust API.</text>
+  </g>
+  <g transform="translate(963 170) rotate(-12)">
+    <use href="#tile" x="-116" y="-116" fill="#ff6533"/>
+    <use href="#tile" x="-116" y="-116" transform="rotate(90)" fill="#ffad76"/>
+    <use href="#tile" x="-116" y="-116" transform="rotate(180)" fill="#edf4ff"/>
+    <use href="#tile" x="-116" y="-116" transform="rotate(270)" fill="#82d5d2"/>
+    <rect x="-38" y="-38" width="76" height="76" rx="19" fill="#354458"/>
+    <path d="M-15 0h30M0-15v30" stroke="white" stroke-width="6" stroke-linecap="round"/>
+  </g>
+</svg>
