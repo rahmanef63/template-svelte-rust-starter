@@ -19,7 +19,8 @@ Thumbs.db
 !.env.example
 !.env.vercel.example
 !.env.convex.example
-!.env.test
+.dev.vars*
+.agent/
 
 # Vite
 vite.config.js.timestamp-*

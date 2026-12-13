@@ -20,3 +20,7 @@ coverage
 
 /backend/target/
 /data/
+
+**/.dev.vars*
+**/.agent
+**/.mso
