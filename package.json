@@ -52,7 +52,7 @@
 		"verify:release": "node scripts/verify-release.mjs"
 	},
 	"devDependencies": {
-		"@convex-dev/eslint-plugin": "4.0.0",
+		"@convex-dev/eslint-plugin": "6.0.1",
 		"@eslint/js": "10.0.1",
 		"@internationalized/date": "3.12.4",
 		"@playwright/test": "1.66.0",
