@@ -1,8 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const settings = {
-	ai: { enabled: true, providers: [{ id: 'openai', label: 'OpenAI', models: ['fixture-model'] }] },
-	mcp: { enabled: true, servers: [{ alias: 'fixture-service' }] }
+	ai: {
+		enabled: true,
+		providers: [
+			{ id: 'openai', label: 'OpenAI', models: ['fixture-model', 'alternate'] },
+			{ id: 'google', label: 'Google', models: ['second'] }
+		]
+	},
+	mcp: { enabled: true, servers: [{ alias: 'fixture-service' }, { alias: 'other' }] }
 };
 const providerKey = 'fixture-provider-key';
 const serverKey = 'fixture-server-key';
@@ -50,8 +56,12 @@ test('enabled assistant sends BYOK chat, displays streamed text and clears sensi
 	);
 	expect(storage).not.toContain(providerKey);
 	expect(storage).not.toContain('A fixture question');
+	await page.locator('#chat-provider').selectOption('google');
+	await expect(page.locator('#chat-model')).toHaveValue('second');
+	await expect(page.locator('#chat-key')).toHaveValue('');
+	await expect(page.getByRole('list', { name: 'Conversation' })).toHaveCount(0);
 	await page.getByRole('button', { name: 'Clear keys and conversation' }).click();
-	await expect(page.getByLabel('Your provider API key', { exact: true })).toHaveValue('');
+	await expect(page.locator('#chat-key')).toHaveCount(0);
 	await expect(page.getByRole('list', { name: 'Conversation' })).toHaveCount(0);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
 		true
@@ -135,10 +145,71 @@ test('MCP discovery and review never execute a tool until the exact call is conf
 		}
 	]);
 	await expect(page.getByRole('region', { name: 'Confirm tool call' })).toHaveCount(0);
+	await page.locator('#mcp-alias').selectOption('other');
+	await expect(page.locator('#mcp-token')).toHaveValue('');
+	await expect(page.getByText('Fixture tool result', { exact: false })).toHaveCount(0);
+	await page.locator('#mcp-token').fill('second-token');
+	await page.getByRole('button', { name: 'Discover tools' }).click();
+	await expect(argumentsInput).toHaveValue('{}');
+	await page.getByRole('button', { name: 'Check setup' }).click();
+	await expect(page.locator('#mcp-token')).toHaveValue('');
 	await page.getByRole('button', { name: 'Clear keys and conversation' }).click();
-	await expect(page.getByLabel('Your server token or API key', { exact: true })).toHaveValue('');
+	await expect(page.locator('#mcp-token')).toHaveCount(0);
 	await expect(page.getByText('Fixture tool result', { exact: false })).toHaveCount(0);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
 		true
 	);
+});
+
+test('model, access and setup changes discard private input', async ({ page }) => {
+	await openAssistant(page);
+	const key = page.locator('#chat-key');
+	await key.fill(providerKey);
+	await page.getByLabel('Message', { exact: true }).fill('unsent');
+	await page.locator('#chat-model').selectOption('alternate');
+	await expect(key).toHaveValue('');
+	await expect(page.getByLabel('Message', { exact: true })).toHaveValue('');
+	await key.fill(providerKey);
+	await page.locator('#assistant-access').fill('other-user');
+	await expect(key).toHaveCount(0);
+	await page.getByRole('button', { name: 'Check setup' }).click();
+	await expect(key).toHaveValue('');
+});
+
+test('clear drops pending chat and a new setup can send again', async ({ page }) => {
+	let release!: () => void;
+	const gate = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	let count = 0;
+	await page.route('**/api/ai/chat', async (route) => {
+		const first = ++count === 1;
+		if (first) await gate;
+		await route
+			.fulfill({
+				contentType: 'application/x-ndjson',
+				body:
+					JSON.stringify({ type: 'text', text: first ? 'old response' : 'new response' }) +
+					'\n{"type":"done"}\n'
+			})
+			.catch(() => undefined);
+	});
+	await openAssistant(page);
+	async function send() {
+		await page.locator('#chat-key').fill(providerKey);
+		await page.getByLabel('Message', { exact: true }).fill('test');
+		await page.getByRole('button', { name: 'Send message' }).click();
+	}
+	try {
+		await send();
+		await expect.poll(() => count).toBe(1);
+		await page.getByRole('button', { name: 'Clear keys and conversation' }).click();
+		await page.getByRole('button', { name: 'Check setup' }).click();
+		await send();
+		await expect(page.getByText('new response', { exact: true })).toBeVisible();
+	} finally {
+		release();
+		await page.unrouteAll({ behavior: 'wait' });
+	}
+	await expect(page.getByText('old response', { exact: true })).toHaveCount(0);
 });

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { APP_REGISTRY } from '$features/app-shell';
+	import { resolve } from '$app/paths';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import { Button } from '$lib/components/ui/button';
 	import { appConfig } from '$lib/config/app';
@@ -14,12 +16,13 @@
 			<p class="max-w-2xl text-base text-muted-foreground">{appConfig.landing.description}</p>
 		</div>
 		<div class="flex flex-wrap gap-3">
-			<Button href="/apps/dashboard" size="lg" class="h-11"
-				>{appConfig.landing.action} <ArrowRight class="size-4" /></Button
-			>
-			<Button href="https://svelte.dev/docs/ai/overview" variant="outline" size="lg" class="h-11"
-				>Svelte AI docs</Button
-			>
+			<Button href={resolve('/apps/[slug]', { slug: APP_REGISTRY[0].slug })} size="lg" class="h-11">
+				{appConfig.landing.action}
+				<ArrowRight class="size-4" />
+			</Button>
+			<Button href="https://svelte.dev/docs/ai/overview" variant="outline" size="lg" class="h-11">
+				Svelte AI docs
+			</Button>
 		</div>
 	</section>
 </main>

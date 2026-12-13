@@ -149,3 +149,7 @@ Routine implementation choices do not require separate approval records.
 | Date / version | Change and reason                 | Requirements affected | Author   |
 | -------------- | --------------------------------- | --------------------- | -------- |
 | [date/version] | [initial scope or later decision] | [IDs]                 | [author] |
+
+## Starter provenance
+
+Record source SHA, profile, generator revision, last migration, product and API versions, installed modules, runtime switches, role permissions and rollback evidence.

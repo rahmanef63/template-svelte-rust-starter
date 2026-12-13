@@ -80,9 +80,9 @@ test('Better Auth signs in through Google and supplies the existing Convex ident
 				encodeURIComponent(provider.searchParams.get('state')!)
 		)
 	);
-	expect(callback.headers.get('location')).toBe('/apps/notes');
+	expect(callback.headers.get('location')).toBe('/');
 	updateCookies(callback);
-	const session = await readBetterAuth(config, request('/apps/notes'));
+	const session = await readBetterAuth(config, request('/'));
 	expect(session).toMatchObject({
 		idToken,
 		session: {
@@ -94,5 +94,5 @@ test('Better Auth signs in through Google and supplies the existing Convex ident
 	const signedOut = await logoutBetterAuth(config, request('/auth/logout', 'POST'));
 	expect(signedOut.status).toBe(303);
 	updateCookies(signedOut);
-	expect(await readBetterAuth(config, request('/apps/notes'))).toBeNull();
+	expect(await readBetterAuth(config, request('/'))).toBeNull();
 });

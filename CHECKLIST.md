@@ -52,3 +52,6 @@ Mocked transport checks do not complete provider lifecycle rows. Follow the prod
       and verify proxy streaming. Workers is a separate acceptance target.
 - [ ] Payment/email products implement durable state, deduplication/reconciliation and sandbox
       lifecycle acceptance before exposing transport calls to users.
+
+- [ ] Run `bun run verify:release` in a disposable clean checkout, inspect dependency advisories and verify the final non-root image.
+- [ ] Confirm generated types with an isolated Convex deployment before a data release. Preserve brand files during a rollback drill.

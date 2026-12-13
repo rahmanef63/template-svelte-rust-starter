@@ -22,3 +22,16 @@ Run `DEPLOY_TARGET=cloudflare bun run build`, `node scripts/smoke-cloudflare.mjs
 Keep secrets in each runtime's environment. Composio, SI-Coder and MSO are optional.
 
 Rust runs as a separate optional service. Configure its private `RUST_API_URL` on each frontend runtime. See [Rust deployment](deployment.md#rust-service).
+
+## Generate a clean project
+
+Use `bun run scaffold site my-app ../my-app` to preview the file additions from committed HEAD. Append `--write` once the preview matches the brief. The destination must be new. Run from the repository root. Commit your work first. The generator reads Git objects and never copies local environment files.
+
+| Profile | Installed                            | Local behavior                                                      |
+| ------- | ------------------------------------ | ------------------------------------------------------------------- |
+| site    | SvelteKit and hosting adapters       | Public page without service SDKs                                    |
+| data    | Site and Convex                      | Public build status when linked, private functions require identity |
+| rust    | Site and Axum                        | Health proxy returns 503 until configured                           |
+| demo    | Starter source with all integrations | Original sample branding, integrations disabled until configured    |
+
+Run `bun install` and commit the new lock in a reduced profile. Demo keeps the source package identity and lock until the branding pass. Review the Worker name, metadata, brand, product version and independent Rust API version. Keep starter-origin.json as a record of source SHA and generator revision. Never regenerate over a product. Generate a sibling copy for upgrades, inspect the diff against the original source and port only reviewed changes. Test rollback by reverting the port on a disposable branch. Keep product assets, configuration and data outside that patch.

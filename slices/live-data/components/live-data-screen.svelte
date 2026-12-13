@@ -16,15 +16,15 @@
 		<FeatureGrid density="comfortable">
 			<LiveStatus />
 			<Card.Root>
-				<Card.Header
-					><Card.Title>Runtime behavior</Card.Title><Card.Description
-						>Realtime data is a feature capability, not a boot requirement.</Card.Description
-					></Card.Header
-				>
-				<Card.Content class="text-sm leading-6 text-muted-foreground"
-					>A fresh clone still builds without credentials. Once linked, the generated API types keep
-					the client and backend in sync.</Card.Content
-				>
+				<Card.Header>
+					<Card.Title>Runtime behavior</Card.Title><Card.Description>
+						Realtime data is a feature capability, not a boot requirement.
+					</Card.Description>
+				</Card.Header>
+				<Card.Content class="text-sm leading-6 text-muted-foreground">
+					A fresh clone still builds without credentials. Once linked, the generated API types keep
+					the client and backend in sync.
+				</Card.Content>
 			</Card.Root>
 		</FeatureGrid>
 	{:else}
@@ -36,12 +36,12 @@
 			<FeatureGrid density="comfortable">
 				<Card.Root>
 					<Card.Header>
-						<Card.Title class="flex flex-wrap items-center gap-2"
-							>Convex is ready to link <Badge variant="outline">Not configured</Badge></Card.Title
-						>
-						<Card.Description
-							>The frontend still builds cleanly before a Convex deployment exists.</Card.Description
-						>
+						<Card.Title class="flex flex-wrap items-center gap-2">
+							Convex is ready to link <Badge variant="outline">Not configured</Badge>
+						</Card.Title>
+						<Card.Description>
+							The frontend still builds cleanly before a Convex deployment exists.
+						</Card.Description>
 					</Card.Header>
 					<Card.Content class="space-y-3 text-sm text-muted-foreground">
 						<p>
@@ -55,15 +55,15 @@
 					</Card.Content>
 				</Card.Root>
 				<Card.Root>
-					<Card.Header
-						><Card.Title>After linking</Card.Title><Card.Description
-							>Keep the data boundary typed and server-authorized.</Card.Description
-						></Card.Header
-					>
-					<Card.Content class="text-sm leading-6 text-muted-foreground"
-						>Regenerate Convex types after adding functions, and keep growing reads indexed and
-						bounded.</Card.Content
-					>
+					<Card.Header>
+						<Card.Title>After linking</Card.Title><Card.Description>
+							Keep the data boundary typed and server-authorized.
+						</Card.Description>
+					</Card.Header>
+					<Card.Content class="text-sm leading-6 text-muted-foreground">
+						Regenerate Convex types after adding functions, and keep growing reads indexed and
+						bounded.
+					</Card.Content>
 				</Card.Root>
 			</FeatureGrid>
 		</ViewportSnapSection>

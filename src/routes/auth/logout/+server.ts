@@ -13,5 +13,5 @@ export const POST: RequestHandler = (event) => {
 	}
 	clearSession(event, config);
 	event.setHeaders({ 'cache-control': 'no-store' });
-	redirect(303, '/apps/notes');
+	redirect(303, '/');
 };

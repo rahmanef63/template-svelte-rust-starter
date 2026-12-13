@@ -25,7 +25,9 @@
 		"slices/**/*.svelte",
 		"assets.config.ts",
 		"scripts/**/*.ts",
-		"vite.config.ts"
+		"vite.config.ts",
+		"tests/**/*.ts",
+		"playwright*.ts"
 	]
 	// Path aliases are handled by https://svelte.dev/docs/kit/configuration#alias
 	// except $lib which is handled by https://svelte.dev/docs/kit/configuration#files

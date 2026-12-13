@@ -71,11 +71,11 @@
 	</div>
 {:else}
 	<Card.Root>
-		<Card.Header
-			><Card.Title>{editing ? 'Edit note' : 'New note'}</Card.Title><Card.Description
-				>Up to 100 notes, with 2,000 characters each.</Card.Description
-			></Card.Header
-		>
+		<Card.Header>
+			<Card.Title>{editing ? 'Edit note' : 'New note'}</Card.Title><Card.Description>
+				Up to 100 notes, with 2,000 characters each.
+			</Card.Description>
+		</Card.Header>
 		<Card.Content>
 			<form class="space-y-3" onsubmit={save}>
 				<label for="note-body" class="block text-sm font-medium">Note</label>
@@ -90,12 +90,12 @@
 					class="w-full rounded-lg border bg-background px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
 				></textarea>
 				<div class="flex flex-wrap gap-2">
-					<Button type="submit" disabled={pending || !body.trim()}
-						>{pending ? 'Saving…' : editing ? 'Save changes' : 'Save note'}</Button
-					>
-					{#if editing}<Button type="button" variant="outline" disabled={pending} onclick={reset}
-							>Cancel edit</Button
-						>{/if}
+					<Button type="submit" disabled={pending || !body.trim()}>
+						{pending ? 'Saving…' : editing ? 'Save changes' : 'Save note'}
+					</Button>
+					{#if editing}<Button type="button" variant="outline" disabled={pending} onclick={reset}>
+							Cancel edit
+						</Button>{/if}
 				</div>
 			</form>
 			{#if failure}<p role="alert" class="mt-3 text-sm text-destructive">{failure}</p>{/if}
@@ -126,14 +126,18 @@
 								failure = '';
 								message = '';
 								editor?.focus();
-							}}>Edit</Button
+							}}
 						>
+							Edit
+						</Button>
 						<Button
 							type="button"
 							variant="destructive"
 							disabled={pending}
-							onclick={() => remove(note._id)}>Delete</Button
+							onclick={() => remove(note._id)}
 						>
+							Delete
+						</Button>
 					</div>
 				</li>
 			{/each}

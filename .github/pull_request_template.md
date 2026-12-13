@@ -9,3 +9,5 @@ Describe the problem and resulting behavior. Link the related issue if there is 
 - [ ] Documentation and changelog match the change
 
 Include screenshots for UI changes and migration steps for schema or environment changes.
+
+- [ ] Record tested profiles, browsers, target builds and unresolved advisories. Distinguish synthetic checks from live verification.

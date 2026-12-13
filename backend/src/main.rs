@@ -13,6 +13,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
     println!("Rust API listening on {}", listener.local_addr()?);
     axum::serve(listener, api::router())
         .with_graceful_shutdown(async {
+            #[cfg(unix)]
+            {
+                use tokio::signal::unix::{SignalKind, signal};
+                let mut term = signal(SignalKind::terminate()).expect("register SIGTERM");
+                tokio::select! {
+                    _ = tokio::signal::ctrl_c() => {},
+                    _ = term.recv() => {},
+                }
+            }
+            #[cfg(not(unix))]
             let _ = tokio::signal::ctrl_c().await;
         })
         .await?;

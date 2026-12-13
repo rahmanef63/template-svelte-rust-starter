@@ -80,3 +80,16 @@ describe('project provisioning blueprint', () => {
 		}
 	});
 });
+
+it('rejects coerced flags, normalized paths, unknown keys and inconsistent profiles', () => {
+	for (const value of [
+		{ convex: 'false' },
+		{ analytics: 1 },
+		{ owner: null },
+		{ extra: true },
+		{ demo: true },
+		{ productionOrigin: 'https://example.com/../' },
+		{ storage: null }
+	])
+		expect(() => createBlueprint({ ...base, ...value })).toThrow();
+});

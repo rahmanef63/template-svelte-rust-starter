@@ -16,13 +16,13 @@
 	--secondary: oklch(0.97 0 0);
 	--secondary-foreground: oklch(0.205 0 0);
 	--muted: oklch(0.97 0 0);
-	--muted-foreground: oklch(0.556 0 0);
+	--muted-foreground: oklch(0.52 0 0);
 	--accent: oklch(0.97 0 0);
 	--accent-foreground: oklch(0.205 0 0);
 	--destructive: oklch(0.577 0.245 27.325);
 	--border: oklch(0.922 0 0);
 	--input: oklch(0.922 0 0);
-	--ring: oklch(0.708 0 0);
+	--ring: oklch(0.52 0 0);
 	--app-touch-target: 2.75rem;
 	--app-topbar-height: 3.5rem;
 	--app-mobile-dock-height: 5rem;
@@ -283,7 +283,7 @@
 	.app-mobile-dock {
 		display: grid;
 		grid-auto-flow: column;
-		grid-auto-columns: minmax(4.75rem, 1fr);
+		grid-auto-columns: minmax(min(4.75rem, (100vw - 1rem) / 5), 1fr);
 		height: calc(var(--app-mobile-dock-height) + env(safe-area-inset-bottom, 0px));
 		overflow-x: auto;
 		overscroll-behavior-x: contain;

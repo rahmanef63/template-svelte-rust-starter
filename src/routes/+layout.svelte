@@ -12,7 +12,7 @@
 
 	let { children, data }: LayoutProps = $props();
 	afterNavigate(({ to }) => {
-		if (to) capturePageview(env, to.url).catch(() => {});
+		if (to) capturePageview(env, to.url, to.route.id).catch(() => {});
 	});
 	const convexUrl = env.PUBLIC_CONVEX_URL;
 	if (convexUrl) {

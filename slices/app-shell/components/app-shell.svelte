@@ -49,16 +49,18 @@
 <div class="flex h-dvh w-full overflow-hidden bg-background">
 	<aside class="hidden w-64 shrink-0 flex-col border-r bg-card/70 p-4 lg:flex">
 		<a
-			href={resolve('/apps/dashboard')}
+			href={resolve('/')}
 			class="flex min-h-12 items-center gap-3 rounded-xl px-2"
 			aria-label={`${appConfig.name} home`}
 		>
 			<img src={assets.logo.path} alt="" width="36" height="36" class="size-9 rounded-xl" />
-			<span class="min-w-0"
-				><strong class="block truncate text-sm">{appConfig.shortName}</strong><span
-					class="block truncate text-xs text-muted-foreground">{appConfig.tagline}</span
-				></span
-			>
+			<span class="min-w-0">
+				<strong class="block truncate text-sm">{appConfig.shortName}</strong><span
+					class="block truncate text-xs text-muted-foreground"
+				>
+					{appConfig.tagline}
+				</span>
+			</span>
 		</a>
 		<div class="mt-4 rounded-xl border bg-muted/30 px-3 py-3">
 			<p class="text-xs font-semibold">{workspace.label}</p>
