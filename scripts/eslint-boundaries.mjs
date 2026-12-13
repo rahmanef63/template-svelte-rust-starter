@@ -25,10 +25,10 @@ function inside(directory, target) {
 /** @param {string} filename @param {string} source */
 function resolveLocal(filename, source) {
 	// Query suffixes do not change the module's runtime ownership.
-	const value = source.split(/[?#]/)[0];
+	const value = source.replace(/(?!^)[?#].*$/, '');
 	for (const [alias, directory] of [
-		['$features', sliceRoot],
-		['$lib', path.join(projectRoot, 'src', 'lib')]
+		['#features', sliceRoot],
+		['#lib', path.join(projectRoot, 'src', 'lib')]
 	]) {
 		if (value === alias || value.startsWith(`${alias}/`)) {
 			return path.resolve(directory, value.slice(alias.length + 1));
@@ -69,7 +69,7 @@ export const sliceBoundary = {
 	meta: {
 		type: 'problem',
 		schema: [],
-		messages: { barrel: 'Import another slice through $features/{{slice}}, not its internals.' }
+		messages: { barrel: 'Import another slice through #features/{{slice}}, not its internals.' }
 	},
 	create(context) {
 		const filename = context.filename;
@@ -123,7 +123,7 @@ export const runtimeBoundary = {
 			const target = resolveLocal(filename, source);
 			if (isConvex) {
 				if (
-					/^(?:\$(?:app|env|lib|features)(?:\/|$)|\$service-worker$|@sveltejs\/kit(?:\/|$))/.test(
+					/^(?:#(?:lib|features)(?:\/|$)|\$(?:app|env|lib|features)(?:\/|$)|\$service-worker$|@sveltejs\/kit(?:\/|$))/.test(
 						source
 					) ||
 					(target &&

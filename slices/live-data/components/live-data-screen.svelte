@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { env } from '$env/dynamic/public';
-	import * as Card from '$lib/components/ui/card';
-	import { Badge } from '$lib/components/ui/badge';
-	import { FeatureGrid, SignalBanner, ViewportSnapSection } from '$lib/components/app-ui';
+	import * as env from '$app/env/public';
+	import * as Card from '#lib/components/ui/card/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { FeatureGrid, SignalBanner, ViewportSnapSection } from '#lib/components/app-ui/index.ts';
 	import LiveStatus from './live-status.svelte';
 	import RustStatus from './rust-status.svelte';
 	const configured = Boolean(env.PUBLIC_CONVEX_URL);

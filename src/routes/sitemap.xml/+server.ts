@@ -1,5 +1,5 @@
-import { env } from '$env/dynamic/public';
-import { seoSettings, sitemapDocument } from '$lib/config/metadata';
+import * as env from '$app/env/public';
+import { seoSettings, sitemapDocument } from '#lib/config/metadata.ts';
 
 export function GET() {
 	return new Response(sitemapDocument(seoSettings(env)), {

@@ -1,9 +1,9 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { error, isHttpError, type RequestEvent } from '@sveltejs/kit';
-import { siteOrigin } from '$lib/config/metadata';
-import { env } from '$env/dynamic/private';
-import { env as publicEnv } from '$env/dynamic/public';
-import { readSession } from '$lib/server/auth/session';
+import { siteOrigin } from '#lib/config/metadata.ts';
+import * as env from '$app/env/private';
+import * as publicEnv from '$app/env/public';
+import { readSession } from '#lib/server/auth/session.ts';
 
 export function matchesSecret(actual: string, expected: string): boolean {
 	if (!actual || !expected) return false;

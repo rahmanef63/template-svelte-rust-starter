@@ -1,3 +1,4 @@
+import { writeFileSync, unlinkSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -6,46 +7,44 @@ import { randomBytes } from 'node:crypto';
 
 const port = 4201;
 const origin = `http://localhost:${port}`;
+const vars = '.dev.vars.starter-smoke';
+writeFileSync(
+	vars,
+	[
+		'PUBLIC_SITE_URL=' + origin,
+		'PUBLIC_SEO_INDEXABLE=false',
+		'PUBLIC_CONVEX_URL=',
+		'AUTH_ENABLED=true',
+		'AUTH_PROFILE=better-auth',
+		'AUTH_CLIENT_ID=smoke.apps.googleusercontent.com',
+		'AUTH_CLIENT_SECRET=fixture-only',
+		'AUTH_SESSION_SECRET=' + randomBytes(32).toString('base64url'),
+		'AI_ENABLED=false',
+		'MCP_CLIENT_ENABLED=false',
+		'MCP_SERVER_ENABLED=false'
+	].join('\n'),
+	{ flag: 'wx', mode: 0o600 }
+);
+process.on('exit', () => unlinkSync(vars));
 const child = spawn(
 	process.execPath,
 	[
-		'node_modules/wrangler/bin/wrangler.js',
-		'dev',
-		'--local',
-		'--ip',
-		'127.0.0.1',
+		'node_modules/vite/bin/vite.js',
+		'preview',
+		'--mode',
+		'starter-smoke',
+		'--host',
+		'localhost',
+		'--strictPort',
 		'--port',
-		String(port),
-		'--inspector-port',
-		'0',
-		'--var',
-		`PUBLIC_SITE_URL:${origin}`,
-		'--var',
-		'PUBLIC_SEO_INDEXABLE:false',
-		'--var',
-		'PUBLIC_CONVEX_URL:',
-		'--var',
-		'AUTH_ENABLED:true',
-		'--var',
-		'AUTH_PROFILE:better-auth',
-		'--var',
-		'AUTH_CLIENT_ID:smoke.apps.googleusercontent.com',
-		'--var',
-		'AUTH_CLIENT_SECRET:fixture-only',
-		'--var',
-		`AUTH_SESSION_SECRET:${randomBytes(32).toString('base64url')}`,
-		'--var',
-		'AI_ENABLED:false',
-		'--var',
-		'MCP_CLIENT_ENABLED:false',
-		'--var',
-		'MCP_SERVER_ENABLED:false'
+		String(port)
 	],
 	{
 		stdio: ['ignore', 'inherit', 'inherit'],
 		env: {
 			...process.env,
-			WRANGLER_SEND_METRICS: 'false',
+			DEPLOY_TARGET: 'cloudflare',
+			CLOUDFLARE_VITE_FORCE_LOCAL: 'true',
 			CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false'
 		}
 	}

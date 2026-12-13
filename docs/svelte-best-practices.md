@@ -27,7 +27,7 @@ Root `slices/<slug>/` owns feature UI and behavior. Routes adapt framework param
 loading, HTTP errors and metadata, then render slice exports. The registry stores a
 `loadScreen` dynamic import; the universal loader awaits it so SSR still renders content.
 Do not eagerly export screen components from metadata barrels. Cross-slice access uses
-`$features/<slug>` barrels; do not reach through another slice's private directories.
+`#features/<slug>` barrels; do not reach through another slice's private directories.
 Reuse the app registry for the existing `/apps/[slug]` page family. Different route
 behavior may justify a different route; a dynamic route is not a universal router.
 

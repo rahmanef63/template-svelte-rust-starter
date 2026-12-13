@@ -1,8 +1,8 @@
-import { env } from '$env/dynamic/private';
-import { env as publicEnv } from '$env/dynamic/public';
+import * as env from '$app/env/private';
+import * as publicEnv from '$app/env/public';
 import { error } from '@sveltejs/kit';
-import { consumeBurst, matchesSecret, readJsonBody, requireAppOrigin } from '$lib/server/access';
-import { statusMcpResponse } from '$lib/server/mcp/server';
+import { consumeBurst, matchesSecret, readJsonBody, requireAppOrigin } from '#lib/server/access.ts';
+import { statusMcpResponse } from '#lib/server/mcp/server.ts';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ request }) => {

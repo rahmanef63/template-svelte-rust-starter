@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { SignalBanner } from '$lib/components/app-ui';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { SignalBanner } from '#lib/components/app-ui/index.ts';
 	import type {
 		AiProvider,
 		AssistantSettings,
