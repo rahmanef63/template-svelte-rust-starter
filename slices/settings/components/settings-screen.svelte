@@ -1,15 +1,15 @@
 <script lang="ts">
-	import * as Card from '$lib/components/ui/card';
-	import { Input } from '$lib/components/ui/input';
-	import { Badge } from '$lib/components/ui/badge';
-	import { bunVersion, templateVersion } from '$lib/version';
+	import * as Card from '#lib/components/ui/card/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { bunVersion, templateVersion } from '#lib/version.ts';
 	import {
 		DisclosureCard,
 		FeatureGrid,
 		SegmentedControl,
 		SignalBanner,
 		type SegmentItem
-	} from '$lib/components/app-ui';
+	} from '#lib/components/app-ui/index.ts';
 
 	const sections = [
 		{ id: 'workspace', label: 'Workspace' },

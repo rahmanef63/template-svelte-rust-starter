@@ -3,18 +3,18 @@
 	import { navigating } from '$app/state';
 	import FileText from '@lucide/svelte/icons/file-text';
 	import MessageSquare from '@lucide/svelte/icons/message-square';
-	import { LoadingState } from '$lib/components/app-ui';
+	import { LoadingState } from '#lib/components/app-ui/index.ts';
 	import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
 	import Activity from '@lucide/svelte/icons/activity';
 	import Settings from '@lucide/svelte/icons/settings';
-	import { appConfig } from '$lib/config/app';
+	import { appConfig } from '#lib/config/app.ts';
 	import { assets } from '../../../assets.config';
 	import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import { resolve } from '$app/paths';
-	import { Button } from '$lib/components/ui/button';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { APP_REGISTRY, getApp, type AppSlug } from '../registry';
 	import type { FeatureIcon } from '../types';
 

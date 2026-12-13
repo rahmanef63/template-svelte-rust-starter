@@ -1,7 +1,7 @@
 <script lang="ts">
-	import * as Card from '$lib/components/ui/card';
-	import { Badge } from '$lib/components/ui/badge';
-	import { stackVersions as metrics } from '$lib/version';
+	import * as Card from '#lib/components/ui/card/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { stackVersions as metrics } from '#lib/version.ts';
 	import {
 		DisclosureCard,
 		FeatureGrid,
@@ -10,7 +10,7 @@
 		SignalBanner,
 		ViewportSnapSection,
 		type SegmentItem
-	} from '$lib/components/app-ui';
+	} from '#lib/components/app-ui/index.ts';
 
 	const modes = [
 		{ id: 'architecture', label: 'Architecture' },

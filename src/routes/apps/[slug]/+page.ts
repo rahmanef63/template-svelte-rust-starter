@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { getApp } from '$features/app-shell';
+import { getApp } from '#features/app-shell';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ params }) => {

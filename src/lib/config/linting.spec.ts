@@ -25,11 +25,11 @@ function boundaries(code: string, filename = 'src/lib/example.ts') {
 
 test('browser boundaries reject private imports, re-exports and literal dynamic imports', () => {
 	for (const code of [
-		"import { env } from '$env/dynamic/private';",
-		"export { secret } from '$lib/server/secrets';",
+		"import * as env from '$app/env/private';",
+		"export { secret } from '#lib/server/secrets';",
 		"export * from './secrets.server';",
 		"await import('./server/integrations/email');",
-		'await import(`$lib/server/integrations/email`);',
+		'await import(`#lib/server/integrations/email.ts`);',
 		"import { read } from '$app/server';",
 		"import { env } from '$app/env/private';",
 		"import { readFile } from 'node:fs/promises';",
@@ -37,7 +37,7 @@ test('browser boundaries reject private imports, re-exports and literal dynamic 
 		"import { query } from 'convex/server';",
 		"await import('../convex/starter');",
 		"import { query } from '../convex/_generated/server';",
-		"import raw from '$lib/server/secrets.ts?raw';"
+		"import raw from '#lib/server/secrets.ts?raw';"
 	]) {
 		const messages = boundaries(code);
 		expect(messages, code).toHaveLength(1);
@@ -47,15 +47,15 @@ test('browser boundaries reject private imports, re-exports and literal dynamic 
 
 test('server modules, generated client API and erased type imports remain usable', () => {
 	for (const [code, filename] of [
-		["import { env } from '$env/dynamic/private';", 'src/hooks.server.ts'],
+		["import * as env from '$app/env/private';", 'src/hooks.server.ts'],
 		["import { env } from '$env/static/private';", 'src/routes/example/+server.ts'],
-		["import { env } from '$env/dynamic/private';", 'src/routes/example/+page.server.ts'],
+		["import * as env from '$app/env/private';", 'src/routes/example/+page.server.ts'],
 		["import { createHash } from 'node:crypto';", 'src/lib/server/example.ts'],
 		["import { api } from '../convex/_generated/api';", 'src/lib/example.ts'],
-		["import type { Session } from '$lib/server/session';", 'src/lib/example.ts'],
-		["import { type Session } from '$lib/server/session';", 'src/lib/example.ts'],
-		["export type { Session } from '$lib/server/session';", 'src/lib/example.ts'],
-		["import { env } from '$env/dynamic/public';", 'src/lib/example.ts'],
+		["import type { Session } from '#lib/server/session';", 'src/lib/example.ts'],
+		["import { type Session } from '#lib/server/session';", 'src/lib/example.ts'],
+		["export type { Session } from '#lib/server/session';", 'src/lib/example.ts'],
+		["import * as env from '$app/env/public';", 'src/lib/example.ts'],
 		["import { name } from './config/app';", 'src/lib/example.ts']
 	]) {
 		expect(boundaries(code, filename), code).toEqual([]);
@@ -65,8 +65,8 @@ test('server modules, generated client API and erased type imports remain usable
 test('Convex rejects SvelteKit dependencies and requires Node action runtime for built-ins', () => {
 	for (const code of [
 		"import { env } from '$env/static/public';",
-		"import type { Config } from '$lib/config/app';",
-		"export * from '$app/environment';",
+		"import type { Config } from '#lib/config/app.ts';",
+		"export * from '$app/env';",
 		"await import('../lib/server/integrations/email');",
 		'await import(`../../slices/dashboard`);',
 		"import { redirect } from '@sveltejs/kit';",
@@ -89,11 +89,11 @@ test('slice rules allow lazy own-screen imports and barrels but reject lazy cros
 	expect(
 		boundaries("await import('./components/screen.svelte');", 'slices/settings/index.ts')
 	).toEqual([]);
-	expect(boundaries("await import('$features/dashboard');", 'slices/settings/index.ts')).toEqual(
+	expect(boundaries("await import('#features/dashboard');", 'slices/settings/index.ts')).toEqual(
 		[]
 	);
 	for (const code of [
-		"await import('$features/dashboard/components/screen.svelte');",
+		"await import('#features/dashboard/components/screen.svelte');",
 		'await import(`../dashboard/components/screen.svelte`);',
 		"export * from '../dashboard/components/screen.svelte';"
 	]) {

@@ -7,6 +7,8 @@ function run(command, args, target = 'vercel') {
 }
 const manifest = ['--manifest-path', 'backend/Cargo.toml'];
 run('bun', ['install', '--frozen-lockfile']);
+run('bun', ['audit']);
+run('cargo', ['audit', '--file', 'backend/Cargo.lock']);
 run('cargo', ['fmt', '--check', ...manifest]);
 run('cargo', ['clippy', '--locked', ...manifest, '--all-targets', '--', '-D', 'warnings']);
 for (const script of ['test:api', 'verify', 'test:e2e', 'test:dev', 'test:profiles'])
@@ -14,6 +16,6 @@ for (const script of ['test:api', 'verify', 'test:e2e', 'test:dev', 'test:profil
 run('bun', ['run', 'build'], 'node');
 run('node', ['scripts/smoke-node.mjs'], 'node');
 run('node', ['scripts/smoke-rust.mjs'], 'node');
-run('bun', ['run', 'build'], 'cloudflare');
+run('bun', ['run', 'build', '--mode', 'starter-smoke'], 'cloudflare');
 run('node', ['scripts/smoke-cloudflare.mjs'], 'cloudflare');
-run('bun', ['run', 'wrangler', 'deploy', '--dry-run'], 'cloudflare');
+run('bun', ['run', 'cf', 'deploy', '--dry-run'], 'cloudflare');

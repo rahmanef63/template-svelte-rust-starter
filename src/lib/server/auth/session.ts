@@ -1,6 +1,6 @@
 import { error, type RequestEvent } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
-import { env as publicEnv } from '$env/dynamic/public';
+import * as env from '$app/env/private';
+import * as publicEnv from '$app/env/public';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import { z } from 'zod';
 import { resolveAuthConfig, type AuthConfig } from './config';

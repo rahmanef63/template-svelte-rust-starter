@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { APP_REGISTRY } from '$features/app-shell';
+	import { APP_REGISTRY } from '#features/app-shell';
 	import { resolve } from '$app/paths';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
-	import { Button } from '$lib/components/ui/button';
-	import { appConfig } from '$lib/config/app';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { appConfig } from '#lib/config/app.ts';
 </script>
 
 <main class="grid min-h-dvh w-full place-items-center px-4 py-10 sm:px-6">

@@ -1,6 +1,6 @@
-import { error, json } from '@sveltejs/kit';
-import { backendHealth } from '$lib/backend';
-import { fetchRustHealth } from '$lib/server/backend/client';
+import { error } from '@sveltejs/kit';
+import { backendHealth } from '#lib/backend.ts';
+import { fetchRustHealth } from '#lib/server/backend/client.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async () => {
@@ -11,5 +11,5 @@ export const GET: RequestHandler = async () => {
 	}
 	const result = backendHealth.safeParse(await response.json().catch(() => null));
 	if (!result.success) error(502, 'Invalid health response.');
-	return json(result.data);
+	return Response.json(result.data);
 };

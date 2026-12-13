@@ -8,7 +8,7 @@ An empty or unsupported value fails configuration. Bun manages dependencies and 
 | ---------------------------------- | ------------------------------- | -------------------------------------------------- |
 | Vercel                             | Unset or `DEPLOY_TARGET=vercel` | Vercel adapter output and supported Node functions |
 | VPS, container host, GCP Cloud Run | `DEPLOY_TARGET=node`            | `build/`, started with `node build`                |
-| Cloudflare Workers                 | `DEPLOY_TARGET=cloudflare`      | `.svelte-kit/cloudflare/`, run by Workers          |
+| Cloudflare Workers                 | `DEPLOY_TARGET=cloudflare`      | Cloudflare build output, run by Workers            |
 
 Run the repository gates before publishing an image or deployment. Commit regenerated
 artwork, prompts and manifests first: verification checks asset freshness and does not
@@ -98,14 +98,16 @@ process's counter as a distributed limit.
 ## Cloudflare Workers
 
 Set `DEPLOY_TARGET=cloudflare` to build with the pinned Cloudflare adapter. The
-included Wrangler configuration selects the Worker entry point and static assets,
+adapter supplies the Worker entry point and static assets. The project configuration
 sets a compatibility date, and enables `nodejs_compat`.
 
 ```sh
-DEPLOY_TARGET=cloudflare bun run build
+DEPLOY_TARGET=cloudflare bun run build --mode starter-smoke
 node scripts/smoke-cloudflare.mjs
-bun run wrangler deploy --dry-run
+DEPLOY_TARGET=cloudflare bun run cf deploy --dry-run
 ```
+
+Only the local starter-smoke mode declares fixture bindings. Never deploy that mode. Declare the selected production bindings in cloudflare.config.ts before release. Use text bindings for public settings and secret references for credentials. Keep local fixture files out of version control.
 
 Use the [environment mapping](project-blueprint.md) to
 select the frontend and Convex deployments that belong together. Verify the enabled

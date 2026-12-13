@@ -1,10 +1,10 @@
-import { env } from '$env/dynamic/private';
-import { error, json } from '@sveltejs/kit';
+import * as env from '$app/env/private';
+import { error } from '@sveltejs/kit';
 import { z } from 'zod';
-import { requireCapabilityAccess, readJsonBody } from '$lib/server/access';
-import { byokToken } from '$lib/server/ai/config';
-import { connectionFor } from '$lib/server/mcp/config';
-import { executeRemoteTool, listRemoteTools } from '$lib/server/mcp/client';
+import { requireCapabilityAccess, readJsonBody } from '#lib/server/access.ts';
+import { byokToken } from '#lib/server/ai/config.ts';
+import { connectionFor } from '#lib/server/mcp/config.ts';
+import { executeRemoteTool, listRemoteTools } from '#lib/server/mcp/client.ts';
 import type { RequestHandler } from './$types';
 
 const bodySchema = z.discriminatedUnion('action', [
@@ -48,7 +48,7 @@ export const POST: RequestHandler = async (event) => {
 						input.confirmed,
 						event.request.signal
 					);
-		return json(output, { headers: { 'Cache-Control': 'no-store' } });
+		return Response.json(output, { headers: { 'Cache-Control': 'no-store' } });
 	} catch {
 		error(
 			502,
