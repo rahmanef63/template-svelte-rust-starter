@@ -71,7 +71,8 @@ if (!demo) {
 			version: '0.1.0',
 			packageManager: pkg.packageManager,
 			engines: pkg.engines,
-			overrides: pkg.overrides,imports:pkg.imports,
+			overrides: pkg.overrides,
+			imports: pkg.imports,
 			scripts: {
 				dev: 'vite dev',
 				build: 'vite build',
@@ -90,7 +91,8 @@ if (!demo) {
 				'@sveltejs/adapter-vercel',
 				'@sveltejs/adapter-node',
 				'@sveltejs/adapter-cloudflare',
-				'wrangler','@types/node',
+				'wrangler',
+				'@types/node',
 				'typescript',
 				'svelte',
 				'svelte-check',
@@ -102,7 +104,19 @@ if (!demo) {
 			)
 		})
 	);
-	files.set('src/env.ts',"import {defineEnvVars} from '@sveltejs/kit/env';\nexport const variables=defineEnvVars("+JSON.stringify(data?{PUBLIC_CONVEX_URL:{public:true}}:plan.capabilities.rust?{RUST_API_URL:{}}:{})+");\n");files.set('version.json', json({ version: '0.1.0' }));
+	files.set(
+		'src/env.ts',
+		"import {defineEnvVars} from '@sveltejs/kit/env';\nexport const variables=defineEnvVars(" +
+			JSON.stringify(
+				data
+					? { PUBLIC_CONVEX_URL: { public: true } }
+					: plan.capabilities.rust
+						? { RUST_API_URL: {} }
+						: {}
+			) +
+			');\n'
+	);
+	files.set('version.json', json({ version: '0.1.0' }));
 	files.set(
 		'src/lib/config/app.ts',
 		"export const appConfig = {locale:'en',name:" + JSON.stringify(slug) + '} as const;\n'

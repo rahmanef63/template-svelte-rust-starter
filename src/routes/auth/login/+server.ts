@@ -16,5 +16,5 @@ export const GET: RequestHandler = async (event) => {
 		error(502, 'Invalid identity provider destination.');
 	await saveTransaction(event, config, transaction);
 	event.setHeaders({ 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
-	redirect(303, url.href,{external:[GOOGLE_ISSUER]});
+	redirect(303, url.href, { external: [GOOGLE_ISSUER] });
 };

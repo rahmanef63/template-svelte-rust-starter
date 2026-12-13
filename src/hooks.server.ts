@@ -21,7 +21,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 	return response;
 };
 
-export const handleError: HandleServerError = ({event,kind})=>{if(kind!=='unknown')return; const status=500;
+export const handleError: HandleServerError = ({ event, kind }) => {
+	if (kind !== 'unknown') return;
+	const status = 500;
 	const id = event.locals.requestId ?? crypto.randomUUID();
 	// Provider exceptions may contain credentials or request payloads. Log only correlation data.
 	console.error('request_failed', {

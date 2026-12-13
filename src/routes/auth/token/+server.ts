@@ -16,5 +16,8 @@ export const POST: RequestHandler = async (event) => {
 	)
 		error(400, 'Send an optional boolean forceRefreshToken.');
 	const idToken = await getConvexToken(event, body);
-	return Response.json({ idToken }, { headers: { 'cache-control': 'no-store', pragma: 'no-cache' } });
+	return Response.json(
+		{ idToken },
+		{ headers: { 'cache-control': 'no-store', pragma: 'no-cache' } }
+	);
 };

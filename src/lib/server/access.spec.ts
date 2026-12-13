@@ -9,7 +9,7 @@ import {
 } from './access';
 
 const state = vi.hoisted(() => ({ env: { CAPABILITY_ACCESS_TOKEN: '' }, session: vi.fn() }));
-vi.mock('$app/env/private', () => (state.env));
+vi.mock('$app/env/private', () => state.env);
 vi.mock('$app/env/public', () => ({ PUBLIC_SITE_URL: 'https://app.example' }));
 vi.mock('#lib/server/auth/session.ts', () => ({ readSession: state.session }));
 beforeEach(() => {

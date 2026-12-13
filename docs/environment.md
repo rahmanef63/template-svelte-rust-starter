@@ -92,7 +92,7 @@ and real merchant/mail acceptance follow [integrations.md](integrations.md).
 
 | Setting                                                               | Default             | Actual consumer                                                                                                  |
 | --------------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `DEPLOY_TARGET`                                                       | `vercel` when unset | `adapters.js`: `vercel`, `cloudflare`, or `node`. Docker selects Node.                                      |
+| `DEPLOY_TARGET`                                                       | `vercel` when unset | `adapters.js`: `vercel`, `cloudflare`, or `node`. Docker selects Node.                                           |
 | `ORIGIN`                                                              | Unset               | Node adapter runtime trusted application origin; align with `PUBLIC_SITE_URL`.                                   |
 | `PORT`, `HOST`                                                        | Adapter defaults    | Node server listen settings; Docker listens on `0.0.0.0:3000`.                                                   |
 | `GCP_ENABLED`, `CLOUDFLARE_ENABLED`                                   | `false`             | Resolver guards for unimplemented application service adapters; these flags do not deploy infrastructure.        |

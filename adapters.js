@@ -15,4 +15,3 @@ export function deploymentAdapter() {
 			throw new Error(`Unsupported DEPLOY_TARGET "${target}". Choose vercel, cloudflare or node.`);
 	}
 }
-

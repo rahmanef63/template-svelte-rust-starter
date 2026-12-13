@@ -1,7 +1,10 @@
 {
 	"extends": "$app/tsconfig",
-	"exclude":["src/service-worker","node_modules"], "compilerOptions": {"paths":{"$features/*":["./slices/*"]},
-		"rewriteRelativeImportExtensions": true,
+	"exclude": ["src/service-worker", "node_modules"],
+	"compilerOptions": {
+		"paths": { "$features/*": ["./slices/*"] },
+		"noEmit": true,
+		"allowImportingTsExtensions": true,
 		"allowJs": true,
 		"checkJs": true,
 		"esModuleInterop": true,
