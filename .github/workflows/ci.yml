@@ -127,7 +127,6 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run test:profiles
   rustsec:
-    needs: formatting
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -139,7 +138,6 @@ jobs:
           tool: cargo-audit@0.23.0
       - run: cargo audit --file backend/Cargo.lock
   container:
-    needs: formatting
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
