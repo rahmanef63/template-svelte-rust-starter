@@ -1,11 +1,12 @@
 name: Prepare clean history
 on:
-  push:
-    branches: [maintenance/snapshot-d09bc00]
+  pull_request:
+    branches: [release/cleanup]
 permissions:
   contents: write
 jobs:
   snapshot:
+    if: github.head_ref == 'maintenance/snapshot-d09bc00' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
