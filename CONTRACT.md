@@ -16,9 +16,11 @@ application. Detailed implementation guidance lives in [architecture](docs/archi
   `src/lib/config/product.ts` (optional author/source/date/brand assets/section slots omitted
   when absent; sample identity can be rejected explicitly for production).
 - Public routes are declared once in the pure `src/lib/config/public-pages.ts` list and feed
-  canonical/indexability, SSR, robots and sitemap. Public pages never read sessions or
-  cookies; private routes remain `no-store`. Indexing stays opt-in (`PUBLIC_SEO_INDEXABLE=true`
-  plus an explicit origin).
+  canonical/`og:url`/indexability, SSR, robots and sitemap in both full and reduced profiles.
+  Only indexable public entries on 2xx responses emit exactly one absolute canonical and
+  `og:url` (normalized pathname, no query/hash); private routes, 404s and previews emit
+  neither. Public pages never read sessions or cookies; private routes remain `no-store`.
+  Indexing stays opt-in (`PUBLIC_SEO_INDEXABLE=true` plus an explicit origin).
 - The service worker (`src/service-worker.ts`) is opt-in through `src/lib/pwa/` and
   `PUBLIC_PWA_ENABLED=true`; automatic SvelteKit registration is disabled. Only immutable
   build assets and the neutral offline fallback may be cached; HTML, API/auth/MCP/data,
@@ -62,8 +64,9 @@ application. Detailed implementation guidance lives in [architecture](docs/archi
 Do not duplicate version pins, menus, brand constants or provider checks in other files.
 Ordinary feature-local copy stays local; sharing configuration does not require turning
 every value into a global option. Indexing needs `PUBLIC_SEO_INDEXABLE=true` and an
-explicit origin; preview sites and demo app routes remain noindex. Metadata and crawler
-documents share the SEO settings in `src/lib/config/metadata.ts`.
+explicit origin; preview sites, 404 responses and demo app routes remain noindex without
+canonical/`og:url`. Metadata and crawler documents share the SEO settings in
+`src/lib/config/metadata.ts`.
 
 ## Trust and runtime boundaries
 

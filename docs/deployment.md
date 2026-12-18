@@ -143,10 +143,12 @@ deployment using [the Convex environment example](../.env.convex.example). Consu
 activation requirements. Keep resolved private config out of page data, logs and public endpoints.
 
 `PUBLIC_SITE_URL` is a public HTTP(S) origin without path, query, fragment or credentials;
-production uses HTTPS. It supplies canonical and absolute social-image URLs. Leave it
-unset on previews to omit canonical tags. `PUBLIC_SEO_INDEXABLE` defaults false; enable
-it only when the public production site should be indexed. Demo `/apps/*` routes remain
-noindex. These directives do not provide access control.
+production uses HTTPS. It supplies canonical/`og:url` and absolute social-image URLs.
+Leave it unset on previews to omit absolute social URLs; canonical and `og:url` are
+omitted on previews, 404 responses and non-public routes regardless. `PUBLIC_SEO_INDEXABLE`
+defaults false; enable it only when the public production site should be indexed. Demo
+`/apps/*` routes remain noindex without canonical/`og:url`. These directives do not
+provide access control.
 
 Optional credentials and features remain disabled until configured. Test the enabled
 authentication, private-data, AI/MCP and provider flows in their real environment.

@@ -13,22 +13,22 @@ private environment variables. `PUBLIC_` values are visible in the browser.
 
 ## Public settings
 
-| Setting                           | Default            | Actual consumer                                                                                                                                    |
-| --------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PUBLIC_CONVEX_URL`               | Empty              | Root layout connects the browser to the selected Convex deployment.                                                                                |
-| `PUBLIC_SITE_URL`                 | Empty              | Canonical/social URLs, auth redirect and API origin checks. HTTPS origin, no path; HTTP loopback allowed locally. Required for auth/AI/MCP client. |
-| `PUBLIC_SEO_INDEXABLE`            | `false`            | Metadata and crawler endpoints; true requires an origin. Demo app routes remain noindex.                                                           |
-| `PUBLIC_GOOGLE_SITE_VERIFICATION` | Empty              | Google verification meta content only.                                                                                                             |
-| `PUBLIC_BING_SITE_VERIFICATION`   | Empty              | Bing verification meta content only.                                                                                                               |
-| `PUBLIC_TWITTER_SITE`             | Empty              | Optional `@handle` in Twitter/X metadata.                                                                                                          |
-| `PUBLIC_SEO_OAI_SEARCHBOT`        | `inherit`          | Optional `allow`, `disallow` or `inherit` policy for the OAI-SearchBot user agent in `robots.txt`.                                                 |
-| `PUBLIC_SEO_GPTBOT_TRAINING`      | `inherit`          | Optional `allow`, `disallow` or `inherit` model-training policy for GPTBot; separate from search attribution and unchanged by default.             |
-| `PUBLIC_PWA_ENABLED`              | `false`            | Opt-in service worker registration and PWA controls for enabled production builds; no worker is registered by default.                             |
-| `PUBLIC_WEBMCP_ENABLED`           | `false`            | Experimental opt-in WebMCP read-only starter metadata action; unsupported browsers keep the normal UI.                                             |
-| `PUBLIC_PERF_VITALS_ENABLED`      | `false`            | Opt-in sanitized Web Vitals (LCP/INP/CLS) collection; local event only unless a product injects a collector.                                       |
-| `PUBLIC_POSTHOG_ENABLED`          | `false`            | Enables client-side pageview capture.                                                                                                              |
-| `PUBLIC_POSTHOG_KEY`              | Empty              | Public PostHog project token for pageview capture.                                                                                                 |
-| `PUBLIC_POSTHOG_HOST`             | US Cloud ingestion | HTTPS PostHog ingestion origin for the project's region.                                                                                           |
+| Setting                           | Default            | Actual consumer                                                                                                                                          |
+| --------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_CONVEX_URL`               | Empty              | Root layout connects the browser to the selected Convex deployment.                                                                                      |
+| `PUBLIC_SITE_URL`                 | Empty              | Canonical/social URLs, auth redirect and API origin checks. HTTPS origin, no path; HTTP loopback allowed locally. Required for auth/AI/MCP client.       |
+| `PUBLIC_SEO_INDEXABLE`            | `false`            | Metadata and crawler endpoints; true requires an origin. Only indexable public routes emit canonical/`og:url`; preview, 404 and app routes emit neither. |
+| `PUBLIC_GOOGLE_SITE_VERIFICATION` | Empty              | Google verification meta content only.                                                                                                                   |
+| `PUBLIC_BING_SITE_VERIFICATION`   | Empty              | Bing verification meta content only.                                                                                                                     |
+| `PUBLIC_TWITTER_SITE`             | Empty              | Optional `@handle` in Twitter/X metadata.                                                                                                                |
+| `PUBLIC_SEO_OAI_SEARCHBOT`        | `inherit`          | Optional `allow`, `disallow` or `inherit` policy for the OAI-SearchBot user agent in `robots.txt`.                                                       |
+| `PUBLIC_SEO_GPTBOT_TRAINING`      | `inherit`          | Optional `allow`, `disallow` or `inherit` model-training policy for GPTBot; separate from search attribution and unchanged by default.                   |
+| `PUBLIC_PWA_ENABLED`              | `false`            | Opt-in service worker registration and PWA controls for enabled production builds; no worker is registered by default.                                   |
+| `PUBLIC_WEBMCP_ENABLED`           | `false`            | Experimental opt-in WebMCP read-only starter metadata action; unsupported browsers keep the normal UI.                                                   |
+| `PUBLIC_PERF_VITALS_ENABLED`      | `false`            | Opt-in sanitized Web Vitals (LCP/INP/CLS) collection; local event only unless a product injects a collector.                                             |
+| `PUBLIC_POSTHOG_ENABLED`          | `false`            | Enables client-side pageview capture.                                                                                                                    |
+| `PUBLIC_POSTHOG_KEY`              | Empty              | Public PostHog project token for pageview capture.                                                                                                       |
+| `PUBLIC_POSTHOG_HOST`             | US Cloud ingestion | HTTPS PostHog ingestion origin for the project's region.                                                                                                 |
 
 `src/lib/config/metadata.ts` validates public settings. Preview environments stay noindex.
 Google/Bing tokens are verification content, not API credentials. See

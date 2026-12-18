@@ -1,3 +1,4 @@
+import { APP_ID } from '../lib/config/app-id.ts';
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import {
@@ -496,4 +497,10 @@ describe('offline fallback document', () => {
 		expect(html).not.toMatch(/localStorage|sessionStorage|indexedDB|document\.cookie/i);
 		expect(html).not.toMatch(/token|secret|password/i);
 	});
+});
+
+test('service worker app id is the single shared internal namespace constant', () => {
+	expect(SW_APP_ID).toBe(APP_ID);
+	expect(APP_ID).toBe('svelte-rust-starter');
+	expect(cachePrefix(SW_APP_ID, SCOPE)).toBe(`pwa:${APP_ID}:root:`);
 });

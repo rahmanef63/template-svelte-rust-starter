@@ -2,7 +2,7 @@
 	import './layout.css';
 	import { appConfig } from '#lib/config/app.ts';
 	import { assets, assetMimeType } from '../../assets.config';
-	import { pageMetadata, pageIndexable, seoSettings } from '#lib/config/metadata.ts';
+	import { pageCanonical, pageIndexable, pageMetadata, seoSettings } from '#lib/config/metadata.ts';
 	import { afterNavigate } from '$app/navigation';
 	import { capturePageview } from '#lib/analytics.ts';
 	import { page } from '$app/state';
@@ -70,18 +70,11 @@
 		}));
 	}
 	const seo = seoSettings(env);
-	const indexable = $derived(pageIndexable(seo, page.data.meta, page.status, page.url.pathname));
-	// Canonical and og:url require explicit production indexing and a non-error status.
-	const canonicalOrigin = $derived(
-		seo.indexable && page.status >= 200 && page.status < 400 ? seo.origin : undefined
-	);
-	const metadata = $derived(
-		pageMetadata(
-			page.error ? { title: `${page.status}` } : page.data.meta,
-			page.url.pathname,
-			canonicalOrigin
-		)
-	);
+	const pageMeta = $derived(page.error ? { title: `${page.status}` } : page.data.meta);
+	const indexable = $derived(pageIndexable(seo, pageMeta, page.status, page.url.pathname));
+	// Canonical and og:url are rendered only for public, indexable pages in production.
+	const canonical = $derived(pageCanonical(seo, pageMeta, page.status, page.url.pathname));
+	const metadata = $derived(pageMetadata(pageMeta, page.url.pathname, seo.origin));
 </script>
 
 <svelte:head>
@@ -92,9 +85,9 @@
 	<link rel="manifest" href="/site.webmanifest" />
 	<meta name="theme-color" content={appConfig.themeColor} />
 	<meta name="robots" content={indexable ? 'index,follow' : 'noindex,nofollow'} />
-	{#if metadata.canonical}<link rel="canonical" href={metadata.canonical} /><meta
+	{#if canonical}<link rel="canonical" href={canonical} /><meta
 			property="og:url"
-			content={metadata.canonical}
+			content={canonical}
 		/>{/if}
 	<meta property="og:type" content="website" />
 	<meta property="og:site_name" content={appConfig.name} />

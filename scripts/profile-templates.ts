@@ -227,11 +227,23 @@ export function siteOrigin(value = '') {
 	return url.origin;
 }
 
+export function pageCanonical(
+	seo: ReturnType<typeof seoSettings>,
+	meta: App.PageData['meta'],
+	status = 200,
+	pathname = '/',
+	pages: readonly PublicPageInput[] = PUBLIC_PAGES
+) {
+	if (!pageIndexable(seo, meta, status, pathname, pages)) return undefined;
+	const path = publicPagePath(pathname, pages);
+	return path && seo.origin ? seo.origin + path : undefined;
+}
+
 export function pageMetadata(
 	meta: App.PageData['meta'],
 	pathname: string,
 	origin?: string,
-	pages?: readonly PublicPageInput[]
+	pages: readonly PublicPageInput[] = PUBLIC_PAGES
 ) {
 	let path: string | undefined;
 	try {
@@ -239,8 +251,7 @@ export function pageMetadata(
 	} catch {
 		path = undefined;
 	}
-	const canonicalPath =
-		path && (pages === undefined || publicPagePath(path, pages) !== undefined) ? path : undefined;
+	const canonicalPath = path && publicPagePath(path, pages) !== undefined ? path : undefined;
 	return {
 		title: meta?.title ? meta.title + ' · ' + appConfig.name : appConfig.name,
 		description: meta?.description ?? appConfig.description,
@@ -356,19 +367,20 @@ const LAYOUT_SOURCE = `<script lang="ts">
 	import { page } from '$app/state';
 	import * as env from '$app/env/public';
 	import { appConfig } from '#lib/config/app.ts';
-	import { pageMetadata, pageIndexable, seoSettings } from '#lib/config/metadata.ts';
+	import {
+		pageCanonical,
+		pageIndexable,
+		pageMetadata,
+		seoSettings
+	} from '#lib/config/metadata.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 	const seo = seoSettings(env);
-	const metadata = $derived(
-		pageMetadata(
-			page.error ? { title: String(page.status) } : page.data.meta,
-			page.url.pathname,
-			seo.origin
-		)
-	);
-	const indexable = $derived(pageIndexable(seo, page.data.meta, page.status, page.url.pathname));
+	const pageMeta = $derived(page.error ? { title: String(page.status) } : page.data.meta);
+	const indexable = $derived(pageIndexable(seo, pageMeta, page.status, page.url.pathname));
+	const canonical = $derived(pageCanonical(seo, pageMeta, page.status, page.url.pathname));
+	const metadata = $derived(pageMetadata(pageMeta, page.url.pathname, seo.origin));
 </script>
 
 <svelte:head>
@@ -376,7 +388,7 @@ const LAYOUT_SOURCE = `<script lang="ts">
 	<meta name="description" content={metadata.description} />
 	<meta name="theme-color" content={appConfig.themeColor} />
 	<meta name="robots" content={indexable ? 'index,follow' : 'noindex,nofollow'} />
-	{#if indexable && metadata.canonical}<link rel="canonical" href={metadata.canonical} />{/if}
+	{#if canonical}<link rel="canonical" href={canonical} /><meta property="og:url" content={canonical} />{/if}
 	{#if seo.twitterSite}<meta name="twitter:site" content={seo.twitterSite} />{/if}
 	{#if seo.googleVerification}<meta
 			name="google-site-verification"

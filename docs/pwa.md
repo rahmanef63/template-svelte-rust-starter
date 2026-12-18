@@ -7,16 +7,16 @@ only after the user's browser loads the app. Development builds, non-secure orig
 
 ## What ships
 
-| Surface                | Source                                                                   | Behavior                                                                                                                                                                                                                                                                                                                                                               |
-| ---------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Worker registration    | `src/lib/pwa/controller.ts`, `src/lib/pwa/environment.ts`, `PwaControls` | Registered from `src/routes/+layout.svelte` via `<PwaControls enabled={env.PUBLIC_PWA_ENABLED === 'true'} />` in production only. `navigator.serviceWorker.register('/service-worker.js', { type: 'module' })`.                                                                                                                                                        |
-| Service worker         | `src/service-worker.ts`, `src/service-worker/policy.ts`                  | Precaches `/offline.html` and immutable `_app/immutable/*` build assets into an app-scoped cache. Navigation is network-first with cached `offline.html` fallback. Never caches HTML pages, API/auth/MCP/apps data, tokens, cross-origin responses, query-string URLs, non-GET requests or sensitive-header requests.                                                  |
-| Cache naming           | `cachePrefix`, `cacheName` in `src/service-worker/policy.ts`             | `pwa:svelte-rust-starter:root:<build-version>`. Only this app prefix is touched by cleanup; foreign caches are ignored. Activation keeps the current version and up to 2 previous versions, deleting at most 8 stale app caches per activation.                                                                                                                        |
-| Offline fallback       | `static/offline.html`                                                    | Neutral static page (`noindex`, no app data, no browser storage). Includes a retry button and reloads on `online`.                                                                                                                                                                                                                                                     |
-| Update UX              | `src/lib/pwa/PwaControls.svelte`, `src/lib/pwa/state.ts`                 | Waiting worker shows `data-testid="pwa-update-toast"` with `data-testid="pwa-reload-button"` (Reload) and `data-testid="pwa-later-button"` (Later). Copy: `A new version is available. Reload to use it.` / `Update ready. Reload to finish.` / unsaved warning.                                                                                                       |
-| Update protocol        | `src/lib/pwa/controller.ts`, `src/service-worker.ts`                     | Reload sends `{ type: 'ACTIVATE_UPDATE' }` to the waiting worker. The worker calls `skipWaiting()`, claims clients and replies `{ type: 'UPDATE_ACTIVATED', version }`. `controllerchange` and the reply put the page in `needsReload`; the page never auto-reloads and waits for an explicit Reload click.                                                            |
-| Multi-tab coordination | `BroadcastChannel` `svelte-rust-starter:pwa` + safe `localStorage` flag  | Tabs exchange only `update-available`, `activate-request`, `update-activating`, `update-activated`, `activation-blocked` and `update-dismissed` messages with a random tab id. The only browser storage key is `svelte-rust-starter:pwa:flag`, holding `{ status, at, version? }` with a sanitized token version. No tokens, URLs, form values or app data are stored. |
-| Unsaved work guard     | `src/lib/pwa/controller.ts`, `src/lib/pwa/state.ts`                      | Input/change events on editable controls mark the tab dirty. Reload/activation is blocked while dirty, showing `You have unsaved changes. Save or discard them before reloading.` with Reload disabled. Emptying the field or a form `reset` should clear dirty state and allow Reload.                                                                                |
+| Surface                | Source                                                                                  | Behavior                                                                                                                                                                                                                                                                                                                                                                                             |
+| ---------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Worker registration    | `src/lib/pwa/controller.ts`, `src/lib/pwa/environment.ts`, `PwaControls`                | Registered from `src/routes/+layout.svelte` via `<PwaControls enabled={env.PUBLIC_PWA_ENABLED === 'true'} />` in production only. `navigator.serviceWorker.register('/service-worker.js', { type: 'module' })`.                                                                                                                                                                                      |
+| Service worker         | `src/service-worker.ts`, `src/service-worker/policy.ts`                                 | Precaches `/offline.html` and immutable `_app/immutable/*` build assets into an app-scoped cache. Navigation is network-first with cached `offline.html` fallback. Never caches HTML pages, API/auth/MCP/apps data, tokens, cross-origin responses, query-string URLs, non-GET requests or sensitive-header requests.                                                                                |
+| Cache naming           | `src/lib/config/app-id.ts`, `cachePrefix`/`cacheName` in `src/service-worker/policy.ts` | `pwa:<APP_ID>:root:<build-version>` (default `APP_ID` = `svelte-rust-starter`). Only this app prefix is touched by cleanup; foreign caches are ignored. Activation keeps the current version and up to 2 previous versions, deleting at most 8 stale app caches per activation.                                                                                                                      |
+| Offline fallback       | `static/offline.html`                                                                   | Neutral static page (`noindex`, no app data, no browser storage). Includes a retry button and reloads on `online`.                                                                                                                                                                                                                                                                                   |
+| Update UX              | `src/lib/pwa/PwaControls.svelte`, `src/lib/pwa/state.ts`                                | Waiting worker shows `data-testid="pwa-update-toast"` with `data-testid="pwa-reload-button"` (Reload) and `data-testid="pwa-later-button"` (Later). Copy: `A new version is available. Reload to use it.` / `Update ready. Reload to finish.` / unsaved warning.                                                                                                                                     |
+| Update protocol        | `src/lib/pwa/controller.ts`, `src/service-worker.ts`                                    | Reload sends `{ type: 'ACTIVATE_UPDATE' }` to the waiting worker. The worker calls `skipWaiting()`, claims clients and replies `{ type: 'UPDATE_ACTIVATED', version }`. `controllerchange` and the reply put the page in `needsReload`; the page never auto-reloads and waits for an explicit Reload click.                                                                                          |
+| Multi-tab coordination | `BroadcastChannel` `<APP_ID>:pwa` + safe `localStorage` flag                            | Tabs exchange only `update-available`, `activate-request`, `update-activating`, `update-activated`, `activation-blocked` and `update-dismissed` messages with a random tab id. The only browser storage key is `<APP_ID>:pwa:flag` (default `svelte-rust-starter:pwa:flag`), holding `{ status, at, version? }` with a sanitized token version. No tokens, URLs, form values or app data are stored. |
+| Unsaved work guard     | `src/lib/pwa/controller.ts`, `src/lib/pwa/state.ts`                                     | Input/change events on editable controls mark the tab dirty. Reload/activation is blocked while dirty, showing `You have unsaved changes. Save or discard them before reloading.` with Reload disabled. Emptying every edited field or a form `reset` clears dirty state and allows Reload.                                                                                                          |
 
 ## Configuration
 
@@ -32,6 +32,21 @@ only after the user's browser loads the app. Development builds, non-secure orig
 `PUBLIC_PWA_ENABLED` is declared as a public environment variable in `src/env.ts`; the
 production build reads it at runtime as well as build time. Disabled builds must be built
 and started with `PUBLIC_PWA_ENABLED=false`.
+
+### PWA namespace ID for forks
+
+`src/lib/config/app-id.ts` exports the single pure constant `APP_ID` (default
+`svelte-rust-starter`). It is the only source for the service worker cache prefix/scope key
+(`SW_APP_ID`), browser channel and storage flag (`PWA_APP_ID`), and smoke tests. Demo
+branding changes in `src/lib/config/app.ts` or `product.ts` do **not** change `APP_ID`:
+the internal browser namespace stays stable across rebrands, so existing installations keep
+their update channel and caches. A fork shipped as a separate product/domain may keep the
+default or change `APP_ID` deliberately (ASCII letters, digits, dots, dashes or underscores)
+before the first PWA release. Changing it starts a fresh cache/channel/flag namespace;
+cleanup only deletes caches with the **current** `APP_ID` prefix and never touches other
+applications' caches. Old caches/flags under the previous prefix remain until the old app
+version's rollback or manual site-data cleanup removes them; document that migration for
+existing users rather than wildcard-deleting Cache Storage.
 
 ## Automated browser smoke test
 
@@ -140,9 +155,9 @@ Disabled build (C):
   `{ skipped: true, ... }`. Controller `stop()` (component teardown) never unregisters
   workers.
 - Unregistering a worker does **not** delete its Cache Storage. For a full rollback, also
-  delete app-scoped caches whose names start with `pwa:svelte-rust-starter:root:` and
-  remove `svelte-rust-starter:pwa:flag`. The smoke rollback check demonstrates this
-  sequence. Disable `PUBLIC_PWA_ENABLED` (or stop rendering `PwaControls`) before
+  delete app-scoped caches whose names start with `pwa:<APP_ID>:root:` (default
+  `pwa:svelte-rust-starter:root:`) and remove `<APP_ID>:pwa:flag` (default
+  `svelte-rust-starter:pwa:flag`). The smoke rollback check demonstrates this sequence. Disable `PUBLIC_PWA_ENABLED` (or stop rendering `PwaControls`) before
   reloading so the app does not register again.
 - The service worker never stores HTML app documents, `/api/*`, `/auth/*`, `/apps/*`
   navigation data, `/mcp/*`, `/convex/*`, `.well-known`, token paths, query-string URLs,
@@ -208,7 +223,7 @@ HTTPS deployment (or trusted local certificates) with `PUBLIC_PWA_ENABLED=true`,
    unregister or clear site data; server rollback alone does not purge cached assets.
 2. On a test device, clear the site's service worker and cache storage from browser/App
    settings or run the documented rollback sequence (`unregisterOwnRegistration({ confirm: true })`,
-   delete `pwa:svelte-rust-starter:root:*` caches, remove `svelte-rust-starter:pwa:flag`).
+   delete `pwa:<APP_ID>:root:*` caches, remove `<APP_ID>:pwa:flag`).
 3. Reload; verify no registration/controller, no app-scoped caches, no PWA controls and
    normal network-rendered pages. Repeat on an installed home-screen app to confirm it
    falls back or needs reinstall per browser behavior.
@@ -218,8 +233,8 @@ HTTPS deployment (or trusted local certificates) with `PUBLIC_PWA_ENABLED=true`,
 1. In desktop Chrome DevTools → **Application → Service Workers**, confirm only the app
    worker at `/service-worker.js` (scope `/`) is present; use Unregister and Update on
    reload for diagnostics.
-2. In **Application → Cache Storage**, verify only `pwa:svelte-rust-starter:root:<version>`
-   keys exist and contain only `/offline.html` plus `_app/immutable/*` entries. Reload,
+2. In **Application → Cache Storage**, verify only `pwa:<APP_ID>:root:<version>` keys
+   exist (default `pwa:svelte-rust-starter:root:<version>`) and contain only `/offline.html` plus `_app/immutable/*` entries. Reload,
    update, and check bounded old-version retention (up to 2 previous app versions).
 3. In **Application → Storage**, clear site data and verify a fresh load recreates only the
    expected cache and safe PWA flag; inspect Local Storage, Session Storage, IndexedDB and

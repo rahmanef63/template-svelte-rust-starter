@@ -238,10 +238,32 @@ function metaRobots(html) {
 	return content;
 }
 
-function canonicalHref(html) {
-	const tag = html.match(/<link\b[^>]*\brel=["']canonical["'][^>]*>/i)?.[0];
-	if (!tag) return undefined;
-	return tag.match(/\bhref=["']([^"']*)["']/i)?.[1];
+function tagAttribute(tag, name) {
+	return tag.match(new RegExp(`\\b${name}=["']([^"']*)["']`, 'i'))?.[1];
+}
+
+function canonicalHrefs(html) {
+	return [...html.matchAll(/<link\b[^>]*\brel=["']canonical["'][^>]*>/gi)].map((match) =>
+		tagAttribute(match[0], 'href')
+	);
+}
+
+function ogUrlContents(html) {
+	return [...html.matchAll(/<meta\b[^>]*\bproperty=["']og:url["'][^>]*>/gi)].map((match) =>
+		tagAttribute(match[0], 'content')
+	);
+}
+
+function assertNoCanonical(html, label) {
+	assert.deepEqual(canonicalHrefs(html), [], `${label} must not emit a canonical link`);
+	assert.deepEqual(ogUrlContents(html), [], `${label} must not emit og:url`);
+}
+
+function assertSingleCanonical(html, expected, label) {
+	assert.equal(expected.includes('?'), false, `${label} canonical must not include a query`);
+	assert.equal(expected.includes('#'), false, `${label} canonical must not include a hash`);
+	assert.deepEqual(canonicalHrefs(html), [expected], `${label} must emit exactly one canonical`);
+	assert.deepEqual(ogUrlContents(html), [expected], `${label} must emit exactly one og:url`);
 }
 
 function pageTitle(html) {
@@ -279,7 +301,7 @@ async function assertMissing(origin) {
 	const missing = await request(origin, '/missing-profile-smoke-page');
 	assert.equal(missing.status, 404, 'Missing route must return 404');
 	assert.match(metaRobots(missing.body), /noindex/, 'Missing route must be noindex');
-	assert.equal(canonicalHref(missing.body), undefined, 'Missing route must not emit a canonical');
+	assertNoCanonical(missing.body, 'Missing route');
 	assert.match(
 		missing.headers.get('cache-control') ?? '',
 		/private/,
@@ -296,7 +318,7 @@ async function assertPreview(origin, profile, slug) {
 	const home = await request(origin, '/');
 	assertHome(home, profile, slug);
 	assert.match(metaRobots(home.body), /noindex/, 'Preview home must be noindex');
-	assert.equal(canonicalHref(home.body), undefined, 'Preview home must not emit a canonical link');
+	assertNoCanonical(home.body, 'Preview home');
 	const robots = await request(origin, '/robots.txt');
 	assert.equal(robots.status, 200, 'GET /robots.txt status');
 	assert.match(robots.headers.get('content-type') ?? '', /text\/plain/i, 'robots content type');
@@ -314,10 +336,10 @@ async function assertProduction(origin, profile, slug) {
 	const home = await request(origin, '/');
 	assertHome(home, profile, slug);
 	assert.equal(metaRobots(home.body), 'index,follow', 'Production home must be indexable');
-	assert.equal(
-		canonicalHref(home.body),
+	assertSingleCanonical(
+		home.body,
 		`${PRODUCTION_ORIGIN}/`,
-		'Production canonical must use the explicit PUBLIC_SITE_URL origin'
+		'Production home must use the explicit PUBLIC_SITE_URL origin'
 	);
 	const robots = await request(origin, '/robots.txt');
 	assert.equal(robots.status, 200, 'GET /robots.txt status');

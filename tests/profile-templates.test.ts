@@ -16,6 +16,13 @@ type TestPage = string | { path: string; indexable?: boolean };
 type SeoSettings = ReturnType<typeof repoMetadata.seoSettings>;
 type GeneratedMetadata = {
 	seoSettings(env: Readonly<Record<string, string | undefined>>): SeoSettings;
+	pageCanonical(
+		seo: SeoSettings,
+		meta: PageMeta | undefined,
+		status?: number,
+		pathname?: string,
+		pages?: readonly TestPage[]
+	): string | undefined;
 	pageMetadata(
 		meta: PageMeta | undefined,
 		pathname: string,
@@ -293,9 +300,11 @@ describe('reduced overlay isolation and head metadata', () => {
 			expect(server).not.toMatch(/\$app\/env\/private|#lib\/server|readSession/);
 			const layout = String(files.get('src/routes/+layout.svelte'));
 			expect(layout).toContain('seoSettings(env)');
+			expect(layout).toContain('pageCanonical');
 			expect(layout).toContain("content={indexable ? 'index,follow' : 'noindex,nofollow'}");
-			expect(layout).toContain('{#if indexable && metadata.canonical}');
-			expect(layout).toContain('<link rel="canonical" href={metadata.canonical} />');
+			expect(layout).toContain('{#if canonical}');
+			expect(layout).toContain('<link rel="canonical" href={canonical} />');
+			expect(layout).toContain('<meta property="og:url" content={canonical} />');
 			expect(layout).not.toMatch(/@html|convex-svelte|assets\.config|localStorage|afterNavigate/);
 			const page = String(files.get('src/routes/+page.svelte'));
 			expect(page).not.toContain('noindex');
@@ -414,6 +423,7 @@ describe('reduced public-pages and metadata rules', () => {
 		expect(metadata.pageIndexable(preview, undefined, 200, '/')).toBe(false);
 		expect(metadata.robotsDocument(preview)).not.toContain('Sitemap:');
 		expect(metadata.sitemapDocument(preview)).not.toContain('<loc>');
+		expect(metadata.pageCanonical(preview, undefined, 200, '/')).toBeUndefined();
 		expect(metadata.pageMetadata(undefined, '/', preview.origin).canonical).toBe(
 			'https://preview.example/'
 		);
@@ -457,6 +467,10 @@ describe('reduced public-pages and metadata rules', () => {
 			canonical: 'https://prod.example/'
 		});
 		expect(metadata.pageMetadata(undefined, '/', undefined).canonical).toBeUndefined();
+		expect(metadata.pageCanonical(production, undefined, 200, '/')).toBe('https://prod.example/');
+		expect(metadata.pageCanonical(production, undefined, 404, '/')).toBeUndefined();
+		expect(metadata.pageCanonical(production, undefined, 200, '/apps/dashboard')).toBeUndefined();
+		expect(metadata.pageCanonical(production, { indexable: false }, 200, '/')).toBeUndefined();
 		expect(
 			metadata.pageMetadata(undefined, '/missing', production.origin, ['/']).canonical
 		).toBeUndefined();

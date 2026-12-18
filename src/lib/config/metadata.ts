@@ -34,11 +34,23 @@ export function siteOrigin(value = '') {
 	return url.origin;
 }
 
+export function pageCanonical(
+	seo: ReturnType<typeof seoSettings>,
+	meta: App.PageData['meta'],
+	status = 200,
+	pathname = '/',
+	pages: readonly PublicPageInput[] = PUBLIC_PAGES
+) {
+	if (!pageIndexable(seo, meta, status, pathname, pages)) return undefined;
+	const path = publicPagePath(pathname, pages);
+	return path && seo.origin ? `${seo.origin}${path}` : undefined;
+}
+
 export function pageMetadata(
 	meta: App.PageData['meta'],
 	pathname: string,
 	origin?: string,
-	pages?: readonly PublicPageInput[]
+	pages: readonly PublicPageInput[] = PUBLIC_PAGES
 ) {
 	let path: string | undefined;
 	try {
@@ -46,8 +58,7 @@ export function pageMetadata(
 	} catch {
 		path = undefined;
 	}
-	const canonicalPath =
-		path && (pages === undefined || publicPagePath(path, pages) !== undefined) ? path : undefined;
+	const canonicalPath = path && publicPagePath(path, pages) !== undefined ? path : undefined;
 	return {
 		title: meta?.title ? `${meta.title} · ${appConfig.name}` : appConfig.name,
 		description: meta?.description ?? appConfig.description,

@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import {
+	pageCanonical,
 	pageMetadata,
 	siteOrigin,
 	seoSettings,
@@ -32,16 +33,22 @@ test('metadata uses explicit origins, route labels and one brand configuration',
 	}
 	expect(pageMetadata(undefined, '/').canonical).toBeUndefined();
 	const meta = pageMetadata(
-		{ title: 'Account', description: 'Your profile' },
-		'/account',
+		{ title: 'Guide', description: 'Choose a profile' },
+		'/guide',
 		siteOrigin('https://example.com')
 	);
 	expect(meta).toMatchObject({
-		title: `Account · ${appConfig.name}`,
-		description: 'Your profile',
-		canonical: 'https://example.com/account',
+		title: `Guide · ${appConfig.name}`,
+		description: 'Choose a profile',
+		canonical: 'https://example.com/guide',
 		image: 'https://example.com/brand/social-preview.png'
 	});
+	for (const nonPublic of ['/account', '/apps/dashboard', '/guide?x=1', '/guide#top', '/404']) {
+		expect(
+			pageMetadata({ title: 'Private' }, nonPublic, 'https://example.com').canonical,
+			nonPublic
+		).toBeUndefined();
+	}
 });
 
 test('SEO is opt-in and optional verification settings validate before rendering', () => {
@@ -122,10 +129,25 @@ test('public pages normalize, dedupe and accept an injected fixture', () => {
 		'https://site.example/guide'
 	);
 	expect(pageMetadata(undefined, '/internal', live.origin, fixture).canonical).toBeUndefined();
-	// Calls without an injected list keep the existing canonical behavior.
 	expect(pageMetadata(undefined, '/guide', live.origin).canonical).toBe(
 		'https://site.example/guide'
 	);
+	expect(pageMetadata(undefined, '/apps/dashboard', live.origin).canonical).toBeUndefined();
+	expect(pageCanonical(live, undefined, 200, '/')).toBe('https://site.example/');
+	expect(pageCanonical(live, undefined, 200, '/guide/')).toBe('https://site.example/guide');
+	expect(pageCanonical(live, undefined, 404, '/')).toBeUndefined();
+	expect(pageCanonical(live, undefined, 200, '/apps/dashboard')).toBeUndefined();
+	expect(pageCanonical(live, { indexable: false }, 200, '/')).toBeUndefined();
+	expect(
+		pageCanonical(
+			seoSettings({ PUBLIC_SITE_URL: 'https://preview.example', PUBLIC_SEO_INDEXABLE: 'false' }),
+			undefined,
+			200,
+			'/'
+		)
+	).toBeUndefined();
+	expect(pageCanonical(seoSettings({}), undefined, 200, '/')).toBeUndefined();
+	expect(pageCanonical(live, undefined, 200, '/?utm=1')).toBeUndefined();
 });
 
 test('public paths reject external hosts, traversal and private or error routes', () => {

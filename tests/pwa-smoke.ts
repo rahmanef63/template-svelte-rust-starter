@@ -1173,9 +1173,9 @@ export async function runEnabledPwaSmoke(options: EnabledPwaSmokeOptions): Promi
 							if (await registration.unregister()) unregistered += 1;
 						}
 						const keys = await caches.keys();
-						const appScoped = keys.filter((key) => key.startsWith('pwa:svelte-rust-starter:root:'));
+						const appScoped = keys.filter((key) => key.startsWith(PWA_CACHE_PREFIX));
 						for (const key of appScoped) await caches.delete(key);
-						localStorage.removeItem('svelte-rust-starter:pwa:flag');
+						localStorage.removeItem(PWA_FLAG_STORAGE_KEY);
 						return {
 							before: registrations.length,
 							own: own.length,
@@ -1210,7 +1210,7 @@ export async function runEnabledPwaSmoke(options: EnabledPwaSmokeOptions): Promi
 						registrations: (await navigator.serviceWorker.getRegistrations()).length,
 						controller: navigator.serviceWorker.controller?.scriptURL ?? null,
 						caches: await caches.keys(),
-						flag: localStorage.getItem('svelte-rust-starter:pwa:flag')
+						flag: localStorage.getItem(PWA_FLAG_STORAGE_KEY)
 					}));
 					assert.equal(after.registrations, 0, 'rollback must leave no registrations');
 					assert.equal(after.controller, null, 'rollback must leave no controller');
@@ -1264,7 +1264,7 @@ export async function runDisabledPwaSmoke(options: DisabledPwaSmokeOptions): Pro
 					controls: document.querySelectorAll(
 						'[data-testid="pwa-controls"], [data-testid="pwa-update-toast"], [data-testid="pwa-connectivity-notice"], [data-testid="pwa-install-cta"], [data-testid="pwa-ios-install"]'
 					).length,
-					flag: localStorage.getItem('svelte-rust-starter:pwa:flag')
+					flag: localStorage.getItem(PWA_FLAG_STORAGE_KEY)
 				}));
 				assert.equal(
 					state.registrations,

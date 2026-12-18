@@ -8,16 +8,18 @@ route when it is registered.
 
 ## What ships
 
-| Surface        | Source                              | Behavior                                                                                                                                                      |
-| -------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Page metadata  | `src/lib/config/metadata.ts`        | `seoSettings` validates `PUBLIC_SITE_URL`, `PUBLIC_SEO_INDEXABLE`, verification tokens and bot policies. `pageMetadata` builds canonical and social URLs.     |
-| Robots meta    | `src/routes/+layout.svelte`         | Emits `index,follow` only when `pageIndexable` is true: indexing is enabled, the response is 2xx, `meta.indexable` is not `false`, and the path is public.    |
-| `/robots.txt`  | `src/routes/robots.txt/+server.ts`  | Always allows crawling so crawlers can read `noindex`. Adds `OAI-SearchBot` and `GPTBot` directives when configured, and `Sitemap:` only when indexing is on. |
-| `/sitemap.xml` | `src/routes/sitemap.xml/+server.ts` | Lists only indexable entries from `PUBLIC_PAGES` when `PUBLIC_SEO_INDEXABLE=true` and an origin is set; otherwise the `<urlset>` is empty.                    |
-| `/guide`       | `src/routes/guide/+page.*`          | Public guide with local `meta` (`indexable: true`) and escaped JSON-LD matching the visible profile comparison, steps and references.                         |
+| Surface          | Source                              | Behavior                                                                                                                                                                                                           |
+| ---------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Page metadata    | `src/lib/config/metadata.ts`        | `seoSettings` validates `PUBLIC_SITE_URL`, `PUBLIC_SEO_INDEXABLE`, verification tokens and bot policies. `pageMetadata` builds social URLs and page labels.                                                        |
+| Canonical/og:url | `src/lib/config/metadata.ts`        | `pageCanonical` returns one absolute canonical/`og:url` only for indexable entries in `PUBLIC_PAGES` on 2xx production responses; no query or hash. Preview, 404, `/apps/*` and other private routes emit neither. |
+| Robots meta      | `src/routes/+layout.svelte`         | Emits `index,follow` only when `pageIndexable` is true: indexing is enabled, the response is 2xx, `meta.indexable` is not `false`, and the path is public.                                                         |
+| `/robots.txt`    | `src/routes/robots.txt/+server.ts`  | Always allows crawling so crawlers can read `noindex`. Adds `OAI-SearchBot` and `GPTBot` directives when configured, and `Sitemap:` only when indexing is on.                                                      |
+| `/sitemap.xml`   | `src/routes/sitemap.xml/+server.ts` | Lists only indexable entries from `PUBLIC_PAGES` when `PUBLIC_SEO_INDEXABLE=true` and an origin is set; otherwise the `<urlset>` is empty.                                                                         |
+| `/guide`         | `src/routes/guide/+page.*`          | Public guide with local `meta` (`indexable: true`) and escaped JSON-LD matching the visible profile comparison, steps and references.                                                                              |
 
 Demo screens under `/apps/*`, auth and API routes stay out of `PUBLIC_PAGES` and remain
-`noindex`. Register public routes in `src/lib/config/public-pages.ts`; the root layout
+`noindex` without canonical or `og:url`. Preview deployments and 404 responses also omit
+canonical and `og:url` even when `PUBLIC_SITE_URL` is set. Register public routes in `src/lib/config/public-pages.ts`; the root layout
 server load must also treat public pages as session-free so they do not read auth
 sessions or send `private, no-store` headers.
 

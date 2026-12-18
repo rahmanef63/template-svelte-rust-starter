@@ -83,10 +83,12 @@ call an AI service. Mark finished artwork `custom` before replacing a placeholde
 regeneration preserves it. [Follow the asset workflow](docs/assets.md).
 
 4. Set `PUBLIC_SITE_URL` to the deployed HTTPS origin, without a path. It supplies
-   canonical and absolute sharing URLs. With no origin, canonical tags are omitted and
-   pages are `noindex`. Set `PUBLIC_SEO_INDEXABLE=true` only for public production indexing;
-   keep previews false. App examples remain `noindex`. Google/Bing verification and Twitter/X
-   attribution are optional. See the [environment consumer matrix](docs/environment.md).
+   canonical/`og:url` and absolute sharing URLs for indexable public pages only. With no
+   origin or indexing off, canonical/`og:url` are omitted and pages are `noindex`. Set
+   `PUBLIC_SEO_INDEXABLE=true` only for public production indexing; keep previews false.
+   App examples, 404 responses and previews omit canonical/`og:url`. Google/Bing
+   verification and Twitter/X attribution are optional. See the
+   [environment consumer matrix](docs/environment.md).
 5. Update package/repository links, README and attribution. Keep required MIT notices.
    Choose optional services only when the PRD needs them; follow [integrations.md](docs/integrations.md).
 
