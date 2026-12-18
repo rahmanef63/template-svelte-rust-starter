@@ -1152,38 +1152,41 @@ export async function runEnabledPwaSmoke(options: EnabledPwaSmokeOptions): Promi
 						.locator('#starter-title')
 						.waitFor({ state: 'visible', timeout: 15000 });
 					await ensureOwnServiceWorker(rollbackPage, origin);
-					const rollback = await rollbackPage.evaluate(async () => {
-						const registrations = await navigator.serviceWorker.getRegistrations();
-						const own = registrations.filter((registration) => {
-							if (registration.scope !== `${location.origin}/`) return false;
-							const workers = [
-								registration.active,
-								registration.waiting,
-								registration.installing
-							].filter((worker) => worker !== null);
-							return (
-								workers.length > 0 &&
-								workers.every(
-									(worker) => new URL(worker.scriptURL).pathname === '/service-worker.js'
-								)
-							);
-						});
-						let unregistered = 0;
-						for (const registration of own) {
-							if (await registration.unregister()) unregistered += 1;
-						}
-						const keys = await caches.keys();
-						const appScoped = keys.filter((key) => key.startsWith(PWA_CACHE_PREFIX));
-						for (const key of appScoped) await caches.delete(key);
-						localStorage.removeItem(PWA_FLAG_STORAGE_KEY);
-						return {
-							before: registrations.length,
-							own: own.length,
-							unregistered,
-							deletedCaches: appScoped.length,
-							remainingCaches: await caches.keys()
-						};
-					});
+					const rollback = await rollbackPage.evaluate(
+						async ({ cachePrefix, flagKey }) => {
+							const registrations = await navigator.serviceWorker.getRegistrations();
+							const own = registrations.filter((registration) => {
+								if (registration.scope !== `${location.origin}/`) return false;
+								const workers = [
+									registration.active,
+									registration.waiting,
+									registration.installing
+								].filter((worker) => worker !== null);
+								return (
+									workers.length > 0 &&
+									workers.every(
+										(worker) => new URL(worker.scriptURL).pathname === '/service-worker.js'
+									)
+								);
+							});
+							let unregistered = 0;
+							for (const registration of own) {
+								if (await registration.unregister()) unregistered += 1;
+							}
+							const keys = await caches.keys();
+							const appScoped = keys.filter((key) => key.startsWith(cachePrefix));
+							for (const key of appScoped) await caches.delete(key);
+							localStorage.removeItem(flagKey);
+							return {
+								before: registrations.length,
+								own: own.length,
+								unregistered,
+								deletedCaches: appScoped.length,
+								remainingCaches: await caches.keys()
+							};
+						},
+						{ cachePrefix: PWA_CACHE_PREFIX, flagKey: PWA_FLAG_STORAGE_KEY }
+					);
 					assert.equal(rollback.before, 1, 'rollback setup should have one registration');
 					assert.equal(rollback.own, 1, 'own registration matcher should find our worker');
 					assert.equal(rollback.unregistered, 1, 'own worker should unregister');
@@ -1206,12 +1209,15 @@ export async function runEnabledPwaSmoke(options: EnabledPwaSmokeOptions): Promi
 					await rollbackPage
 						.locator('#starter-title')
 						.waitFor({ state: 'visible', timeout: 15000 });
-					const after = await rollbackPage.evaluate(async () => ({
-						registrations: (await navigator.serviceWorker.getRegistrations()).length,
-						controller: navigator.serviceWorker.controller?.scriptURL ?? null,
-						caches: await caches.keys(),
-						flag: localStorage.getItem(PWA_FLAG_STORAGE_KEY)
-					}));
+					const after = await rollbackPage.evaluate(
+						async ({ flagKey }) => ({
+							registrations: (await navigator.serviceWorker.getRegistrations()).length,
+							controller: navigator.serviceWorker.controller?.scriptURL ?? null,
+							caches: await caches.keys(),
+							flag: localStorage.getItem(flagKey)
+						}),
+						{ flagKey: PWA_FLAG_STORAGE_KEY }
+					);
 					assert.equal(after.registrations, 0, 'rollback must leave no registrations');
 					assert.equal(after.controller, null, 'rollback must leave no controller');
 					assert.deepEqual(after.caches, [], 'rollback must leave no Cache Storage entries');
@@ -1256,16 +1262,19 @@ export async function runDisabledPwaSmoke(options: DisabledPwaSmokeOptions): Pro
 				);
 				await page.locator('#starter-title').waitFor({ state: 'visible', timeout: 15000 });
 				await page.waitForTimeout(800);
-				const state = await page.evaluate(async () => ({
-					registrations: (await navigator.serviceWorker.getRegistrations()).length,
-					registration: Boolean(await navigator.serviceWorker.getRegistration('/')),
-					controller: navigator.serviceWorker.controller?.scriptURL ?? null,
-					caches: await caches.keys(),
-					controls: document.querySelectorAll(
-						'[data-testid="pwa-controls"], [data-testid="pwa-update-toast"], [data-testid="pwa-connectivity-notice"], [data-testid="pwa-install-cta"], [data-testid="pwa-ios-install"]'
-					).length,
-					flag: localStorage.getItem(PWA_FLAG_STORAGE_KEY)
-				}));
+				const state = await page.evaluate(
+					async ({ flagKey }) => ({
+						registrations: (await navigator.serviceWorker.getRegistrations()).length,
+						registration: Boolean(await navigator.serviceWorker.getRegistration('/')),
+						controller: navigator.serviceWorker.controller?.scriptURL ?? null,
+						caches: await caches.keys(),
+						controls: document.querySelectorAll(
+							'[data-testid="pwa-controls"], [data-testid="pwa-update-toast"], [data-testid="pwa-connectivity-notice"], [data-testid="pwa-install-cta"], [data-testid="pwa-ios-install"]'
+						).length,
+						flag: localStorage.getItem(flagKey)
+					}),
+					{ flagKey: PWA_FLAG_STORAGE_KEY }
+				);
 				assert.equal(
 					state.registrations,
 					0,
