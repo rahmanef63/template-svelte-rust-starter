@@ -43,7 +43,7 @@ bun install
 bun run dev
 ```
 
-The generator reads committed HEAD and refuses to overwrite an existing directory. Commit the generated lockfile and keep `starter-origin.json` for future upgrades. The demo preserves the sample branding until you customize it. [Profile details and upgrade workflow](docs/project-blueprint.md)
+The generator reads committed HEAD and refuses to overwrite an existing directory. Each generated project receives one minimal CI workflow, and reduced profiles include `verify` and `test:smoke`. Commit the generated lockfile and keep `starter-origin.json` for future upgrades (`bun run upgrade --help`). The demo preserves the sample branding until you customize it. [Profile details and upgrade workflow](docs/project-blueprint.md)
 
 ## Pick your stack
 
@@ -57,6 +57,7 @@ Bun runs the project scripts. SvelteKit and TypeScript handle the UI. Convex own
 
 ## Explore the demo
 
+- **Guide** · `/guide` compares the four profiles and links to real repository references.
 - **Dashboard** · `/apps/dashboard` shows the responsive shell, desktop rail and mobile dock.
 - **Live data** · `/apps/live-data` displays Convex and Rust status independently.
 - **Notes** · `/apps/notes` demonstrates [sign-in and private notes](docs/auth.md) with server-side ownership checks.
@@ -65,7 +66,7 @@ Bun runs the project scripts. SvelteKit and TypeScript handle the UI. Convex own
 
 ## Make it yours
 
-1. **Brand the app.** Edit [app identity](src/lib/config/app.ts) and the [asset catalog](assets.config.ts). Follow the [asset workflow](docs/assets.md) to keep custom artwork intact.
+1. **Brand the app.** Edit [app identity](src/lib/config/app.ts) and the [asset catalog](assets.config.ts); see [customization](docs/customization.md) for the single-file replacement example and optional sections. Follow the [asset workflow](docs/assets.md) to keep custom artwork intact.
 2. **Add a feature.** Put UI and behavior in a slice, export its public interface and register it in the [typed registry](slices/app-shell/registry.ts). Screens load on demand and support server rendering.
 3. **Connect services when needed.** Convex owns persistent data. Rust runs separately. Authentication, AI, MCP, analytics, email and payment transports start disabled. See the [environment guide](docs/environment.md).
 4. **Choose a host.** Build for Vercel, Cloudflare Workers or Node with Docker. Run Rust separately when enabled. [Deployment and local smoke tests](docs/deployment.md)
@@ -89,6 +90,6 @@ bun run test:e2e
 bun run test:dev
 ```
 
-Use `bun run test:profiles` to check all four generated projects. See the [command reference](GUIDE.md#commands-and-checks) for Rust, browser prerequisites and release checks. CI uses fixtures and dry-runs. Validate real credentials and provider behavior in your own staging environment.
+Optional QA commands cover accessibility, PWA production smoke, per-route JS budgets, loopback load smoke, recovery drills and upgrades; see the [command reference](GUIDE.md#commands-and-checks) and [validation](docs/validation.md). Use `bun run test:profiles` to check all four generated projects. See the [command reference](GUIDE.md#commands-and-checks) for Rust, browser prerequisites and release checks. CI uses fixtures and dry-runs. Validate real credentials and provider behavior in your own staging environment.
 
 [Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE) · [Third-party software](THIRD_PARTY.md) · [Community guidelines](CODE_OF_CONDUCT.md)

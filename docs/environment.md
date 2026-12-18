@@ -21,6 +21,10 @@ private environment variables. `PUBLIC_` values are visible in the browser.
 | `PUBLIC_GOOGLE_SITE_VERIFICATION` | Empty              | Google verification meta content only.                                                                                                             |
 | `PUBLIC_BING_SITE_VERIFICATION`   | Empty              | Bing verification meta content only.                                                                                                               |
 | `PUBLIC_TWITTER_SITE`             | Empty              | Optional `@handle` in Twitter/X metadata.                                                                                                          |
+| `PUBLIC_SEO_OAI_SEARCHBOT`        | `inherit`          | Optional `allow`, `disallow` or `inherit` policy for the OAI-SearchBot user agent in `robots.txt`.                                                 |
+| `PUBLIC_SEO_GPTBOT_TRAINING`      | `inherit`          | Optional `allow`, `disallow` or `inherit` model-training policy for GPTBot; separate from search attribution and unchanged by default.             |
+| `PUBLIC_PWA_ENABLED`              | `false`            | Opt-in service worker registration and PWA controls for enabled production builds; no worker is registered by default.                             |
+| `PUBLIC_WEBMCP_ENABLED`           | `false`            | Experimental opt-in WebMCP read-only starter metadata action; unsupported browsers keep the normal UI.                                             |
 | `PUBLIC_POSTHOG_ENABLED`          | `false`            | Enables client-side pageview capture.                                                                                                              |
 | `PUBLIC_POSTHOG_KEY`              | Empty              | Public PostHog project token for pageview capture.                                                                                                 |
 | `PUBLIC_POSTHOG_HOST`             | US Cloud ingestion | HTTPS PostHog ingestion origin for the project's region.                                                                                           |
@@ -29,6 +33,10 @@ private environment variables. `PUBLIC_` values are visible in the browser.
 Google/Bing tokens are verification content, not API credentials. See
 [Google verification](https://support.google.com/webmasters/answer/9008080) and
 [robots metadata](https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag).
+Public pages (`/` and `/guide`) never read sessions or cookies; they share one typed
+public-route list with sitemap and robots output. See [discovery.md](discovery.md) for
+crawler policy and `llms.txt`, [pwa.md](pwa.md) for the opt-in service worker checklist,
+and [agent-tools.md](agent-tools.md) for optional agent tooling.
 
 ## Auth: implemented, off by default
 
@@ -70,8 +78,24 @@ The SvelteKit server validates selection in `src/lib/server/ai/config.ts` and
 Provider keys and remote MCP credentials come from the current request and stay in memory;
 they are not stored in Convex, browser storage or server fallback environment variables.
 The application relays them to the selected provider, so use a trusted HTTPS deployment.
-Do not enable request-body logging for these routes. Instance-local burst counters protect
-small deployments; use an edge/distributed limiter before scaling replicas.
+Do not enable request-body logging for these routes. `CAPABILITY_QUOTA_MODE` defaults to
+`local` (process-local burst counters) and accepts `shared` only when a product binds a
+distributed adapter; shared mode without a bound adapter fails closed with 503. See
+[scaling.md](scaling.md) for the quota contract and multi-instance guidance.
+
+## Security headers and CSP
+
+`src/lib/server/security-headers.ts`, `src/hooks.server.ts` and the SvelteKit native CSP
+config consume these private settings. Invalid values fall back safely; HSTS is never
+sent on local or HTTP requests. See [security-headers.md](security-headers.md).
+
+| Setting                            | Default           | Actual consumer                                                                                              |
+| ---------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------ |
+| `SECURITY_CSP_MODE`                | `report-only`     | `off`, `report-only` or `enforce`; build-time native CSP and hook fallback share this mode.                  |
+| `SECURITY_CSP_REPORT_URI`          | `/api/csp-report` | Same-origin route (implemented with bounded 16 KiB body, no payload logging) or an explicit HTTPS collector. |
+| `SECURITY_CSP_CONNECT_SRC`         | Empty             | Optional validated HTTPS/WSS/loopback origins added to `connect-src`; malformed lists are rejected.          |
+| `SECURITY_HSTS_MAX_AGE`            | unset (`0`)       | Enables HSTS only on non-local HTTPS requests; maximum 63072000 seconds.                                     |
+| `SECURITY_HSTS_INCLUDE_SUBDOMAINS` | `false`           | Adds `includeSubDomains` only when HSTS is enabled.                                                          |
 
 ## Payment and email: transport adapters
 

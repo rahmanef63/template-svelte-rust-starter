@@ -19,13 +19,13 @@
 				</p>
 			{:else if !page.data.auth.session}
 				<p class="text-sm text-muted-foreground">Sign in to open your notes.</p>
-				<Button href="/auth/login" data-sveltekit-reload>Sign in</Button>
+				<Button href="/auth/login" class="h-11 px-4" data-sveltekit-reload>Sign in</Button>
 			{:else}
 				<p class="text-sm text-muted-foreground">
 					Signed in{page.data.auth.session.email ? ` as ${page.data.auth.session.email}` : ''}.
 				</p>
 				<form action="/auth/logout" method="POST">
-					<Button type="submit" variant="outline">Sign out</Button>
+					<Button type="submit" variant="outline" class="h-11 px-4">Sign out</Button>
 				</form>
 				{#if !env.PUBLIC_CONVEX_URL}
 					<p class="text-sm text-muted-foreground">

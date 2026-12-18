@@ -20,10 +20,18 @@
 
 	let { activeSlug, screen: Screen }: { activeSlug: AppSlug; screen: Component } = $props();
 	let ready = $state(false);
+	let scrollRegion = $state<HTMLElement | null>(null);
 	onMount(() => {
 		ready = true;
 	});
 	const activeApp = $derived(getApp(activeSlug) ?? APP_REGISTRY[0]);
+	const scrollRouteKey = $derived(`${activeSlug}:${navigating.to?.url.pathname ?? ''}`);
+	let lastScrollRouteKey = '';
+	$effect(() => {
+		if (!scrollRegion || lastScrollRouteKey === scrollRouteKey) return;
+		lastScrollRouteKey = scrollRouteKey;
+		scrollRegion.scrollTop = 0;
+	});
 	const icons = {
 		dashboard: LayoutDashboard,
 		activity: Activity,
@@ -44,10 +52,18 @@
 	function iconFor(icon: FeatureIcon) {
 		return icons[icon];
 	}
+
+	function focusContent(event: MouseEvent) {
+		if (!scrollRegion) return;
+		event.preventDefault();
+		scrollRegion.focus();
+		scrollRegion.scrollTop = 0;
+	}
 </script>
 
-<div class="flex h-dvh w-full overflow-hidden bg-background">
-	<aside class="hidden w-64 shrink-0 flex-col border-r bg-card/70 p-4 lg:flex">
+<div class="app-shell flex h-dvh w-full overflow-hidden bg-background">
+	<a href="#app-content" class="app-skip-link" onclick={focusContent}>Skip to content</a>
+	<aside class="app-sidebar hidden w-64 shrink-0 flex-col border-r bg-card/70 lg:flex">
 		<a
 			href={resolve('/')}
 			class="flex min-h-12 items-center gap-3 rounded-xl px-2"
@@ -84,7 +100,7 @@
 		</div>
 	</aside>
 
-	<main class="flex min-w-0 flex-1 flex-col overflow-hidden">
+	<main class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
 		<header class="app-topbar">
 			<nav aria-label="Feature breadcrumb" class="app-breadcrumb">
 				<ol>
@@ -117,7 +133,15 @@
 			</DropdownMenu.Root>
 		</header>
 
-		<section data-app-scroll class="app-content-scroll" aria-busy={Boolean(navigating.to)}>
+		<section
+			id="app-content"
+			bind:this={scrollRegion}
+			data-app-scroll
+			class="app-content-scroll"
+			aria-label="App content"
+			tabindex="-1"
+			aria-busy={Boolean(navigating.to)}
+		>
 			{#if navigating.to}<LoadingState label={loadingLabel} />{/if}
 			<div hidden={Boolean(navigating.to)}>
 				{#key activeSlug}
@@ -144,7 +168,7 @@
 			<Button
 				href={`/apps/${item.slug}`}
 				variant="ghost"
-				class="h-16 min-w-0 flex-col gap-1 rounded-xl px-1 {item.slug === activeSlug
+				class="min-h-16 min-w-0 flex-col gap-1 rounded-xl px-1 {item.slug === activeSlug
 					? 'bg-muted text-foreground'
 					: 'text-muted-foreground'}"
 				aria-current={item.slug === activeSlug ? 'page' : undefined}

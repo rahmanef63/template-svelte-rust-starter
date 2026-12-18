@@ -8,9 +8,35 @@
 	import { page } from '$app/state';
 	import * as env from '$app/env/public';
 	import { setupConvex, setupAuth } from 'convex-svelte';
+	import { PwaControls } from '#lib/pwa/index.ts';
+	import { onMount } from 'svelte';
+	import { templateVersion } from '#lib/version.ts';
+	import { registerStarterWebMcp } from '../../tooling/agents/webmcp-starter.ts';
+	import { initWebVitalsFromEnv } from '#lib/performance/index.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
+	onMount(() => {
+		const vitals = initWebVitalsFromEnv(env, {
+			report: (metric) => {
+				// Sanitized local metrics; products may replace this with their own collector.
+				window.dispatchEvent(new CustomEvent('starter:vital', { detail: metric }));
+			}
+		});
+		return () => vitals.stop();
+	});
+	onMount(() => {
+		if (env.PUBLIC_WEBMCP_ENABLED !== 'true') return;
+		const registration = registerStarterWebMcp({
+			enabled: true,
+			metadata: {
+				name: appConfig.name,
+				version: templateVersion,
+				description: appConfig.description
+			}
+		});
+		return () => registration.dispose();
+	});
 	afterNavigate(({ to }) => {
 		if (to) capturePageview(env, to.url, to.route.id).catch(() => {});
 	});
@@ -62,7 +88,9 @@
 	<meta name="theme-color" content={appConfig.themeColor} />
 	<meta
 		name="robots"
-		content={pageIndexable(seo, page.data.meta, page.status) ? 'index,follow' : 'noindex,nofollow'}
+		content={pageIndexable(seo, page.data.meta, page.status, page.url.pathname)
+			? 'index,follow'
+			: 'noindex,nofollow'}
 	/>
 	{#if metadata.canonical}<link rel="canonical" href={metadata.canonical} /><meta
 			property="og:url"
@@ -88,3 +116,4 @@
 	{#if seo.bingVerification}<meta name="msvalidate.01" content={seo.bingVerification} />{/if}
 </svelte:head>
 {@render children()}
+<PwaControls enabled={env.PUBLIC_PWA_ENABLED === 'true'} />

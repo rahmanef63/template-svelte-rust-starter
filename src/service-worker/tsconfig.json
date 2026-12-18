@@ -1,0 +1,11 @@
+{
+	"extends": "$app/tsconfig/service-worker",
+	"compilerOptions": {
+		"noEmit": true,
+		"allowImportingTsExtensions": true,
+		"strict": true,
+		"skipLibCheck": true,
+		"moduleResolution": "bundler"
+	},
+	"include": ["./**/*.ts", "../service-worker.ts"]
+}

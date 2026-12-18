@@ -1,23 +1,48 @@
 import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
 import { appConfig } from '#lib/config/app.ts';
+import * as privateEnv from '$app/env/private';
+import * as publicEnv from '$app/env/public';
+import {
+	applySecurityHeaders,
+	resolveSecurityHeadersConfig
+} from '#lib/server/security-headers.ts';
+import {
+	createConsoleEventSink,
+	createObservabilityDispatcher
+} from '#lib/server/observability/index.ts';
+import { templateVersion } from '#lib/version.ts';
 
 if (!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(appConfig.locale)) {
 	throw new Error('Set a valid language tag in appConfig.locale.');
 }
 
+const requestEvents = createObservabilityDispatcher({
+	sink: createConsoleEventSink(),
+	timeoutMs: 250,
+	maxInFlight: 16
+});
+
 export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.requestId = crypto.randomUUID();
+	const startedAt = performance.now();
 	const response = await resolve(event, {
 		transformPageChunk: ({ html }) => html.replace('%app.locale%', appConfig.locale)
 	});
-	response.headers.set('X-Content-Type-Options', 'nosniff');
-	response.headers.set('X-Frame-Options', 'DENY');
-	if (!response.headers.has('Referrer-Policy'))
-		response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-	response.headers.set('X-Request-Id', event.locals.requestId);
-	if (event.url.pathname.startsWith('/api/') || event.url.pathname.startsWith('/auth/')) {
-		response.headers.set('Cache-Control', 'no-store');
-	}
+	applySecurityHeaders(response.headers, {
+		pathname: event.url.pathname,
+		protocol: event.url.protocol,
+		hostname: event.url.hostname,
+		requestId: event.locals.requestId,
+		config: resolveSecurityHeadersConfig({ ...privateEnv, ...publicEnv })
+	});
+	requestEvents.record({
+		routeId: event.route.id,
+		buildId: templateVersion,
+		durationMs: performance.now() - startedAt,
+		status: response.status,
+		requestId: event.locals.requestId,
+		method: event.request.method
+	});
 	return response;
 };
 

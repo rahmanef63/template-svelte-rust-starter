@@ -43,7 +43,13 @@
 			<p class="mt-1 text-xs text-muted-foreground">Service version {status.version}</p>
 		{:else}
 			<p role="alert" class="text-sm text-destructive">The Rust API is unavailable.</p>
-			<button type="button" class="mt-3 text-sm underline" onclick={refresh}>Retry</button>
+			<button
+				type="button"
+				class="mt-3 inline-flex min-h-11 items-center rounded-md px-2 text-sm underline underline-offset-4 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+				onclick={refresh}
+			>
+				Retry
+			</button>
 		{/if}
 	</Card.Content>
 </Card.Root>

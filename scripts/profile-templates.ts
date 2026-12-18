@@ -1,0 +1,509 @@
+import { readFileSync } from 'node:fs';
+
+type ReducedProfile = 'site' | 'data' | 'rust';
+
+function isReducedProfile(profile: string): profile is ReducedProfile {
+	return profile === 'site' || profile === 'data' || profile === 'rust';
+}
+
+// Pure public-route helpers shared with the main template. Zero imports so reduced
+// profiles can copy and evolve this file without the demo asset catalog.
+const PUBLIC_PAGES_SOURCE = `// Pure public-route helpers with zero imports. Reduced profiles can copy this file as-is.
+
+export interface PublicPage {
+	readonly path: string;
+	readonly indexable?: boolean;
+}
+
+export type PublicPageInput = string | PublicPage;
+
+export interface ResolvedPublicPage {
+	readonly path: string;
+	readonly indexable: boolean;
+}
+
+// Add real public product pages here. Demo app routes, auth and API paths stay unlisted.
+export const PUBLIC_PAGES: readonly PublicPage[] = Object.freeze([Object.freeze({ path: '/' })]);
+
+const PRIVATE_PATH_PREFIXES = ['/api', '/auth', '/apps'] as const;
+const ERROR_PATHS = new Set(['/error', '/404', '/500']);
+const CRAWLER_DOCUMENT_PATHS = new Set(['/robots.txt', '/sitemap.xml']);
+const SAFE_PATH_CHARACTER = /^[A-Za-z0-9\\-._~!$&'()*+,;=:@]$/;
+
+function hasControlCharacter(value: string) {
+	for (const character of value) {
+		const code = character.codePointAt(0) ?? 0;
+		if (code <= 0x1f || code === 0x7f) return true;
+	}
+	return false;
+}
+
+export function escapeXml(value: string) {
+	return value
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;')
+		.replace(/'/g, '&apos;');
+}
+
+export function normalizePublicPath(value: string): string {
+	if (typeof value !== 'string' || value.length === 0)
+		throw new Error('Public page path must be a non-empty string.');
+	if (hasControlCharacter(value) || value.includes(' '))
+		throw new Error('Public page path must not contain whitespace or control characters.');
+	if (!value.startsWith('/'))
+		throw new Error('Public page path must start with "/" and stay on this origin.');
+	if (value.startsWith('//'))
+		throw new Error('Public page path must not reference an external host.');
+	if (value.includes('\\\\') || value.includes('://'))
+		throw new Error('Public page path must not contain backslashes or an external host.');
+	if (/[?#]/.test(value)) throw new Error('Public page path must not contain a query or fragment.');
+	const segments: string[] = [];
+	for (const raw of value.split('/').slice(1)) {
+		if (!raw) continue;
+		let decoded: string;
+		try {
+			decoded = decodeURIComponent(raw);
+		} catch {
+			throw new Error('Public page path contains invalid percent-encoding.');
+		}
+		if (decoded === '.' || decoded === '..')
+			throw new Error('Public page path must not contain dot segments.');
+		if (/[/\\\\]/.test(decoded) || hasControlCharacter(decoded))
+			throw new Error('Public page path must not contain separators or control characters.');
+		let encoded = '';
+		for (const character of decoded) {
+			if (SAFE_PATH_CHARACTER.test(character)) {
+				encoded += character;
+				continue;
+			}
+			try {
+				encoded += encodeURIComponent(character);
+			} catch {
+				throw new Error('Public page path contains an invalid character.');
+			}
+		}
+		segments.push(encoded);
+	}
+	return segments.length ? \`/\${segments.join('/')}\` : '/';
+}
+
+function isDeniedNormalizedPath(path: string) {
+	if (ERROR_PATHS.has(path) || CRAWLER_DOCUMENT_PATHS.has(path)) return true;
+	if (PRIVATE_PATH_PREFIXES.some((prefix) => path === prefix || path.startsWith(\`\${prefix}/\`)))
+		return true;
+	return path
+		.split('/')
+		.slice(1)
+		.some((segment) => segment.startsWith('_') || segment.startsWith('+'));
+}
+
+export function isDeniedPublicPath(pathname: string) {
+	let path: string;
+	try {
+		path = normalizePublicPath(pathname);
+	} catch {
+		return true;
+	}
+	return isDeniedNormalizedPath(path);
+}
+
+export function resolvePublicPages(
+	pages: readonly PublicPageInput[] = PUBLIC_PAGES
+): readonly ResolvedPublicPage[] {
+	if (!Array.isArray(pages))
+		throw new Error('Public pages must be an array of paths or page entries.');
+	const seen = new Set<string>();
+	const resolved: ResolvedPublicPage[] = [];
+	for (const entry of pages) {
+		const rawPath = typeof entry === 'string' ? entry : entry?.path;
+		if (typeof rawPath !== 'string')
+			throw new Error('Public page entries must be a path string or an object with a path.');
+		const path = normalizePublicPath(rawPath);
+		if (isDeniedNormalizedPath(path))
+			throw new Error(\`Public page path cannot expose a private or error route: \${path}\`);
+		if (seen.has(path)) continue;
+		seen.add(path);
+		const indexable = typeof entry === 'string' ? true : entry.indexable !== false;
+		resolved.push(Object.freeze({ path, indexable }));
+	}
+	return Object.freeze(resolved);
+}
+
+export function publicPagePath(
+	pathname: string,
+	pages: readonly PublicPageInput[] = PUBLIC_PAGES
+): string | undefined {
+	if (isDeniedPublicPath(pathname)) return undefined;
+	const path = normalizePublicPath(pathname);
+	return resolvePublicPages(pages).find((page) => page.path === path && page.indexable)?.path;
+}
+
+export function isPublicPage(
+	pathname: string,
+	pages: readonly PublicPageInput[] = PUBLIC_PAGES
+): boolean {
+	return publicPagePath(pathname, pages) !== undefined;
+}
+`;
+
+function envSource(profile: ReducedProfile): string {
+	const lines = [
+		"import { defineEnvVars } from '@sveltejs/kit/env';",
+		'',
+		'// Missing optional settings are allowed; SEO values validate in config/metadata.ts.',
+		'const schema = (value: string | undefined) => value;',
+		'',
+		'export const variables = defineEnvVars({',
+		'\tPUBLIC_SITE_URL: { public: true, schema },',
+		'\tPUBLIC_SEO_INDEXABLE: { public: true, schema },',
+		'\tPUBLIC_GOOGLE_SITE_VERIFICATION: { public: true, schema },',
+		'\tPUBLIC_BING_SITE_VERIFICATION: { public: true, schema },',
+		'\tPUBLIC_TWITTER_SITE: { public: true, schema },',
+		'\tPUBLIC_SEO_OAI_SEARCHBOT: { public: true, schema },',
+		'\tPUBLIC_SEO_GPTBOT_TRAINING: { public: true, schema },',
+		'\tSECURITY_CSP_MODE: { schema },',
+		'\tSECURITY_CSP_REPORT_URI: { schema },',
+		'\tSECURITY_CSP_CONNECT_SRC: { schema },',
+		'\tSECURITY_HSTS_MAX_AGE: { schema },',
+		'\tSECURITY_HSTS_INCLUDE_SUBDOMAINS: { schema }'
+	];
+	const last = lines.length - 1;
+	lines[last] += ',';
+	if (profile === 'data') lines.push('\tPUBLIC_CONVEX_URL: { public: true, schema }');
+	if (profile === 'rust') lines.push('\tRUST_API_URL: { schema }');
+	lines.push('});', '');
+	return lines.join('\n');
+}
+
+function appSource(slug: string): string {
+	const name = JSON.stringify(slug);
+	const description = JSON.stringify(`Public website for ${slug}.`);
+	return `// Public, build-time branding only. Never put secrets or per-user state here.
+export const appConfig = {
+	name: ${name},
+	locale: 'en',
+	description: ${description},
+	themeColor: '#171717'
+} as const;
+`;
+}
+
+// Reduced metadata mirrors src/lib/config/metadata.ts without assets.config.ts or demo
+// components. Public pages, canonical URLs and crawler documents share these rules.
+const METADATA_SOURCE = `import { appConfig } from './app';
+import {
+	PUBLIC_PAGES,
+	escapeXml,
+	normalizePublicPath,
+	publicPagePath,
+	resolvePublicPages,
+	type PublicPageInput
+} from './public-pages';
+
+export * from './public-pages';
+
+export type BotPolicy = 'allow' | 'disallow' | 'inherit';
+
+export function siteOrigin(value = '') {
+	if (!value) return undefined;
+	const url = new URL(value);
+	if (
+		!['https:', 'http:'].includes(url.protocol) ||
+		url.username ||
+		url.password ||
+		url.pathname !== '/' ||
+		url.search ||
+		url.hash
+	) {
+		throw new Error(
+			'PUBLIC_SITE_URL must be an HTTP(S) origin without credentials, path, query or fragment.'
+		);
+	}
+	if (url.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) {
+		throw new Error('PUBLIC_SITE_URL must use HTTPS outside local development.');
+	}
+	return url.origin;
+}
+
+export function pageMetadata(
+	meta: App.PageData['meta'],
+	pathname: string,
+	origin?: string,
+	pages?: readonly PublicPageInput[]
+) {
+	let path: string | undefined;
+	try {
+		path = normalizePublicPath(pathname);
+	} catch {
+		path = undefined;
+	}
+	const canonicalPath =
+		path && (pages === undefined || publicPagePath(path, pages) !== undefined) ? path : undefined;
+	return {
+		title: meta?.title ? meta.title + ' · ' + appConfig.name : appConfig.name,
+		description: meta?.description ?? appConfig.description,
+		// Never infer the canonical host from an incoming Host header.
+		canonical: origin && canonicalPath ? origin + canonicalPath : undefined
+	};
+}
+
+// Public values only. Never pass a private integration config to this browser module.
+export function seoSettings(env: Readonly<Record<string, string | undefined>>) {
+	const origin = siteOrigin(env.PUBLIC_SITE_URL);
+	const setting = env.PUBLIC_SEO_INDEXABLE || 'false';
+	if (!['true', 'false'].includes(setting))
+		throw new Error('PUBLIC_SEO_INDEXABLE must be true or false.');
+	if (setting === 'true' && !origin)
+		throw new Error('PUBLIC_SITE_URL is required before enabling indexing.');
+	const token = (key: string) => {
+		const value = env[key]?.trim() || undefined;
+		if (value && !/^[A-Za-z0-9_-]{1,256}$/.test(value))
+			throw new Error(key + ' must contain only the verification token, not an HTML tag.');
+		return value;
+	};
+	const twitterSite = env.PUBLIC_TWITTER_SITE?.trim() || undefined;
+	if (twitterSite && !/^@[A-Za-z0-9_]{1,15}$/.test(twitterSite))
+		throw new Error('PUBLIC_TWITTER_SITE must be an @username.');
+	const botPolicy = (key: string): BotPolicy => {
+		const value = env[key]?.trim() || 'inherit';
+		if (value !== 'allow' && value !== 'disallow' && value !== 'inherit')
+			throw new Error(key + ' must be allow, disallow or inherit.');
+		return value;
+	};
+	return {
+		origin,
+		indexable: setting === 'true',
+		googleVerification: token('PUBLIC_GOOGLE_SITE_VERIFICATION'),
+		bingVerification: token('PUBLIC_BING_SITE_VERIFICATION'),
+		twitterSite,
+		// Unset/inherit keeps the existing wildcard policy; training is never blocked by default.
+		oaiSearchBot: botPolicy('PUBLIC_SEO_OAI_SEARCHBOT'),
+		gptBotTraining: botPolicy('PUBLIC_SEO_GPTBOT_TRAINING')
+	};
+}
+
+export function pageIndexable(
+	seo: ReturnType<typeof seoSettings>,
+	meta: App.PageData['meta'],
+	status = 200,
+	pathname = '/',
+	pages: readonly PublicPageInput[] = PUBLIC_PAGES
+) {
+	return (
+		seo.indexable &&
+		status >= 200 &&
+		status < 300 &&
+		meta?.indexable !== false &&
+		publicPagePath(pathname, pages) !== undefined
+	);
+}
+
+function botDirective(agent: string, policy: BotPolicy | undefined) {
+	if (!policy || policy === 'inherit') return '';
+	return (
+		'User-agent: ' + agent + '\\n' + (policy === 'allow' ? 'Allow: /' : 'Disallow: /') + '\\n'
+	);
+}
+
+export function robotsDocument(seo: ReturnType<typeof seoSettings>) {
+	// Crawlers must be able to read noindex. robots.txt is not an access-control mechanism.
+	return (
+		'User-agent: *\\nAllow: /\\n' +
+		botDirective('OAI-SearchBot', seo.oaiSearchBot) +
+		botDirective('GPTBot', seo.gptBotTraining) +
+		(seo.indexable ? 'Sitemap: ' + seo.origin + '/sitemap.xml\\n' : '')
+	);
+}
+
+export function sitemapDocument(
+	seo: ReturnType<typeof seoSettings>,
+	pages: readonly PublicPageInput[] = PUBLIC_PAGES
+) {
+	const resolved = resolvePublicPages(pages);
+	const origin = seo.indexable && seo.origin ? seo.origin : undefined;
+	const location = origin
+		? resolved
+				.filter((page) => page.indexable)
+				.map((page) => '<url><loc>' + escapeXml(origin + page.path) + '</loc></url>')
+				.join('')
+		: '';
+	return (
+		'<?xml version="1.0" encoding="UTF-8"?>\\n' +
+		'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+		location +
+		'</urlset>\\n'
+	);
+}
+`;
+
+const LAYOUT_SERVER_SOURCE = `import { isPublicPage } from '#lib/config/public-pages.ts';
+import type { LayoutServerLoad } from './$types';
+
+// Public pages never read sessions or private config. Cache headers stay explicit.
+export const load: LayoutServerLoad = ({ url, setHeaders }) => {
+	if (isPublicPage(url.pathname)) {
+		setHeaders({ 'cache-control': 'public, max-age=0, must-revalidate' });
+	} else {
+		setHeaders({ 'cache-control': 'private, no-store' });
+	}
+	return {};
+};
+`;
+
+const LAYOUT_SOURCE = `<script lang="ts">
+	import { page } from '$app/state';
+	import * as env from '$app/env/public';
+	import { appConfig } from '#lib/config/app.ts';
+	import { pageMetadata, pageIndexable, seoSettings } from '#lib/config/metadata.ts';
+	import type { LayoutProps } from './$types';
+
+	let { children }: LayoutProps = $props();
+	const seo = seoSettings(env);
+	const metadata = $derived(
+		pageMetadata(
+			page.error ? { title: String(page.status) } : page.data.meta,
+			page.url.pathname,
+			seo.origin
+		)
+	);
+	const indexable = $derived(pageIndexable(seo, page.data.meta, page.status, page.url.pathname));
+</script>
+
+<svelte:head>
+	<title>{metadata.title}</title>
+	<meta name="description" content={metadata.description} />
+	<meta name="theme-color" content={appConfig.themeColor} />
+	<meta name="robots" content={indexable ? 'index,follow' : 'noindex,nofollow'} />
+	{#if indexable && metadata.canonical}<link rel="canonical" href={metadata.canonical} />{/if}
+	{#if seo.twitterSite}<meta name="twitter:site" content={seo.twitterSite} />{/if}
+	{#if seo.googleVerification}<meta
+			name="google-site-verification"
+			content={seo.googleVerification}
+		/>{/if}
+	{#if seo.bingVerification}<meta name="msvalidate.01" content={seo.bingVerification} />{/if}
+</svelte:head>
+{@render children()}
+
+<style>
+	:global(body) {
+		margin: 0;
+		font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+		line-height: 1.5;
+		color: #171717;
+		background: #fafafa;
+	}
+	:global(main) {
+		max-width: 42rem;
+		margin: 0 auto;
+		padding: 4rem 1.5rem;
+	}
+	:global(a) {
+		color: #171717;
+	}
+</style>
+`;
+
+const ERROR_SOURCE = `<script lang="ts">
+	import { page } from '$app/state';
+</script>
+
+<main>
+	<p>{page.status}</p>
+	<h1>{page.error?.message ?? 'Something went wrong'}</h1>
+	{#if page.error?.id}<p>Reference: {page.error.id}</p>{/if}
+	<p><a href="/">Back to home</a></p>
+</main>
+`;
+
+function pageSource(profile: ReducedProfile): string {
+	const script =
+		profile === 'data'
+			? `<script lang="ts">
+	import { appConfig } from '#lib/config/app.ts';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+</script>
+
+<main>
+	<h1>{appConfig.name}</h1>
+	<p>{data.stack}</p>
+</main>
+`
+			: profile === 'rust'
+				? `<script lang="ts">
+	import { appConfig } from '#lib/config/app.ts';
+</script>
+
+<main>
+	<h1>{appConfig.name}</h1>
+	<p>{appConfig.description}</p>
+	<p><a href="/api/backend/health">API health</a></p>
+</main>
+`
+				: `<script lang="ts">
+	import { appConfig } from '#lib/config/app.ts';
+</script>
+
+<main>
+	<h1>{appConfig.name}</h1>
+	<p>{appConfig.description}</p>
+</main>
+`;
+	return script;
+}
+
+const ROBOTS_SERVER_SOURCE = `import * as env from '$app/env/public';
+import { robotsDocument, seoSettings } from '#lib/config/metadata.ts';
+
+export function GET() {
+	return new Response(robotsDocument(seoSettings(env)), {
+		headers: {
+			'Content-Type': 'text/plain; charset=utf-8',
+			'Cache-Control': 'public, max-age=0, must-revalidate'
+		}
+	});
+}
+`;
+
+const SITEMAP_SERVER_SOURCE = `import * as env from '$app/env/public';
+import { seoSettings, sitemapDocument } from '#lib/config/metadata.ts';
+
+export function GET() {
+	return new Response(sitemapDocument(seoSettings(env)), {
+		headers: {
+			'Content-Type': 'application/xml; charset=utf-8',
+			'Cache-Control': 'public, max-age=0, must-revalidate'
+		}
+	});
+}
+`;
+
+function smokeScriptSource(): string {
+	return readFileSync(new URL('./profile-smoke.mjs', import.meta.url), 'utf8');
+}
+
+/**
+ * Adds or overlays minimal public-site templates for reduced profiles.
+ * Demo keeps the full starter source; reduced profiles drop demo UI and SDKs.
+ */
+export function addProfileTemplates(
+	files: Map<string, Buffer | string>,
+	profile: string,
+	slug: string
+): void {
+	if (!isReducedProfile(profile)) return;
+	files.set('src/env.ts', envSource(profile));
+	files.set('src/lib/config/app.ts', appSource(slug));
+	files.set('src/lib/config/public-pages.ts', PUBLIC_PAGES_SOURCE);
+	files.set('src/lib/config/metadata.ts', METADATA_SOURCE);
+	files.set('src/routes/+layout.svelte', LAYOUT_SOURCE);
+	files.set('src/routes/+layout.server.ts', LAYOUT_SERVER_SOURCE);
+	files.set('src/routes/+error.svelte', ERROR_SOURCE);
+	files.set('src/routes/+page.svelte', pageSource(profile));
+	files.set('src/routes/robots.txt/+server.ts', ROBOTS_SERVER_SOURCE);
+	files.set('src/routes/sitemap.xml/+server.ts', SITEMAP_SERVER_SOURCE);
+	files.set('scripts/profile-smoke.mjs', smokeScriptSource());
+}

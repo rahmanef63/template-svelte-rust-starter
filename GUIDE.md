@@ -7,7 +7,9 @@
 - Svelte 5 Runes enforced by the compiler and a legacy-syntax guard.
 - Root feature slices, thin routes and one typed registry for navigation and page metadata.
 - Desktop rail, mobile dock, accessible menu and shared shadcn-svelte/app UI primitives.
-- Public brand configuration, canonical/social metadata and eight replaceable asset placeholders.
+- Single-file product identity (`app.ts` + `product.ts`) with optional sections, canonical/social metadata, a shared public-route list and eight replaceable asset placeholders.
+- SSR `/guide` discovery page with safe JSON-LD, typed public-page SEO policies (including separate search/training crawler directives) and opt-in PWA runtime/controls (off by default).
+- Defensive security headers with native CSP, fail-closed shared quota contract, MCP permission/audit/idempotency boundaries, structured request events, recovery drill, upgrade CLI and generated minimal CI for every scaffold profile.
 - Asset generation/check commands and brand-aware prompts for final artwork.
 - Convex subscriptions, committed generated types and owner-scoped notes.
 - Rust/Axum service with a typed health endpoint integrated into the SvelteKit live-data screen.
@@ -52,6 +54,7 @@ Open [localhost:5173](http://localhost:5173). No environment file is required.
 | Route             | Purpose                                 |
 | ----------------- | --------------------------------------- |
 | `/`               | Starter entry page                      |
+| `/guide`          | Profile selection guide and references  |
 | `/apps/dashboard` | Stack versions and interaction examples |
 | `/apps/live-data` | Convex realtime and Rust service status |
 | `/apps/notes`     | Sign-in/setup and private notes         |
@@ -62,8 +65,10 @@ Open [localhost:5173](http://localhost:5173). No environment file is required.
 ## Make it yours
 
 1. Adapt [the PRD template](docs/prd-template.md) to the actual product and acceptance criteria.
-2. Edit `src/lib/config/app.ts` for name, copy, locale and public brand identity;
-   use `src/routes/layout.css` for UI design tokens.
+2. Edit `src/lib/config/app.ts` for name, copy, locale, landing sections and optional
+   product identity fields ([customization guide](docs/customization.md)); use
+   `src/routes/layout.css` for UI design tokens. Optional PWA, WebMCP, Web Vitals,
+   shared quotas and MCP policy are documented in their focused guides and stay off by default.
 3. Edit `assets.config.ts`, then run:
 
 ```sh
@@ -86,7 +91,9 @@ regeneration preserves it. [Follow the asset workflow](docs/assets.md).
    Choose optional services only when the PRD needs them; follow [integrations.md](docs/integrations.md).
 
 Public config and asset prompts must never contain credentials or private user data.
-The web manifest supplies install metadata and icons; offline behavior is not included.
+The web manifest supplies install metadata and icons derived from `assets.config.ts` and
+the app identity. Offline behavior is opt-in through `PUBLIC_PWA_ENABLED=true` and is
+validated with `bun run test:pwa` ([PWA guide](docs/pwa.md)).
 
 ## Environment examples
 
@@ -145,6 +152,13 @@ the page's realtime query and stores private notes separately from the Rust serv
 | `bun run test`                                    | Run Vitest unit tests                                          |
 | `bun run test:e2e`                                | Build and exercise browser flows                               |
 | `bun run test:dev`                                | Check development modules and keyboard navigation              |
+| `bun run test:a11y`                               | Axe accessibility checks on public and app routes              |
+| `bun run test:pwa`                                | Isolated production PWA build/offline/update browser smoke     |
+| `bun run test:visual` / `test:visual:update`      | Capture and compare visual screenshots (same browser/fonts)    |
+| `bun run perf:budget` / `perf:lighthouse`         | Per-route initial JS transfer budget / Lighthouse CI preset    |
+| `bun run test:load`                               | Bounded loopback-only GET load smoke                           |
+| `bun run test:recovery`                           | Synthetic temp-dir backup/restore and corruption drill         |
+| `bun run test:upgrade` / `bun run upgrade`        | Upgrade CLI fixtures / read-only template upgrade inspection   |
 | `bun run build` / `bun run preview`               | Build production output / preview it locally                   |
 | `bun run verify`                                  | Check → lint → unit tests → production build                   |
 | `bun run assets:generate`                         | Generate placeholders/manifests while preserving custom assets |
@@ -192,19 +206,23 @@ then register it once. [Architecture](docs/architecture.md) explains the boundar
 
 ## Guides
 
-| Task                                    | Guide                                                                                       |
-| --------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Agent instructions / first product task | [AGENTS.md](AGENTS.md), [CONTRACT.md](CONTRACT.md), [agent start](docs/agent-start.md)      |
-| Efficient implementation and context    | [Ponytail, Caveman and optional RTK](docs/agent-workflow.md)                                |
-| Requirements and acceptance             | [PRD template](docs/prd-template.md)                                                        |
-| UI, accessibility and interaction       | [DESIGN.md](DESIGN.md)                                                                      |
-| Svelte / Convex implementation          | [Svelte](docs/svelte-best-practices.md), [Convex](docs/convex-best-practices.md)            |
-| Branding and generated artwork          | [Assets](docs/assets.md), [prompts](docs/assets-prompts.md)                                 |
-| Payment, email, auth and cloud          | [Optional integrations](docs/integrations.md), [environment](docs/environment.md)           |
-| Auth and BYOK AI/MCP                    | [Auth/notes](docs/auth.md), [AI/MCP and Composio](docs/ai-mcp.md)                           |
-| Typed lint and runtime boundaries       | [Linting](docs/linting.md)                                                                  |
-| Hosting, release and upgrades           | [Deployment](docs/deployment.md), [releasing](docs/releasing.md), [checklist](CHECKLIST.md) |
-| Contributions and security              | [Contributing](CONTRIBUTING.md), [security policy](SECURITY.md)                             |
+| Task                                    | Guide                                                                                  |
+| --------------------------------------- | -------------------------------------------------------------------------------------- |
+| Agent instructions / first product task | [AGENTS.md](AGENTS.md), [CONTRACT.md](CONTRACT.md), [agent start](docs/agent-start.md) |
+| Efficient implementation and context    | [Ponytail, Caveman and optional RTK](docs/agent-workflow.md)                           |
+| Requirements and acceptance             | [PRD template](docs/prd-template.md)                                                   |
+| UI, accessibility and interaction       | [DESIGN.md](DESIGN.md)                                                                 |
+| Svelte / Convex implementation          | [Svelte](docs/svelte-best-practices.md), [Convex](docs/convex-best-practices.md)       |
+| Branding and generated artwork          | [Assets](docs/assets.md), [prompts](docs/assets-prompts.md)                            |
+| Payment, email, auth and cloud          | [Optional integrations](docs/integrations.md), [environment](docs/environment.md)      |
+| Auth and BYOK AI/MCP                    | [Auth/notes](docs/auth.md), [AI/MCP and Composio](docs/ai-mcp.md)                      |
+
+| Product config, SEO/discovery and PWA | [Customization](docs/customization.md), [discovery](docs/discovery.md), [PWA](docs/pwa.md) |
+| Security, scaling and MCP policy | [Security headers](docs/security-headers.md), [scaling](docs/scaling.md), [AI/MCP](docs/ai-mcp.md) |
+| Accessibility, performance, operations | [Accessibility](docs/accessibility.md), [performance](docs/performance.md), [operations](docs/operations.md) |
+| Validation, upgrades and agent tooling | [Validation](docs/validation.md), [upgrading](docs/upgrading.md), [agent tools](docs/agent-tools.md) |
+| Hosting, release and upgrades | [Deployment](docs/deployment.md), [releasing](docs/releasing.md), [checklist](CHECKLIST.md) |
+| Contributions and security | [Contributing](CONTRIBUTING.md), [security policy](SECURITY.md) |
 
 The default adapter targets Vercel; `DEPLOY_TARGET=node` builds a standalone Node app,
 and the Dockerfile supplies a portable nonroot container. Use `bun run verify` for a frontend build or

@@ -1,5 +1,17 @@
 import { appConfig } from './app';
 import { assets } from '../../../assets.config';
+import {
+	PUBLIC_PAGES,
+	escapeXml,
+	normalizePublicPath,
+	publicPagePath,
+	resolvePublicPages,
+	type PublicPageInput
+} from './public-pages';
+
+export * from './public-pages';
+
+export type BotPolicy = 'allow' | 'disallow' | 'inherit';
 
 export function siteOrigin(value = '') {
 	if (!value) return undefined;
@@ -22,12 +34,25 @@ export function siteOrigin(value = '') {
 	return url.origin;
 }
 
-export function pageMetadata(meta: App.PageData['meta'], pathname: string, origin?: string) {
+export function pageMetadata(
+	meta: App.PageData['meta'],
+	pathname: string,
+	origin?: string,
+	pages?: readonly PublicPageInput[]
+) {
+	let path: string | undefined;
+	try {
+		path = normalizePublicPath(pathname);
+	} catch {
+		path = undefined;
+	}
+	const canonicalPath =
+		path && (pages === undefined || publicPagePath(path, pages) !== undefined) ? path : undefined;
 	return {
 		title: meta?.title ? `${meta.title} · ${appConfig.name}` : appConfig.name,
 		description: meta?.description ?? appConfig.description,
 		// Never infer the canonical host from an incoming Host header.
-		canonical: origin ? `${origin}${pathname}` : undefined,
+		canonical: origin && canonicalPath ? `${origin}${canonicalPath}` : undefined,
 		image: origin ? `${origin}${assets.socialImage.path}` : assets.socialImage.path
 	};
 }
@@ -49,30 +74,61 @@ export function seoSettings(env: Readonly<Record<string, string | undefined>>) {
 	const twitterSite = env.PUBLIC_TWITTER_SITE?.trim() || undefined;
 	if (twitterSite && !/^@[A-Za-z0-9_]{1,15}$/.test(twitterSite))
 		throw new Error('PUBLIC_TWITTER_SITE must be an @username.');
+	const botPolicy = (key: string): BotPolicy => {
+		const value = env[key]?.trim() || 'inherit';
+		if (value !== 'allow' && value !== 'disallow' && value !== 'inherit')
+			throw new Error(`${key} must be allow, disallow or inherit.`);
+		return value;
+	};
 	return {
 		origin,
 		indexable: setting === 'true',
 		googleVerification: token('PUBLIC_GOOGLE_SITE_VERIFICATION'),
 		bingVerification: token('PUBLIC_BING_SITE_VERIFICATION'),
-		twitterSite
+		twitterSite,
+		// Unset/inherit keeps the existing wildcard policy; training is never blocked by default.
+		oaiSearchBot: botPolicy('PUBLIC_SEO_OAI_SEARCHBOT'),
+		gptBotTraining: botPolicy('PUBLIC_SEO_GPTBOT_TRAINING')
 	};
 }
 
 export function pageIndexable(
 	seo: ReturnType<typeof seoSettings>,
 	meta: App.PageData['meta'],
-	status = 200
+	status = 200,
+	pathname = '/',
+	pages: readonly PublicPageInput[] = PUBLIC_PAGES
 ) {
-	return seo.indexable && status >= 200 && status < 300 && meta?.indexable !== false;
+	return (
+		seo.indexable &&
+		status >= 200 &&
+		status < 300 &&
+		meta?.indexable !== false &&
+		publicPagePath(pathname, pages) !== undefined
+	);
+}
+
+function botDirective(agent: string, policy: BotPolicy | undefined) {
+	if (!policy || policy === 'inherit') return '';
+	return `User-agent: ${agent}\n${policy === 'allow' ? 'Allow: /' : 'Disallow: /'}\n`;
 }
 
 export function robotsDocument(seo: ReturnType<typeof seoSettings>) {
 	// Crawlers must be able to read noindex. robots.txt is not an access-control mechanism.
-	return `User-agent: *\nAllow: /\n${seo.indexable ? `Sitemap: ${seo.origin}/sitemap.xml\n` : ''}`;
+	return `User-agent: *\nAllow: /\n${botDirective('OAI-SearchBot', seo.oaiSearchBot)}${botDirective('GPTBot', seo.gptBotTraining)}${seo.indexable ? `Sitemap: ${seo.origin}/sitemap.xml\n` : ''}`;
 }
 
-export function sitemapDocument(seo: ReturnType<typeof seoSettings>) {
-	// Only the shipped public landing page. Add real public product URLs when those routes exist.
-	const location = seo.indexable ? `<url><loc>${seo.origin}/</loc></url>` : '';
+export function sitemapDocument(
+	seo: ReturnType<typeof seoSettings>,
+	pages: readonly PublicPageInput[] = PUBLIC_PAGES
+) {
+	const resolved = resolvePublicPages(pages);
+	const location =
+		seo.indexable && seo.origin
+			? resolved
+					.filter((page) => page.indexable)
+					.map((page) => `<url><loc>${escapeXml(`${seo.origin}${page.path}`)}</loc></url>`)
+					.join('')
+			: '';
 	return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${location}</urlset>\n`;
 }

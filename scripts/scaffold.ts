@@ -2,23 +2,27 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { createBlueprint } from './project-blueprint';
+import { profileCi } from './profile-ci';
+import { addProfileTemplates } from './profile-templates';
 
-const profiles = ['site', 'data', 'rust', 'demo'];
+const profiles = ['site', 'data', 'rust', 'demo'] as const;
+const isProfile = (value: string | undefined): value is (typeof profiles)[number] =>
+	value !== undefined && (profiles as readonly string[]).includes(value);
 const [profile, slug, destination, flag, ...extra] = process.argv.slice(2);
-if (
-	!profiles.includes(profile) ||
-	!slug ||
-	!destination ||
-	(flag && flag !== '--write') ||
-	extra.length
-)
+if (!isProfile(profile) || !slug || !destination || (flag && flag !== '--write') || extra.length)
 	throw new Error('Usage: bun run scaffold site|data|rust|demo slug new-directory [--write]');
 const demo = profile === 'demo';
 const git = (...args: string[]) => execFileSync('git', args, { maxBuffer: 32 * 1024 * 1024 });
 const repoRoot = git('rev-parse', '--show-toplevel').toString().trim();
 const repoGit = (...args: string[]) => git('-C', repoRoot, ...args);
 const source = repoGit('rev-parse', 'HEAD').toString().trim();
-const generatorInputs = ['scripts/scaffold.ts', 'scripts/project-blueprint.ts'];
+const generatorInputs = [
+	'scripts/scaffold.ts',
+	'scripts/project-blueprint.ts',
+	'scripts/profile-ci.ts',
+	'scripts/profile-templates.ts',
+	'scripts/profile-smoke.mjs'
+];
 const changedInputs = repoGit('diff', '--name-only', source, '--', ...generatorInputs)
 	.toString()
 	.split('\n')
@@ -66,6 +70,9 @@ const common = [
 	'src/app.html',
 	'src/app.d.ts',
 	'src/hooks.server.ts',
+	'src/lib/version.ts',
+	'src/lib/server/security-headers.ts',
+	'src/lib/server/observability/index.ts',
 	'adapters.js',
 	'tsconfig.json',
 	'cloudflare.config.ts',
@@ -112,7 +119,9 @@ if (!demo) {
 				...(data ? { 'convex:dev': 'convex dev' } : {}),
 				...(plan.capabilities.rust
 					? { 'dev:api': pkg.scripts['dev:api'], 'test:api': pkg.scripts['test:api'] }
-					: {})
+					: {}),
+				verify: 'bun run check && bun run build',
+				'test:smoke': 'DEPLOY_TARGET=node bun run build && node scripts/profile-smoke.mjs'
 			},
 			devDependencies: pick(pkg.devDependencies, [
 				'@sveltejs/kit',
@@ -150,7 +159,7 @@ if (!demo) {
 	);
 	files.set(
 		'vite.config.ts',
-		"import {deploymentAdapter} from './adapters.js';\nimport { sveltekit } from '@sveltejs/kit/vite';\nimport { defineConfig } from 'vite';\nexport default defineConfig({ plugins: [sveltekit({adapter:deploymentAdapter()})] });\n"
+		"import {deploymentAdapter} from './adapters.js';\nimport { sveltekit } from '@sveltejs/kit/vite';\nimport { loadEnv } from 'vite';\nimport { defineConfig } from 'vite';\nimport { nativeCspConfig } from './src/lib/server/security-headers.ts';\nexport default defineConfig(({ mode }) => {\n\tconst env = { ...loadEnv(mode, process.cwd(), ''), ...process.env };\n\tconst csp = nativeCspConfig(env, { dev: mode === 'development' });\n\treturn { plugins: [sveltekit({ adapter: deploymentAdapter(), ...(csp ? { csp } : {}) })] };\n});\n"
 	);
 	files.set(
 		'src/routes/+page.svelte',
@@ -212,12 +221,14 @@ files.set(
 				JSON.stringify(slug) +
 				",compatibilityDate:'2026-12-01',compatibilityFlags:['nodejs_compat'],workersDev:false,previewUrls:false}});\n"
 );
+addProfileTemplates(files, profile, slug);
+files.set('.github/workflows/ci.yml', profileCi(profile));
 files.set(
 	'starter-origin.json',
 	json({
 		source,
 		starterVersion: pkg.version,
-		generator: 2,
+		generator: 3,
 		profile,
 		slug,
 		installed: plan.capabilities,

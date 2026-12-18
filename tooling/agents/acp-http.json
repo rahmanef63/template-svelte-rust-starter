@@ -1,0 +1,16 @@
+{
+	"schemaVersion": 1,
+	"agentId": "remote-acp-example",
+	"protocol": { "name": "acp", "version": 1 },
+	"transport": {
+		"type": "streamable-http",
+		"url": "https://acp.agent.example/acp",
+		"auth": { "type": "bearer", "tokenEnv": "ACP_AGENT_TOKEN" }
+	},
+	"workspace": { "roots": ["."] },
+	"cancellation": {
+		"method": "session/cancel",
+		"defaultTimeoutMs": 30000,
+		"maxTimeoutMs": 120000
+	}
+}
