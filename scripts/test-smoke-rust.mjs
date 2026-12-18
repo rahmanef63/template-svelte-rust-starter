@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join, resolve, sep } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { buildRustBinary, pickPort, resolveConvexUrl } from './smoke-rust.mjs';
@@ -80,18 +80,22 @@ try {
 	checkConvexOptIn();
 
 	delete process.env.CARGO_TARGET_DIR;
-	const defaultBinary = buildRustBinary({ cwd: root });
+	const defaultBinary = resolve(root, buildRustBinary({ cwd: root }));
 	assert.equal(basename(defaultBinary), binaryName);
 	assert.ok(existsSync(defaultBinary));
 	await verifyHealth(defaultBinary);
 
 	const customTarget = join(tempRoot, 'custom target dir');
 	process.env.CARGO_TARGET_DIR = customTarget;
-	const customBinary = buildRustBinary({ cwd: root });
+	const customBinary = resolve(root, buildRustBinary({ cwd: root }));
 	assert.equal(basename(customBinary), binaryName);
 	assert.ok(existsSync(customBinary));
-	assert.ok(resolve(customBinary).startsWith(resolve(tempRoot) + sep));
-	assert.notEqual(resolve(customBinary), resolve(defaultBinary));
+	const inTemp = relative(resolve(tempRoot), customBinary);
+	assert.ok(
+		inTemp && !inTemp.startsWith('..' + sep) && inTemp !== '..' && !isAbsolute(inTemp),
+		`Custom binary ${customBinary} is outside ${tempRoot}`
+	);
+	assert.notEqual(customBinary, defaultBinary);
 	await verifyHealth(customBinary);
 
 	console.log(

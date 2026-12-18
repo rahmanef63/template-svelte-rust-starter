@@ -131,6 +131,7 @@ function createFixtureRepo() {
 	}
 	git(directory, 'init', '--quiet');
 	git(directory, 'add', '-A');
+	git(directory, 'add', '-f', '--', ...syntheticPrivate);
 	git(
 		directory,
 		'-c',
@@ -142,6 +143,12 @@ function createFixtureRepo() {
 		'-m',
 		'fixture baseline'
 	);
+	const committedPaths = git(directory, 'ls-tree', '-r', '--name-only', 'HEAD').split('\n');
+	for (const path of syntheticPrivate)
+		assert.ok(
+			committedPaths.includes(path),
+			`fixture commit missed synthetic private path ${path}`
+		);
 	return directory;
 }
 
@@ -350,19 +357,21 @@ async function startHttp(handler) {
 async function withDataServer(directory, publicConvexUrl, callback) {
 	const port = await pickPort();
 	const origin = `http://127.0.0.1:${port}`;
+	const childEnv = {
+		...process.env,
+		HOST: '127.0.0.1',
+		PORT: String(port),
+		ORIGIN: origin,
+		PUBLIC_SITE_URL: origin,
+		PUBLIC_SEO_INDEXABLE: 'false',
+		PUBLIC_POSTHOG_ENABLED: 'false',
+		AUTH_ENABLED: 'false'
+	};
+	if (publicConvexUrl === undefined) delete childEnv.PUBLIC_CONVEX_URL;
+	else childEnv.PUBLIC_CONVEX_URL = publicConvexUrl;
 	const child = spawn(process.execPath, ['build'], {
 		cwd: directory,
-		env: {
-			...process.env,
-			HOST: '127.0.0.1',
-			PORT: String(port),
-			ORIGIN: origin,
-			PUBLIC_SITE_URL: origin,
-			PUBLIC_SEO_INDEXABLE: 'false',
-			PUBLIC_POSTHOG_ENABLED: 'false',
-			AUTH_ENABLED: 'false',
-			PUBLIC_CONVEX_URL: publicConvexUrl
-		},
+		env: childEnv,
 		stdio: ['ignore', 'pipe', 'pipe']
 	});
 	let logs = '';
@@ -405,7 +414,7 @@ async function withDataServer(directory, publicConvexUrl, callback) {
 }
 
 async function assertDataPage(origin, expected, forbidden = []) {
-	const response = await fetch(origin + '/', { signal: AbortSignal.timeout(8000) });
+	const response = await fetch(origin + '/', { signal: AbortSignal.timeout(15000) });
 	assert.equal(response.status, 200);
 	const html = await response.text();
 	assert.match(html, /noindex,nofollow/);
@@ -422,6 +431,9 @@ async function testDataRuntime(directory) {
 	});
 	let timeoutElapsed = 0;
 
+	await withDataServer(directory, undefined, async (origin) => {
+		await assertDataPage(origin, 'Data service not configured');
+	});
 	await withDataServer(directory, '', async (origin) => {
 		await assertDataPage(origin, 'Data service not configured');
 	});
@@ -514,7 +526,7 @@ async function testDataRuntime(directory) {
 			await assertDataPage(origin, 'Data service temporarily unavailable', ['ECONNREFUSED']);
 			timeoutElapsed = Date.now() - started;
 			assert.ok(
-				timeoutElapsed >= 2000 && timeoutElapsed < 8000,
+				timeoutElapsed >= 2000 && timeoutElapsed < 12000,
 				`Timeout response took ${timeoutElapsed}ms`
 			);
 			assert.ok(

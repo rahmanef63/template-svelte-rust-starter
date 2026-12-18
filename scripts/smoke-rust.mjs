@@ -54,6 +54,10 @@ export function buildRustBinary({
 		} catch {
 			continue;
 		}
+		if (message.reason === 'compiler-message' && message.message?.rendered) {
+			process.stderr.write(message.message.rendered);
+			continue;
+		}
 		if (message.reason !== 'compiler-artifact') continue;
 		if (message.target?.name !== targetName || !message.executable) continue;
 		executable = message.executable;
@@ -94,7 +98,7 @@ async function stopService(service) {
 			globalThis.clearTimeout(forceKill);
 		}
 	}
-	if (process.platform !== 'win32' && child.exitCode !== null) {
+	if (process.platform !== 'win32') {
 		assert.deepEqual([child.exitCode, child.signalCode], [0, null]);
 	}
 }
