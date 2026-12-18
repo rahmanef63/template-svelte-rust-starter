@@ -1,28 +1,567 @@
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer as createHttpServer } from 'node:http';
+import { createServer as createNetServer } from 'node:net';
+import {
+	copyFileSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync
+} from 'node:fs';
+import { devNull, tmpdir } from 'node:os';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 
+const repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const root = mkdtempSync(join(tmpdir(), 'starter-'));
+const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: '1' };
+const profileCapabilities = {
+	site: { convex: false, storage: false, analytics: false, rust: false, demo: false },
+	data: { convex: true, storage: false, analytics: false, rust: false, demo: false },
+	rust: { convex: false, storage: false, analytics: false, rust: true, demo: false },
+	demo: { convex: true, storage: false, analytics: true, rust: true, demo: true }
+};
+const syntheticPrivate = [
+	'.env',
+	'.env.local',
+	'.env.production',
+	'.envrc',
+	'.env.example.local',
+	'.dev.vars',
+	'.dev.vars.starter-smoke',
+	'.mso/state.json',
+	'.agent/state.json',
+	'nested/.env',
+	'nested/.env.local',
+	'nested/.dev.vars',
+	'nested/.mso/state.json',
+	'src/.agent/state.json',
+	'backend/.env.local',
+	'backend/.dev.vars',
+	'backend/.mso/state.json',
+	'src/convex/.env.local',
+	'src/convex/.dev.vars',
+	'src/convex/.agent/state.json'
+];
+
+function git(cwd, ...args) {
+	return execFileSync('git', args, { cwd, env: gitEnv, encoding: 'utf8' }).trim();
+}
+
+function gitBuffer(cwd, ...args) {
+	return execFileSync('git', args, { cwd, env: gitEnv });
+}
+
+function runScaffold(cwd, ...args) {
+	return execFileSync('bun', ['run', 'scaffold', ...args], {
+		cwd,
+		env: gitEnv,
+		encoding: 'utf8'
+	});
+}
+
+function expectScaffoldFailure(cwd, args) {
+	let failure;
+	try {
+		runScaffold(cwd, ...args);
+	} catch (error) {
+		failure = error;
+	}
+	assert.ok(failure, 'Expected scaffold to fail');
+	assert.notEqual(failure.status, 0);
+	return String(failure.stdout ?? '') + String(failure.stderr ?? '');
+}
+
+function previewPaths(output) {
+	const lines = output.trim().split('\n').filter(Boolean);
+	for (const line of lines) assert.ok(line.startsWith('+ '), `Unexpected preview line: ${line}`);
+	const paths = lines.map((line) => line.slice(2)).sort();
+	assert.equal(new Set(paths).size, paths.length, 'Preview lists a path more than once');
+	return paths;
+}
+
+function listFiles(directory) {
+	if (!existsSync(directory)) return [];
+	const entries = readdirSync(directory, { withFileTypes: true });
+	const files = [];
+	for (const entry of entries) {
+		const full = join(directory, entry.name);
+		if (entry.isDirectory()) files.push(...listFiles(full));
+		else files.push(relative(directory, full).split(sep).join('/'));
+	}
+	return files.sort();
+}
+
+function createFixtureRepo() {
+	const directory = join(root, 'generator-fixture');
+	mkdirSync(directory, { recursive: true });
+	const tracked = execFileSync('git', ['-C', repoRoot, 'ls-files', '-z'], {
+		encoding: 'utf8',
+		env: gitEnv
+	})
+		.split('\0')
+		.filter(Boolean);
+	for (const path of tracked) {
+		const target = join(directory, path);
+		mkdirSync(dirname(target), { recursive: true });
+		copyFileSync(join(repoRoot, path), target);
+	}
+	symlinkSync(
+		join(repoRoot, 'node_modules'),
+		join(directory, 'node_modules'),
+		process.platform === 'win32' ? 'junction' : 'dir'
+	);
+	for (const path of syntheticPrivate) {
+		const target = join(directory, path);
+		mkdirSync(dirname(target), { recursive: true });
+		writeFileSync(target, 'SYNTHETIC_ONLY=1\n');
+	}
+	git(directory, 'init', '--quiet');
+	git(directory, 'add', '-A');
+	git(
+		directory,
+		'-c',
+		'user.name=Fixture',
+		'-c',
+		'user.email=fixture@example.invalid',
+		'commit',
+		'--quiet',
+		'-m',
+		'fixture baseline'
+	);
+	return directory;
+}
+
+function testGeneratorFixture() {
+	const fixture = createFixtureRepo();
+	const source = git(fixture, 'rev-parse', 'HEAD');
+
+	const demoPreviewDir = join(root, 'fixture-demo-preview');
+	const demoPreview = previewPaths(runScaffold(fixture, 'demo', 'fixture', demoPreviewDir));
+	assert(!existsSync(demoPreviewDir));
+	for (const path of syntheticPrivate)
+		assert.ok(!demoPreview.includes(path), `demo preview included ${path}`);
+	for (const path of [
+		'.env.example',
+		'.env.vercel.example',
+		'.env.convex.example',
+		'src/env.ts',
+		'package.json',
+		'bun.lock',
+		'static/brand/logo.svg',
+		'slices/app-shell/index.ts'
+	])
+		assert.ok(demoPreview.includes(path), `demo preview missed ${path}`);
+	assert.ok(!demoPreview.some((path) => path.startsWith('.github/')), 'demo included .github');
+	const demoWriteDir = join(root, 'fixture-demo-write');
+	const demoWrite = previewPaths(runScaffold(fixture, 'demo', 'fixture', demoWriteDir, '--write'));
+	assert.deepEqual(demoWrite, demoPreview);
+	assert.deepEqual(listFiles(demoWriteDir), demoWrite);
+	for (const path of syntheticPrivate)
+		assert(!existsSync(join(demoWriteDir, path)), `demo wrote ${path}`);
+
+	const rustApp = join(root, 'fixture rust app');
+	const rustPreview = previewPaths(runScaffold(fixture, 'rust', 'fixture', rustApp));
+	assert.ok(rustPreview.includes('backend/src/api.rs'));
+	assert.ok(rustPreview.includes('src/routes/api/backend/health/+server.ts'));
+	for (const path of [
+		'backend/.env.local',
+		'backend/.dev.vars',
+		'backend/.mso/state.json',
+		'src/.agent/state.json',
+		'nested/.env'
+	])
+		assert.ok(!rustPreview.includes(path), `rust preview included ${path}`);
+	assert(!existsSync(rustApp));
+	const rustWrite = previewPaths(runScaffold(fixture, 'rust', 'fixture', rustApp, '--write'));
+	assert.deepEqual(rustWrite, rustPreview);
+	assert.deepEqual(listFiles(rustApp), rustWrite);
+	for (const path of ['backend/.env.local', 'backend/.dev.vars', 'backend/.mso/state.json'])
+		assert(!existsSync(join(rustApp, path)), `rust wrote ${path}`);
+	const rustOrigin = JSON.parse(readFileSync(join(rustApp, 'starter-origin.json'), 'utf8'));
+	assert.equal(rustOrigin.source, source);
+	assert.equal(rustOrigin.profile, 'rust');
+	assert.equal(rustOrigin.generator, 2);
+
+	const dataApp = join(root, 'fixture data app');
+	const dataPreview = previewPaths(runScaffold(fixture, 'data', 'fixture', dataApp));
+	assert.ok(dataPreview.includes('src/convex/starter.ts'));
+	for (const path of [
+		'src/convex/.env.local',
+		'src/convex/.dev.vars',
+		'src/convex/.agent/state.json'
+	])
+		assert.ok(!dataPreview.includes(path), `data preview included ${path}`);
+	const dataWrite = previewPaths(runScaffold(fixture, 'data', 'fixture', dataApp, '--write'));
+	assert.deepEqual(dataWrite, dataPreview);
+	assert.deepEqual(listFiles(dataApp), dataWrite);
+	for (const path of [
+		'src/convex/.env.local',
+		'src/convex/.dev.vars',
+		'src/convex/.agent/state.json'
+	])
+		assert(!existsSync(join(dataApp, path)), `data wrote ${path}`);
+
+	const scaffoldFile = join(fixture, 'scripts/scaffold.ts');
+	const scaffoldOriginal = readFileSync(scaffoldFile);
+	writeFileSync(
+		scaffoldFile,
+		Buffer.concat([scaffoldOriginal, Buffer.from('\n// fixture synthetic modification\n')])
+	);
+	const rejectedDir = join(root, 'fixture-rejected');
+	const unstagedError = expectScaffoldFailure(fixture, ['site', 'fixture', rejectedDir]);
+	assert.match(unstagedError, /Generator inputs differ from HEAD/);
+	assert.match(unstagedError, /scripts\/scaffold\.ts/);
+	assert(!existsSync(rejectedDir));
+	const writeError = expectScaffoldFailure(fixture, ['site', 'fixture', rejectedDir, '--write']);
+	assert.match(writeError, /Generator inputs differ from HEAD/);
+	assert(!existsSync(rejectedDir));
+	writeFileSync(scaffoldFile, scaffoldOriginal);
+
+	const blueprintFile = join(fixture, 'scripts/project-blueprint.ts');
+	const blueprintOriginal = readFileSync(blueprintFile);
+	writeFileSync(
+		blueprintFile,
+		Buffer.concat([blueprintOriginal, Buffer.from('\n// fixture synthetic modification\n')])
+	);
+	git(fixture, 'add', 'scripts/project-blueprint.ts');
+	const stagedError = expectScaffoldFailure(fixture, ['site', 'fixture', rejectedDir]);
+	assert.match(stagedError, /Generator inputs differ from HEAD/);
+	assert.match(stagedError, /scripts\/project-blueprint\.ts/);
+	assert(!existsSync(rejectedDir));
+	writeFileSync(blueprintFile, blueprintOriginal);
+	git(
+		fixture,
+		'restore',
+		'--source=HEAD',
+		'--staged',
+		'--worktree',
+		'scripts/project-blueprint.ts'
+	);
+
+	const readmeFile = join(fixture, 'README.md');
+	const readmeOriginal = readFileSync(readmeFile);
+	writeFileSync(readmeFile, Buffer.concat([readmeOriginal, Buffer.from('\nunrelated change\n')]));
+	git(fixture, 'add', 'README.md');
+	mkdirSync(join(fixture, 'untracked'), { recursive: true });
+	writeFileSync(join(fixture, 'untracked', 'scratch.txt'), 'synthetic scratch\n');
+	const allowedDir = join(root, 'fixture-allowed');
+	const allowedPreview = previewPaths(runScaffold(fixture, 'site', 'fixture', allowedDir));
+	assert.ok(allowedPreview.includes('src/app.html'));
+	assert(!existsSync(allowedDir));
+	git(fixture, 'restore', '--source=HEAD', '--staged', '--worktree', 'README.md');
+	rmSync(join(fixture, 'untracked'), { recursive: true, force: true });
+
+	writeFileSync(
+		blueprintFile,
+		Buffer.concat([blueprintOriginal, Buffer.from('\n// fixture committed generator comment\n')])
+	);
+	git(fixture, 'add', 'scripts/project-blueprint.ts');
+	git(
+		fixture,
+		'-c',
+		'user.name=Fixture',
+		'-c',
+		'user.email=fixture@example.invalid',
+		'commit',
+		'--quiet',
+		'-m',
+		'fixture generator update'
+	);
+	const updatedSource = git(fixture, 'rev-parse', 'HEAD');
+	assert.notEqual(updatedSource, source);
+	const committedDir = join(root, 'fixture-committed');
+	runScaffold(fixture, 'site', 'fixture', committedDir, '--write');
+	const committedOrigin = JSON.parse(
+		readFileSync(join(committedDir, 'starter-origin.json'), 'utf8')
+	);
+	assert.equal(committedOrigin.source, updatedSource);
+}
+
+async function pickPort() {
+	const server = createNetServer();
+	server.listen(0, '127.0.0.1');
+	await once(server, 'listening');
+	const { port } = server.address();
+	await new Promise((resolve, reject) =>
+		server.close((error) => (error ? reject(error) : resolve()))
+	);
+	return port;
+}
+
+async function waitFor(check, attempts = 100, interval = 100) {
+	for (let attempt = 0; attempt < attempts; attempt++) {
+		if (await check()) return true;
+		await delay(interval);
+	}
+	return false;
+}
+
+async function startHttp(handler) {
+	const sockets = new Set();
+	const server = createHttpServer(handler);
+	server.on('connection', (socket) => {
+		sockets.add(socket);
+		socket.on('close', () => sockets.delete(socket));
+	});
+	await new Promise((resolve, reject) => {
+		server.once('error', reject);
+		server.listen(0, '127.0.0.1', resolve);
+	});
+	const { port } = server.address();
+	return {
+		origin: `http://127.0.0.1:${port}`,
+		close: async () => {
+			for (const socket of sockets) socket.destroy();
+			await new Promise((resolve) => server.close(() => resolve()));
+		}
+	};
+}
+
+async function withDataServer(directory, publicConvexUrl, callback) {
+	const port = await pickPort();
+	const origin = `http://127.0.0.1:${port}`;
+	const child = spawn(process.execPath, ['build'], {
+		cwd: directory,
+		env: {
+			...process.env,
+			HOST: '127.0.0.1',
+			PORT: String(port),
+			ORIGIN: origin,
+			PUBLIC_SITE_URL: origin,
+			PUBLIC_SEO_INDEXABLE: 'false',
+			PUBLIC_POSTHOG_ENABLED: 'false',
+			AUTH_ENABLED: 'false',
+			PUBLIC_CONVEX_URL: publicConvexUrl
+		},
+		stdio: ['ignore', 'pipe', 'pipe']
+	});
+	let logs = '';
+	child.stdout.on('data', (chunk) => (logs += chunk));
+	child.stderr.on('data', (chunk) => (logs += chunk));
+	const closed = once(child, 'close');
+	try {
+		const started = await waitFor(async () => {
+			if (child.exitCode !== null)
+				throw new Error(`Data profile server exited early (${child.exitCode}): ${logs}`);
+			try {
+				const response = await fetch(origin + '/__ready__', {
+					signal: AbortSignal.timeout(1000)
+				});
+				await response.body?.cancel();
+				return response.status === 404;
+			} catch {
+				return false;
+			}
+		});
+		assert.ok(started, `Data profile server did not start: ${logs}`);
+		return await callback(origin);
+	} finally {
+		if (child.exitCode === null && child.signalCode === null) {
+			child.kill('SIGTERM');
+			let timer;
+			const forced = new Promise((resolve) => {
+				timer = globalThis.setTimeout(() => {
+					if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+					resolve();
+				}, 5000);
+			});
+			await Promise.race([closed, forced]);
+			globalThis.clearTimeout(timer);
+			await closed;
+		} else {
+			await closed;
+		}
+	}
+}
+
+async function assertDataPage(origin, expected, forbidden = []) {
+	const response = await fetch(origin + '/', { signal: AbortSignal.timeout(8000) });
+	assert.equal(response.status, 200);
+	const html = await response.text();
+	assert.match(html, /noindex,nofollow/);
+	assert.ok(html.includes(expected), `Expected "${expected}" in page`);
+	for (const marker of forbidden) assert.ok(!html.includes(marker), `Page leaked "${marker}"`);
+	return html;
+}
+
+async function testDataRuntime(directory) {
+	execFileSync('bun', ['run', 'build'], {
+		cwd: directory,
+		env: { ...process.env, DEPLOY_TARGET: 'node' },
+		stdio: 'inherit'
+	});
+
+	await withDataServer(directory, '', async (origin) => {
+		await assertDataPage(origin, 'Data service not configured');
+	});
+
+	await withDataServer(directory, 'not a valid url // SECRET_URL_MARKER', async (origin) => {
+		await assertDataPage(origin, 'Data service temporarily unavailable', [
+			'SECRET_URL_MARKER',
+			'Invalid deployment',
+			'Must start with',
+			'not a valid url'
+		]);
+	});
+
+	const closedPort = await pickPort();
+	await withDataServer(
+		directory,
+		`http://127.0.0.1:${closedPort}/SECRET_PATH_MARKER`,
+		async (origin) => {
+			await assertDataPage(origin, 'Data service temporarily unavailable', [
+				'SECRET_PATH_MARKER',
+				'ECONNREFUSED',
+				'fetch failed',
+				String(closedPort)
+			]);
+		}
+	);
+
+	const failing = await startHttp((request, response) => {
+		request.resume();
+		response.writeHead(500, { 'content-type': 'text/plain' });
+		response.end('PROVIDER_SECRET_MARKER');
+	});
+	try {
+		await withDataServer(directory, failing.origin, async (origin) => {
+			await assertDataPage(origin, 'Data service temporarily unavailable', [
+				'PROVIDER_SECRET_MARKER',
+				'ECONNREFUSED',
+				'fetch failed'
+			]);
+		});
+	} finally {
+		await failing.close();
+	}
+
+	const providerError = await startHttp((request, response) => {
+		request.resume();
+		response.writeHead(200, { 'content-type': 'application/json' });
+		response.end(JSON.stringify({ status: 'error', errorMessage: 'PROVIDER_ERROR_SECRET' }));
+	});
+	try {
+		await withDataServer(directory, providerError.origin, async (origin) => {
+			await assertDataPage(origin, 'Data service temporarily unavailable', [
+				'PROVIDER_ERROR_SECRET'
+			]);
+		});
+	} finally {
+		await providerError.close();
+	}
+
+	const malformed = await startHttp((request, response) => {
+		request.resume();
+		response.writeHead(200, { 'content-type': 'application/json' });
+		response.end(
+			JSON.stringify({
+				status: 'success',
+				value: { ok: true, stack: '', secret: 'PROVIDER_PAYLOAD_MARKER' }
+			})
+		);
+	});
+	try {
+		await withDataServer(directory, malformed.origin, async (origin) => {
+			await assertDataPage(origin, 'Data service temporarily unavailable', [
+				'PROVIDER_PAYLOAD_MARKER'
+			]);
+		});
+	} finally {
+		await malformed.close();
+	}
+
+	let aborted = false;
+	const hanging = await startHttp((request, response) => {
+		request.resume();
+		response.on('close', () => {
+			if (!response.writableEnded) aborted = true;
+		});
+	});
+	try {
+		await withDataServer(directory, hanging.origin, async (origin) => {
+			const started = Date.now();
+			await assertDataPage(origin, 'Data service temporarily unavailable', ['ECONNREFUSED']);
+			const elapsed = Date.now() - started;
+			assert.ok(elapsed >= 2000 && elapsed < 8000, `Timeout response took ${elapsed}ms`);
+			assert.ok(
+				await waitFor(() => aborted, 30, 100),
+				'Mock server did not observe request cancellation'
+			);
+		});
+	} finally {
+		await hanging.close();
+	}
+
+	let seenRequest;
+	const happy = await startHttp(async (request, response) => {
+		let body = '';
+		for await (const chunk of request) body += chunk;
+		seenRequest = { method: request.method, url: request.url, body: JSON.parse(body) };
+		response.writeHead(200, { 'content-type': 'application/json' });
+		response.end(
+			JSON.stringify({
+				status: 'success',
+				value: { ok: true, stack: 'Svelte 5 Runes + Bun + Convex', version: '0.1.0' }
+			})
+		);
+	});
+	try {
+		await withDataServer(directory, happy.origin, async (origin) => {
+			await assertDataPage(origin, 'Svelte 5 Runes + Bun + Convex');
+		});
+		assert.equal(seenRequest?.method, 'POST');
+		assert.equal(seenRequest?.url, '/api/query');
+		assert.equal(seenRequest?.body?.path, 'starter:status');
+	} finally {
+		await happy.close();
+	}
+}
+
 try {
-	for (const profile of ['site', 'data', 'rust', 'demo']) {
+	testGeneratorFixture();
+	const source = git(repoRoot, 'rev-parse', 'HEAD');
+	const pkg = JSON.parse(git(repoRoot, 'show', source + ':package.json'));
+	for (const profile of Object.keys(profileCapabilities)) {
 		const first = join(root, profile);
 		const generate = (where, write = true) =>
-			execFileSync(
-				'bun',
-				['run', 'scaffold', profile, 'fixture', where, ...(write ? ['--write'] : [])],
-				{ stdio: ['ignore', 'pipe', 'pipe'] }
-			);
+			runScaffold(repoRoot, profile, 'fixture', where, ...(write ? ['--write'] : []));
 		const preview = generate(first, false);
 		assert(!existsSync(first));
 		assert.deepEqual(generate(first), preview);
+		const paths = previewPaths(preview);
+		assert.deepEqual(listFiles(first), paths);
+		const origin = JSON.parse(readFileSync(join(first, 'starter-origin.json'), 'utf8'));
+		assert.deepEqual(Object.keys(origin).sort(), [
+			'generator',
+			'installed',
+			'lastMigration',
+			'profile',
+			'slug',
+			'source',
+			'starterVersion'
+		]);
+		assert.deepEqual(origin, {
+			source,
+			starterVersion: pkg.version,
+			generator: 2,
+			profile,
+			slug: 'fixture',
+			installed: profileCapabilities[profile],
+			lastMigration: null
+		});
 		const second = first + '-copy';
 		generate(second);
-		for (const line of preview.toString().trim().split('\n')) {
-			const path = line.slice(2);
+		assert.deepEqual(listFiles(second), paths);
+		for (const path of paths)
 			assert.deepEqual(readFileSync(join(first, path)), readFileSync(join(second, path)), path);
-		}
 		writeFileSync(join(second, 'custom.txt'), 'custom');
 		const brand = join(second, 'src/lib/config/app.ts');
 		const data = join(second, 'fixture-data.json');
@@ -30,37 +569,59 @@ try {
 		writeFileSync(data, '[1,2,3]');
 		const target = join(second, 'src/app.html');
 		const original = readFileSync(target);
-		const git = (...args) => execFileSync('git', args, { cwd: second });
-		git('init', '--quiet');
-		git('add', 'src/app.html');
+		const gitIn = (...args) => gitBuffer(second, ...args);
+		gitIn('init', '--quiet');
+		gitIn('add', 'src/app.html');
 		const patch = Buffer.concat([original, Buffer.from('<!-- patch -->')]);
 		writeFileSync(target, patch);
-		const diff = git('diff', '--', 'src/app.html');
-		git('restore', '--worktree', 'src/app.html');
-		execFileSync('git', ['apply', '--check', '-'], { cwd: second, input: diff });
-		execFileSync('git', ['apply', '-'], { cwd: second, input: diff });
+		const diff = gitIn('diff', '--', 'src/app.html');
+		gitIn('restore', '--worktree', 'src/app.html');
+		execFileSync('git', ['apply', '--check', '-'], { cwd: second, input: diff, env: gitEnv });
+		execFileSync('git', ['apply', '-'], { cwd: second, input: diff, env: gitEnv });
 		assert.deepEqual(readFileSync(target), patch);
-		execFileSync('git', ['apply', '--reverse', '-'], { cwd: second, input: diff });
+		execFileSync('git', ['apply', '--reverse', '-'], { cwd: second, input: diff, env: gitEnv });
 		assert.deepEqual(readFileSync(target), original);
 		assert.throws(() => generate(second));
 		assert.equal(readFileSync(brand, 'utf8'), 'custom brand');
 		assert.equal(readFileSync(data, 'utf8'), '[1,2,3]');
 		assert.equal(readFileSync(join(second, 'custom.txt'), 'utf8'), 'custom');
-		const run = (...args) => execFileSync('bun', args, { cwd: first, stdio: 'inherit' });
-		if (profile !== 'demo') {
+		if (profile === 'demo') {
+			const demoPkg = JSON.parse(readFileSync(join(first, 'package.json'), 'utf8'));
+			assert.equal(demoPkg.name, pkg.name);
+			assert.equal(demoPkg.version, pkg.version);
+			assert.match(
+				readFileSync(join(first, 'src/lib/config/app.ts'), 'utf8'),
+				/Svelte Rust Starter/
+			);
+			assert.match(readFileSync(join(first, 'cloudflare.config.ts'), 'utf8'), /name: 'fixture'/);
+			assert.equal(
+				JSON.parse(readFileSync(join(first, 'version.json'), 'utf8')).version,
+				pkg.version
+			);
+			assert.match(readFileSync(join(first, 'backend/Cargo.toml'), 'utf8'), /version = "1\.0\.0"/);
+			for (const path of ['.env.example', '.env.vercel.example', '.env.convex.example'])
+				assert.ok(paths.includes(path), `demo missed ${path}`);
+		} else {
 			assert(!existsSync(join(first, 'src/routes/apps')));
 			assert.equal(existsSync(join(first, 'backend')), profile === 'rust');
 			assert.equal(existsSync(join(first, 'src/convex')), profile === 'data');
-			if (profile === 'site')
-				assert.deepEqual(
-					JSON.parse(readFileSync(join(first, 'package.json'), 'utf8')).dependencies,
-					{}
+			const reducedPkg = JSON.parse(readFileSync(join(first, 'package.json'), 'utf8'));
+			assert.equal(reducedPkg.name, 'fixture');
+			assert.equal(reducedPkg.version, '0.1.0');
+			if (profile === 'site') assert.deepEqual(reducedPkg.dependencies, {});
+			if (profile === 'rust')
+				assert.match(
+					readFileSync(join(first, 'backend/Cargo.toml'), 'utf8'),
+					/version = "1\.0\.0"/
 				);
+			const run = (...args) => execFileSync('bun', args, { cwd: first, stdio: 'inherit' });
 			run('install', '--lockfile-only', '--ignore-scripts');
 		}
+		const run = (...args) => execFileSync('bun', args, { cwd: first, stdio: 'inherit' });
 		run('install', '--frozen-lockfile', '--linker', 'isolated');
 		run('run', 'check');
 		run('run', 'build');
+		if (profile === 'data') await testDataRuntime(first);
 	}
 } finally {
 	rmSync(root, { force: true, recursive: true });
