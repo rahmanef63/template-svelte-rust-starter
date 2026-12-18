@@ -176,8 +176,8 @@ single-process use: the audit buffer retains 512 events by default and the ledge
 entries, then capacity fails closed for the ledger. They are lost on restart and are not
 shared across replicas. Set `MCP_RUNTIME_MODE=shared` only with configured shared
 adapters; missing, invalid, throwing or incomplete shared bindings fail closed with 503
-and never fall back to local adapters. Add `MCP_POLICY_MODE` and `MCP_RUNTIME_MODE` to
-`src/env.ts` when wiring them through the typed environment schema.
+and never fall back to local adapters. `MCP_POLICY_MODE` and `MCP_RUNTIME_MODE` are
+declared in `src/env.ts` and documented in the environment examples.
 
 ### Legacy manual UX and product wiring
 

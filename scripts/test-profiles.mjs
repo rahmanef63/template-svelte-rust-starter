@@ -275,7 +275,11 @@ function testGeneratorFixture() {
 		'scripts/project-blueprint.ts'
 	);
 
-	for (const modulePath of ['scripts/profile-templates.ts', 'scripts/profile-ci.ts']) {
+	for (const modulePath of [
+		'scripts/profile-templates.ts',
+		'scripts/profile-ci.ts',
+		'scripts/profile-smoke.mjs'
+	]) {
 		const moduleFile = join(fixture, modulePath);
 		const moduleOriginal = readFileSync(moduleFile);
 		writeFileSync(

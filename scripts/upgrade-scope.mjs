@@ -14,7 +14,10 @@ const COMMON = new Set([
 	'src/app.html',
 	'src/app.d.ts',
 	'src/hooks.server.ts',
+	'src/lib/version.ts',
 	'src/lib/server/security-headers.ts',
+	'src/lib/server/observability/index.ts',
+	'src/routes/api/csp-report/+server.ts',
 	'adapters.js',
 	'tsconfig.json',
 	'cloudflare.config.ts',
@@ -103,7 +106,7 @@ export function isBrandPath(path) {
 	if (BRAND_EXACT.has(path)) return true;
 	if (path.startsWith('docs/') || path.startsWith('static/brand/')) return true;
 	if (path.includes('/')) return false;
-	if (path.startsWith('README')) return true;
+	if (path.toLowerCase().endsWith('.md')) return true;
 	return path.startsWith('.env') && EXAMPLE_ENVS.has(path);
 }
 

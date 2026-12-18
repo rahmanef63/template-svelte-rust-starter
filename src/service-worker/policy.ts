@@ -1,6 +1,8 @@
 // Pure service-worker policy helpers. Keep this module free of worker globals and
 // SvelteKit aliases so it can be unit tested in Node and imported by the built worker.
-export const SW_APP_ID = 'svelte-rust-starter';
+import { APP_ID } from '../lib/config/app-id.ts';
+
+export const SW_APP_ID = APP_ID;
 export const OFFLINE_FALLBACK_PATH = 'offline.html';
 export const DEFAULT_MAX_RETAINED_OLD_CACHES = 2;
 export const DEFAULT_MAX_CACHE_DELETIONS = 8;

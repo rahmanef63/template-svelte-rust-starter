@@ -70,11 +70,16 @@
 		}));
 	}
 	const seo = seoSettings(env);
+	const indexable = $derived(pageIndexable(seo, page.data.meta, page.status, page.url.pathname));
+	// Canonical and og:url require explicit production indexing and a non-error status.
+	const canonicalOrigin = $derived(
+		seo.indexable && page.status >= 200 && page.status < 400 ? seo.origin : undefined
+	);
 	const metadata = $derived(
 		pageMetadata(
 			page.error ? { title: `${page.status}` } : page.data.meta,
 			page.url.pathname,
-			seo.origin
+			canonicalOrigin
 		)
 	);
 </script>
@@ -86,12 +91,7 @@
 	<link rel="apple-touch-icon" href={assets.appleIcon.path} />
 	<link rel="manifest" href="/site.webmanifest" />
 	<meta name="theme-color" content={appConfig.themeColor} />
-	<meta
-		name="robots"
-		content={pageIndexable(seo, page.data.meta, page.status, page.url.pathname)
-			? 'index,follow'
-			: 'noindex,nofollow'}
-	/>
+	<meta name="robots" content={indexable ? 'index,follow' : 'noindex,nofollow'} />
 	{#if metadata.canonical}<link rel="canonical" href={metadata.canonical} /><meta
 			property="og:url"
 			content={metadata.canonical}

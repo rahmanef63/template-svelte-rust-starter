@@ -53,7 +53,7 @@ settings instead.
    page source.
 3. With `PUBLIC_SITE_URL` and `PUBLIC_SEO_INDEXABLE=true` set, open **Sitemaps** and
    submit `https://<origin>/sitemap.xml`. Confirm the sitemap lists `/` and `/guide`
-   after `/guide` is added to `PUBLIC_PAGES`.
+   from the registered `PUBLIC_PAGES` list.
 4. Use **URL Inspection** on the canonical `/` and `/guide` URLs to check index
    status, crawl errors and canonical selection. Request indexing after meaningful
    content changes; reindexing timing is controlled by Google.

@@ -165,8 +165,7 @@ pixels) and `VISUAL_COLOR_THRESHOLD` (per-channel 0-255 tolerance, default `8`).
 `PLAYWRIGHT_BROWSERS_PATH` is honored by Playwright, and `PLAYWRIGHT_CHROME_PATH` is
 passed as Chromium's `executablePath`, matching `playwright.config.ts`.
 
-Optional convenience scripts for `package.json` (not required; run the node commands
-directly until added):
+The `package.json` convenience scripts are:
 
 ```json
 "test:visual": "node scripts/visual-check.mjs",

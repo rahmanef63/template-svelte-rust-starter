@@ -206,23 +206,20 @@ then register it once. [Architecture](docs/architecture.md) explains the boundar
 
 ## Guides
 
-| Task                                    | Guide                                                                                  |
-| --------------------------------------- | -------------------------------------------------------------------------------------- |
-| Agent instructions / first product task | [AGENTS.md](AGENTS.md), [CONTRACT.md](CONTRACT.md), [agent start](docs/agent-start.md) |
-| Efficient implementation and context    | [Ponytail, Caveman and optional RTK](docs/agent-workflow.md)                           |
-| Requirements and acceptance             | [PRD template](docs/prd-template.md)                                                   |
-| UI, accessibility and interaction       | [DESIGN.md](DESIGN.md)                                                                 |
-| Svelte / Convex implementation          | [Svelte](docs/svelte-best-practices.md), [Convex](docs/convex-best-practices.md)       |
-| Branding and generated artwork          | [Assets](docs/assets.md), [prompts](docs/assets-prompts.md)                            |
-| Payment, email, auth and cloud          | [Optional integrations](docs/integrations.md), [environment](docs/environment.md)      |
-| Auth and BYOK AI/MCP                    | [Auth/notes](docs/auth.md), [AI/MCP and Composio](docs/ai-mcp.md)                      |
-
-| Product config, SEO/discovery and PWA | [Customization](docs/customization.md), [discovery](docs/discovery.md), [PWA](docs/pwa.md) |
-| Security, scaling and MCP policy | [Security headers](docs/security-headers.md), [scaling](docs/scaling.md), [AI/MCP](docs/ai-mcp.md) |
-| Accessibility, performance, operations | [Accessibility](docs/accessibility.md), [performance](docs/performance.md), [operations](docs/operations.md) |
-| Validation, upgrades and agent tooling | [Validation](docs/validation.md), [upgrading](docs/upgrading.md), [agent tools](docs/agent-tools.md) |
-| Hosting, release and upgrades | [Deployment](docs/deployment.md), [releasing](docs/releasing.md), [checklist](CHECKLIST.md) |
-| Contributions and security | [Contributing](CONTRIBUTING.md), [security policy](SECURITY.md) |
+| Task                                    | Guide                                                                                                                |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Agent instructions / first product task | [AGENTS.md](AGENTS.md), [CONTRACT.md](CONTRACT.md), [agent start](docs/agent-start.md)                               |
+| Efficient implementation and context    | [Ponytail, Caveman and optional RTK](docs/agent-workflow.md)                                                         |
+| Requirements and acceptance             | [PRD template](docs/prd-template.md)                                                                                 |
+| UI, accessibility and interaction       | [DESIGN.md](DESIGN.md), [Accessibility](docs/accessibility.md)                                                       |
+| Svelte / Convex implementation          | [Svelte](docs/svelte-best-practices.md), [Convex](docs/convex-best-practices.md)                                     |
+| Product config, SEO/discovery and PWA   | [Customization](docs/customization.md), [discovery](docs/discovery.md), [PWA](docs/pwa.md)                           |
+| Security, scaling and MCP policy        | [Security headers](docs/security-headers.md), [scaling](docs/scaling.md), [AI/MCP](docs/ai-mcp.md)                   |
+| Performance, operations and validation  | [Performance](docs/performance.md), [operations](docs/operations.md), [validation](docs/validation.md)               |
+| Branding and generated artwork          | [Assets](docs/assets.md), [prompts](docs/assets-prompts.md)                                                          |
+| Payment, email, auth and cloud          | [Optional integrations](docs/integrations.md), [environment](docs/environment.md), [auth](docs/auth.md)              |
+| Upgrades and agent tooling              | [Upgrading](docs/upgrading.md), [agent tools](docs/agent-tools.md)                                                   |
+| Hosting, release and contributions      | [Deployment](docs/deployment.md), [releasing](docs/releasing.md), [checklist](CHECKLIST.md), [security](SECURITY.md) |
 
 The default adapter targets Vercel; `DEPLOY_TARGET=node` builds a standalone Node app,
 and the Dockerfile supplies a portable nonroot container. Use `bun run verify` for a frontend build or

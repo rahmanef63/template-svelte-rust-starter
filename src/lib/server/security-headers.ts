@@ -259,6 +259,16 @@ export function isLocalHostname(hostname: string): boolean {
 	if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local'))
 		return true;
 	if (host === '::1' || host === '0:0:0:0:0:0:0:1' || host === '0.0.0.0') return true;
+	if (
+		/^fe[89ab][0-9a-f]:/.test(host) ||
+		/^f[cd][0-9a-f]{0,2}:/.test(host) ||
+		host.startsWith('::ffff:127.') ||
+		/^::ffff:7f[0-9a-f]{2}:/.test(host) ||
+		host.startsWith('::ffff:10.') ||
+		host.startsWith('::ffff:192.168.') ||
+		host.startsWith('::ffff:169.254.')
+	)
+		return true;
 	if (host.startsWith('127.') || host.startsWith('10.') || host.startsWith('192.168.')) return true;
 	if (host.startsWith('169.254.')) return true;
 	const private172 = /^172\.(\d{1,3})\./.exec(host);

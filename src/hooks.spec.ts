@@ -327,7 +327,11 @@ test('HSTS is emitted only when explicitly configured for non-local HTTPS reques
 		'http://localhost:5173/',
 		'https://localhost:5173/',
 		'https://127.0.0.1:5173/',
-		'https://[::1]:5173/'
+		'https://[::1]:5173/',
+		'https://[fe80::1]/',
+		'https://[fc00::1]/',
+		'https://[fd12::1]/',
+		'https://[::ffff:127.0.0.1]/'
 	]) {
 		const local = await run(url, new Response('ok'));
 		expect(local.response.headers.get('strict-transport-security'), url).toBeNull();

@@ -25,7 +25,7 @@ bunx vitest run src/lib/server/access.spec.ts src/lib/server/auth
 bunx vitest run src/lib/server/integrations tests/backend-health.test.ts
 ```
 
-The parent wiring adds this package script:
+The package script is `test:load`:
 
 ```json
 "test:load": "node scripts/load-smoke.mjs"
@@ -43,7 +43,7 @@ HOST=127.0.0.1 PORT=4199 ORIGIN=http://127.0.0.1:4199 \
   EMAIL_ENABLED=false node build
 # In another terminal while the local server is running:
 node scripts/load-smoke.mjs --base-url http://127.0.0.1:4199
-# or, once the parent adds the script:
+# or via the package script:
 bun run test:load
 ```
 
@@ -241,11 +241,9 @@ following external sandboxes/accounts, none of which were used in this change:
 - A staging deployment with HTTPS, durable product order/webhook/outbox state and
   staging-only secrets.
 
-## Parent wiring checklist
+## Optional CI wiring
 
-Files outside this module's ownership that the parent may wire:
-
-1. `package.json`: add `"test:load": "node scripts/load-smoke.mjs"`.
+1. `package.json` already provides `test:load`.
 2. CI or a release smoke job (optional): start an isolated `node build` on
    `127.0.0.1:4199` with the same disabled-capability environment as
    `scripts/smoke-node.mjs`, wait for readiness, then run `node scripts/load-smoke.mjs`.

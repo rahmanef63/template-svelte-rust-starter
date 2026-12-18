@@ -43,8 +43,7 @@ standard disabled test suites never require `PUBLIC_PWA_ENABLED=true`.
 
 ### Package script
 
-The runner is standalone and must be invoked via a package script (the parent integration
-owns `package.json`):
+The runner is standalone and invoked through the `test:pwa` package script:
 
 ```json
 "test:pwa": "node scripts/test-pwa.mjs"
@@ -101,8 +100,9 @@ Enabled builds (A→B):
   `/apps/*` data and route requests, HTML responses, query-string URLs, `Authorization`
   and `Range` requests, POST mutations, non-immutable brand assets and a cross-origin
   fixture. Afterward Cache Storage is unchanged, contains no forbidden path or secret
-  body, and storage checks confirm no `sessionStorage`, IndexedDB, cookies or unexpected
-  `localStorage` keys; the only allowed `localStorage` key is the sanitized PWA flag.
+  body, and storage checks confirm no non-framework `sessionStorage` keys (SvelteKit
+  owns its `sveltekit:*` keys), no IndexedDB, no cookies and no unexpected `localStorage`
+  keys; the only allowed `localStorage` key is the sanitized PWA flag.
 - Offline navigation renders `You are offline` from `/offline.html` at the requested URL
   with `noindex`, no app content; going back online restores app content.
 - After server restart with build B on the same port, `registration.update()` detects the
@@ -113,10 +113,8 @@ Enabled builds (A→B):
 - Typing in `/apps/settings` `Workspace name` marks the tab dirty; pressing Reload is
   blocked with the unsaved message, disabled Reload button, intact waiting worker, no
   `controllerchange` and no navigation. **Clearing the input must allow Reload again.**
-  If the toast stays in the unsaved state after `fill('')`, fix
-  `src/lib/pwa/controller.ts` (treat an empty editable value as clean, or clear on form
-  reset) and add matching unit coverage; the smoke runner records the failure and
-  recovers with a synthetic reset event to complete the remaining checks.
+  The controller treats an empty editable value as clean (tracking edited fields) and
+  clears state on form reset, with unit coverage in `tests/pwa-client.test.ts`.
 - Explicit Reload sends `ACTIVATE_UPDATE`; the waiting worker activates, emits
   `controllerchange` and `UPDATE_ACTIVATED` with build B's version; the toast changes to
   `Update ready. Reload to finish.`; the second tab waits without auto-reloading; the

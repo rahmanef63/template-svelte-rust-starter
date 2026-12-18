@@ -62,12 +62,9 @@ must bind a shared atomic adapter or the request fails closed.
 - `requireCapabilityAccess(event)`: existing authorization guard, now consuming through
   `requireRequestLimit` for `operator` or `session`.
 
-The MCP status route still uses the legacy sync `consumeBurst` helper until wired. The
-exact change for the route owner is in `src/routes/api/mcp/server/+server.ts`: import
-`requireRequestLimit` from `#lib/server/access.ts`, remove `consumeBurst`, and replace
-`consumeBurst(\`mcp-server:${token}\`);`with`await requireRequestLimit('mcp-server', token);`.
-The route handler is already async. That keeps the separate `MCP_SERVER_TOKEN`
-authorization while sharing the same quota adapter and hashed-key contract.
+The MCP status route (`src/routes/api/mcp/server/+server.ts`) uses
+`await requireRequestLimit('mcp-server', token)` after its separate `MCP_SERVER_TOKEN`
+authorization, so it shares the same quota adapter and hashed-key contract.
 
 `consumeBurst` remains exported for compatibility. It is still a synchronous,
 process-local map with its own 20/60,000 ms buckets and is not the distributed contract.
@@ -125,11 +122,11 @@ The starter reads the optional private flag `CAPABILITY_QUOTA_MODE`:
 | `shared`         | Require a bound shared adapter/provider; missing, invalid or failing setup returns `503`.      |
 | any other value  | Configuration error; returns `503` rather than falling back to local.                          |
 
-Wiring requirements for the host/integration owner:
+Wiring notes for products:
 
-- Register `CAPABILITY_QUOTA_MODE: { schema }` in `src/env.ts` and document it in
-  `.env.example` / `.env.vercel.example` as a non-secret mode flag. Do not add store
-  credentials to template environment examples.
+- `CAPABILITY_QUOTA_MODE` is registered in `src/env.ts` and documented as a non-secret mode
+  flag in `.env.example` / `.env.vercel.example`. Never add store credentials to template
+  environment examples.
 - The starter ships no shared store credentials or network adapter. If a product adds one,
   its private store URL/token/client configuration belongs to that product's own secret
   management and adapter initialization. Never place credentials in `PUBLIC_*` variables,
@@ -166,8 +163,7 @@ for tests.
   its window. Rotate a leaked token immediately and update all trusted clients.
 - **MCP server token (`MCP_SERVER_TOKEN`)**: rotate independently and update external MCP
   clients. It uses the `mcp-server` scope, so it does not share an operator bucket even if
-  values collide. The old token's bucket expires with its window after the route is wired
-  to `requireRequestLimit`.
+  values collide. The old token's bucket expires with its window after rotation.
 - **Sessions**: application sessions are stateless encrypted cookies. The quota key comes
   from `tokenIdentifier` (issuer + subject), so refresh or a new cookie for the same
   signed-in identity keeps the same bucket. Sign-out clears this browser's cookie but does

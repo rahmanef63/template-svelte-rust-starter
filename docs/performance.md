@@ -121,21 +121,14 @@ It depends on `web-vitals@6.2.3` only through a dynamic `import('web-vitals')` t
 called when collection is enabled and the browser guard passes. When disabled or
 unsupported, no import, observer, fetch, beacon or analytics call is made.
 
-### Opt-in flag and parent wiring
+### Opt-in flag and layout wiring
 
 `PUBLIC_PERF_VITALS_ENABLED` defaults to off: only the literal string `'true'` enables
-collection (`isPerfVitalsEnabled`). Add it as a public variable in `src/env.ts` and
-document `PUBLIC_PERF_VITALS_ENABLED=false` in `.env.example` and
-`.env.vercel.example` (these files are outside this module's ownership and must be
-wired by the parent):
-
-```ts
-// src/env.ts — public settings
-PUBLIC_PERF_VITALS_ENABLED: { public: true, schema },
-```
-
-Mount it once from the root layout (or app shell) on the client. Example
-`src/routes/+layout.svelte` snippet:
+collection (`isPerfVitalsEnabled`). It is declared as a public variable in `src/env.ts`
+and documented as `PUBLIC_PERF_VITALS_ENABLED=false` in `.env.example` and
+`.env.vercel.example`. The root layout mounts it once on the client and dispatches each
+sanitized metric as a local `starter:vital` event; replace the reporter with a product
+collector if intentional. Example `src/routes/+layout.svelte` snippet:
 
 ```svelte
 <script lang="ts">
@@ -298,12 +291,12 @@ node scripts/perf-lighthouse.mjs
 
 Options and environment:
 
-| Setting         | CLI                 | Default                 | Notes                                                                                  |
-| --------------- | ------------------- | ----------------------- | -------------------------------------------------------------------------------------- |
-| Local origin    | `--origin <url>`    | `http://127.0.0.1:4173` | `PERF_LHCI_ORIGIN` also works. Used for both collected URLs and the server command.    |
-| Lighthouse runs | `--runs <n>`        | `3`                     | `PERF_LHCI_RUNS` also works; LHCI reports the median. Must be a positive integer.      |
-| External server | `--no-start-server` | start server            | Omits `startServerCommand`. Serve the app yourself with the matching origin and env.   |
-| Emit file       | `--emit <path>`     | stdout                  | Writes JSON (for example `lighthouserc.json`); parent adds the root config if desired. |
+| Setting         | CLI                 | Default                 | Notes                                                                                               |
+| --------------- | ------------------- | ----------------------- | --------------------------------------------------------------------------------------------------- |
+| Local origin    | `--origin <url>`    | `http://127.0.0.1:4173` | `PERF_LHCI_ORIGIN` also works. Used for both collected URLs and the server command.                 |
+| Lighthouse runs | `--runs <n>`        | `3`                     | `PERF_LHCI_RUNS` also works; LHCI reports the median. Must be a positive integer.                   |
+| External server | `--no-start-server` | start server            | Omits `startServerCommand`. Serve the app yourself with the matching origin and env.                |
+| Emit file       | `--emit <path>`     | stdout                  | Writes JSON (for example `lighthouserc.json`); the root preset is committed at `lighthouserc.json`. |
 
 `@lhci/cli` is not a project dependency and is not installed by this module;
 `bunx @lhci/cli` downloads/runs it temporarily. If the project wants pinned CI tooling,
@@ -380,23 +373,14 @@ preset with another free loopback origin so both URLs and the server command mat
   unmeasured until the opt-in reporter is wired and a collector aggregates enough real
   user samples.
 
-## Parent wiring checklist
+## Integrated wiring
 
-Files outside this module's ownership that the parent needs to change:
-
-1. `src/env.ts`: add `PUBLIC_PERF_VITALS_ENABLED: { public: true, schema }` under the
-   public variables.
-2. `.env.example` and `.env.vercel.example`: add `PUBLIC_PERF_VITALS_ENABLED=false`
-   (public flag, not a secret).
-3. `src/routes/+layout.svelte` (or the app shell): mount `initWebVitalsFromEnv` once
-   with cleanup, as shown above, passing a reporter only if an intentional collector
-   exists.
-4. `package.json` (optional convenience scripts): for example
-   `"perf:budget": "node scripts/perf-budget.mjs"` and
-   `"perf:lighthouse": "node scripts/perf-lighthouse.mjs"`. Both expect a prior
-   `DEPLOY_TARGET=node bun run build`; do not chain a build inside `perf:budget` if
-   other gates or servers may be running.
-5. `lighthouserc.json` (optional root config): emit with
-   `node scripts/perf-lighthouse.mjs --emit lighthouserc.json`; it contains no
-   credentials. Generated reports stay under the gitignored `test-results/lhci`.
-6. `scripts/smoke-node.mjs`: no change required; keep its all-route gzip limit.
+1. `src/env.ts`, `.env.example` and `.env.vercel.example` already declare/document
+   `PUBLIC_PERF_VITALS_ENABLED` (off by default).
+2. `src/routes/+layout.svelte` mounts `initWebVitalsFromEnv` once with cleanup and a local
+   `starter:vital` event reporter (replace with a product collector only intentionally).
+3. `package.json` provides `perf:budget` and `perf:lighthouse`; both expect a prior
+   `DEPLOY_TARGET=node bun run build` and never build internally.
+4. `lighthouserc.json` contains the emitted preset (no credentials); reports stay under
+   the gitignored `test-results/lhci`.
+5. `scripts/smoke-node.mjs` keeps its all-route gzip limit unchanged.

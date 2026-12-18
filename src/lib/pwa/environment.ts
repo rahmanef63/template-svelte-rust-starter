@@ -5,7 +5,9 @@ export const PWA_SERVICE_WORKER_URL = '/service-worker.js';
 export const PWA_SERVICE_WORKER_OPTIONS = { type: 'module' } as const;
 export const PWA_SERVICE_WORKER_SCOPE_PATH = '/';
 export const PWA_SERVICE_WORKER_SCRIPT_PATH = '/service-worker.js';
-export const PWA_APP_ID = 'svelte-rust-starter';
+import { APP_ID } from '#lib/config/app-id.ts';
+
+export const PWA_APP_ID = APP_ID;
 export const PWA_CHANNEL_NAME = `${PWA_APP_ID}:pwa`;
 export const PWA_FLAG_STORAGE_KEY = `${PWA_APP_ID}:pwa:flag`;
 export const ACTIVATE_UPDATE_MESSAGE = 'ACTIVATE_UPDATE';

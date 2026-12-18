@@ -39,9 +39,8 @@ without `'unsafe-inline'` or `'unsafe-eval'` for scripts.
   which the helper includes)
 - `off` → `undefined`
 
-The parent integration must merge this into
-[`vite.config.ts`](../vite.config.ts) (the parent owns that file; this change does not edit
-it):
+The root [`vite.config.ts`](../vite.config.ts) merges `nativeCspConfig` with
+`loadEnv(mode, process.cwd(), '')` and `process.env` as follows:
 
 ```ts
 import { loadEnv } from 'vite';
@@ -143,10 +142,11 @@ Existing public settings `PUBLIC_CONVEX_URL` and `PUBLIC_POSTHOG_HOST` are addit
 validated when present and only their safe HTTPS/WSS or loopback origins are added. Invalid
 values are ignored and the default `*.convex.cloud`/PostHog allowances remain.
 
-### Required wiring outside this change
+### Environment and reduced-profile wiring
 
-The hook reads settings through `$app/env/private` and `$app/env/public`. Values are only
-populated for variables declared in `src/env.ts`. The parent/scaffold owner must add:
+The hook reads settings through `$app/env/private` and `$app/env/public`. The five
+security settings are declared in [`src/env.ts`](../src/env.ts), both env examples and the
+generated env templates (`scripts/scaffold.ts`, `scripts/profile-templates.ts`):
 
 ```ts
 SECURITY_CSP_MODE: { schema },
@@ -156,24 +156,13 @@ SECURITY_HSTS_MAX_AGE: { schema },
 SECURITY_HSTS_INCLUDE_SUBDOMAINS: { schema }
 ```
 
-to the existing `variables` object in [`src/env.ts`](../src/env.ts), and add the same five
-entries to the generated environment templates in `scripts/scaffold.ts` and
-`scripts/profile-templates.ts` (`envSource`). Until they are declared, hooks still apply
-the safe defaults, but environment overrides are not visible to the runtime.
+to the existing `variables` object in `src/env.ts` (already applied). Hooks still apply
+safe defaults if a product removes a declaration, but overrides would then be invisible.
 
-Reduced profiles (`site`, `data`, `rust`) copy `src/hooks.server.ts` as a common file, so
-the helper must also be copied for every profile (the demo profile already copies the
-whole repository):
-
-- Copy [`src/lib/server/security-headers.ts`](../src/lib/server/security-headers.ts) into
-  reduced profiles. For `scripts/scaffold.ts`, add `'src/lib/server/security-headers.ts'`
-  to the `common` list. It has zero imports and no demo dependencies.
-- Optionally include the same `nativeCspConfig` snippet in generated `vite.config.ts` for
-  reduced profiles. Without it, default report-only still adds headers from the hook, but
-  HTML pages get no nonces/hashes and will report inline hydration scripts; enforced mode
-  requires the native snippet.
-
-No new copy path or package is needed beyond that one helper file.
+Reduced profiles (`site`, `data`, `rust`) copy `src/hooks.server.ts`,
+`src/lib/server/security-headers.ts` and `src/routes/api/csp-report/+server.ts` as common
+files, and their generated `vite.config.ts` also calls `nativeCspConfig` with `loadEnv`.
+No extra copy path or package is needed beyond those files.
 
 ## CSP reporting endpoint
 

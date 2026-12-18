@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
+import { APP_ID } from '../src/lib/config/app-id.ts';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 
 export interface PwaBuildInfo {
@@ -53,7 +54,7 @@ interface CacheReport {
 	entries: CacheEntryReport[];
 }
 
-const PWA_APP_ID = 'svelte-rust-starter';
+const PWA_APP_ID = APP_ID;
 const PWA_CACHE_PREFIX = `pwa:${PWA_APP_ID}:root:`;
 const PWA_FLAG_STORAGE_KEY = `${PWA_APP_ID}:pwa:flag`;
 const SERVICE_WORKER_PATH = '/service-worker.js';

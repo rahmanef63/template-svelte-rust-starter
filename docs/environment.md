@@ -66,15 +66,18 @@ by changing an environment string. Private notes are scoped to `identity.tokenId
 The SvelteKit server validates selection in `src/lib/server/ai/config.ts` and
 `src/lib/server/mcp/config.ts`. [AI/MCP setup](ai-mcp.md) documents limits and Composio.
 
-| Setting                   | Default | Actual consumer                                                                                                                |
-| ------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `AI_ENABLED`              | `false` | Enables bounded BYOK chat streaming.                                                                                           |
-| `AI_MODELS_JSON`          | Empty   | Approved model IDs grouped by `openai`, `anthropic`, `google`; no automatically selected model.                                |
-| `CAPABILITY_ACCESS_TOKEN` | Empty   | Optional private operator bearer credential, at least 32 characters. Signed-in sessions provide per-user access.               |
-| `MCP_CLIENT_ENABLED`      | `false` | Enables discovery and manually confirmed calls to configured remote servers.                                                   |
-| `MCP_SERVERS_JSON`        | Empty   | Private aliases, fixed public HTTPS URLs, `bearer`/`x-api-key`, exact tool allowlists. Never put credentials in endpoint URLs. |
-| `MCP_SERVER_ENABLED`      | `false` | Enables the read-only `/api/mcp/server` endpoint.                                                                              |
-| `MCP_SERVER_TOKEN`        | Empty   | Separate private bearer credential for the MCP server, at least 32 characters.                                                 |
+| Setting                   | Default      | Actual consumer                                                                                                                |
+| ------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `AI_ENABLED`              | `false`      | Enables bounded BYOK chat streaming.                                                                                           |
+| `AI_MODELS_JSON`          | Empty        | Approved model IDs grouped by `openai`, `anthropic`, `google`; no automatically selected model.                                |
+| `CAPABILITY_ACCESS_TOKEN` | Empty        | Optional private operator bearer credential, at least 32 characters. Signed-in sessions provide per-user access.               |
+| `CAPABILITY_QUOTA_MODE`   | `local`      | `local` (process-local burst buckets) or `shared` (requires a bound shared adapter; missing binding fails closed with 503).    |
+| `MCP_POLICY_MODE`         | `read-write` | MCP server/tool policy: `read-only`, `read-write` (legacy manual review) or `strict` (rejects writes).                         |
+| `MCP_RUNTIME_MODE`        | `local`      | `local` in-memory audit/ledger adapters or `shared` (requires bound shared adapters; fails closed).                            |
+| `MCP_CLIENT_ENABLED`      | `false`      | Enables discovery and manually confirmed calls to configured remote servers.                                                   |
+| `MCP_SERVERS_JSON`        | Empty        | Private aliases, fixed public HTTPS URLs, `bearer`/`x-api-key`, exact tool allowlists. Never put credentials in endpoint URLs. |
+| `MCP_SERVER_ENABLED`      | `false`      | Enables the read-only `/api/mcp/server` endpoint.                                                                              |
+| `MCP_SERVER_TOKEN`        | Empty        | Separate private bearer credential for the MCP server, at least 32 characters.                                                 |
 
 Provider keys and remote MCP credentials come from the current request and stay in memory;
 they are not stored in Convex, browser storage or server fallback environment variables.

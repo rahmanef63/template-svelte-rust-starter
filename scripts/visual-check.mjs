@@ -632,6 +632,7 @@ export async function runVisualCheck(options) {
 	}
 
 	const screens = [];
+	const pendingBaselines = [];
 	try {
 		for (const viewport of VIEWPORTS) {
 			const context = await browser.newContext({
@@ -686,8 +687,7 @@ export async function runVisualCheck(options) {
 						result.baseline = displayPath(baselinePath);
 
 						if (options.update) {
-							mkdirSync(dirname(baselinePath), { recursive: true });
-							copyFileSync(currentPath, baselinePath);
+							pendingBaselines.push({ from: currentPath, to: baselinePath });
 							result.status = 'updated';
 						} else if (!existsSync(baselinePath)) {
 							result.status = 'missing-baseline';
@@ -751,6 +751,10 @@ export async function runVisualCheck(options) {
 			(!options.update || counts.updated === screens.length);
 
 		if (options.update && counts.error === 0) {
+			for (const { from, to } of pendingBaselines) {
+				mkdirSync(dirname(to), { recursive: true });
+				copyFileSync(from, to);
+			}
 			mkdirSync(baselineDir, { recursive: true });
 			writeFileSync(
 				manifestPath,

@@ -15,9 +15,9 @@ environment. Nothing in this document authorizes touching production data.
 
 - [src/lib/server/observability/index.ts](../src/lib/server/observability/index.ts) is a
   pure, dependency-free request-event allowlist and bounded sink dispatcher.
-- [src/hooks.server.ts](../src/hooks.server.ts) owns request correlation (`requestId`) and
-  security headers. The parent integration applies the wiring snippet below after the
-  response is resolved; this module does not edit hooks.
+- [src/hooks.server.ts](../src/hooks.server.ts) owns request correlation (`requestId`),
+  security headers and the observability dispatcher (`createConsoleEventSink` by default)
+  that records the sanitized response event after each request.
 - Convex is the only application database (`src/convex/schema.ts` and `src/convex/notes.ts`).
   SvelteKit and the Rust service are stateless in this template; any product-added
   storage or uploads add their own backup scope.
@@ -77,10 +77,10 @@ cannot leak them into the event.
   retention, access control and PII review before forwarding events. High-volume routes
   can be sampled at the sink/exporter without changing the event contract.
 
-### Hook wiring (parent integration)
+### Hook wiring
 
-Apply after `resolve` and security headers, with `buildId` taken from the deterministic
-package version (no new environment variable):
+The hook records the sanitized event after `resolve` and security headers, using the
+deterministic package version as `buildId` (no new environment variable):
 
 ```ts
 import {
@@ -271,8 +271,8 @@ and path safety.
 
 ### Synthetic recovery drill
 
-Run the safe, dependency-light drill directly or through the package script (parent adds
-`"test:recovery": "node scripts/recovery-drill.mjs"`):
+Run the safe, dependency-light drill directly or through `bun run test:recovery`
+(`node scripts/recovery-drill.mjs`):
 
 ```sh
 node scripts/recovery-drill.mjs

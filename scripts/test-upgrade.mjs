@@ -123,6 +123,10 @@ function createMainTemplate() {
 		'src/app.d.ts': 'export {};\n',
 		'src/hooks.server.ts': 'export const handle = "source";\n',
 		'src/lib/server/security-headers.ts': 'export const csp = "source";\n',
+		'src/lib/server/observability/index.ts': 'export const events = "source";\n',
+		'src/lib/version.ts': 'export const version = "source";\n',
+		'src/routes/api/csp-report/+server.ts': 'export const POST = "source";\n',
+		'AGENTS.md': '# source agents\n',
 		'adapters.js': 'export default "source";\n',
 		'tsconfig.json': '{"source":true}\n',
 		'cloudflare.config.ts': 'export default { worker: "source" };\n',
@@ -156,6 +160,10 @@ function createMainTemplate() {
 	const source = commitAll(repo, 'source baseline');
 
 	writeFile(repo, 'src/hooks.server.ts', 'export const handle = "target";\n');
+	writeFile(repo, 'src/lib/server/observability/index.ts', 'export const events = "target";\n');
+	writeFile(repo, 'src/lib/version.ts', 'export const version = "target";\n');
+	writeFile(repo, 'src/routes/api/csp-report/+server.ts', 'export const POST = "target";\n');
+	writeFile(repo, 'AGENTS.md', '# target agents\n');
 	writeFile(repo, 'src/lib/helper.ts', 'export const helper = 2;\n');
 	writeFile(repo, 'src/lib/config/app.ts', 'export const appConfig = { name: "target" };\n');
 	writeFile(repo, 'assets.config.ts', 'export default "assets-target";\n');
@@ -299,6 +307,9 @@ try {
 		const entries = byPath(report);
 		for (const path of [
 			'src/hooks.server.ts',
+			'src/lib/server/observability/index.ts',
+			'src/lib/version.ts',
+			'src/routes/api/csp-report/+server.ts',
 			'src/lib/helper.ts',
 			'src/routes/+page.svelte',
 			'package.json',
@@ -314,6 +325,7 @@ try {
 			'src/lib/config/app.ts',
 			'assets.config.ts',
 			'README.md',
+			'AGENTS.md',
 			'docs/guide.md',
 			'.github/workflows/ci.yml',
 			'.env.example'
@@ -385,6 +397,9 @@ try {
 			'src/app.d.ts',
 			'src/hooks.server.ts',
 			'src/lib/server/security-headers.ts',
+			'src/lib/server/observability/index.ts',
+			'src/lib/version.ts',
+			'src/routes/api/csp-report/+server.ts',
 			'adapters.js',
 			'tsconfig.json',
 			'cloudflare.config.ts',
@@ -431,9 +446,15 @@ try {
 			'src/env.ts',
 			'src/hooks.server.ts',
 			'src/lib/config/app.ts',
-			'src/routes/+page.svelte'
+			'src/lib/server/observability/index.ts',
+			'src/lib/version.ts',
+			'src/routes/+page.svelte',
+			'src/routes/api/csp-report/+server.ts'
 		]);
 		assert.equal(entries.get('src/hooks.server.ts')?.classification, 'safe');
+		assert.equal(entries.get('src/lib/version.ts')?.classification, 'safe');
+		assert.equal(entries.get('src/lib/server/observability/index.ts')?.classification, 'safe');
+		assert.equal(entries.get('src/routes/api/csp-report/+server.ts')?.classification, 'safe');
 		assert.equal(entries.get('bun.lock')?.classification, 'lockfile');
 		assert.equal(entries.get('src/lib/config/app.ts')?.classification, 'custom');
 		assert.equal(entries.get('package.json')?.classification, 'custom');

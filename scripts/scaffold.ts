@@ -73,6 +73,7 @@ const common = [
 	'src/lib/version.ts',
 	'src/lib/server/security-headers.ts',
 	'src/lib/server/observability/index.ts',
+	'src/routes/api/csp-report/+server.ts',
 	'adapters.js',
 	'tsconfig.json',
 	'cloudflare.config.ts',
