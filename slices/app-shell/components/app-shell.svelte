@@ -130,6 +130,7 @@
 			</DropdownMenu.Root>
 		</header>
 
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 		<section
 			id="app-content"
 			bind:this={scrollRegion}

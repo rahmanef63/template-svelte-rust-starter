@@ -34,6 +34,7 @@
 			<h2 id="guide-compare" class="text-2xl font-semibold tracking-tight">
 				{guideContent.comparisonHeading}
 			</h2>
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 			<div
 				class="overflow-x-auto rounded-xl border border-border focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
 				role="region"
