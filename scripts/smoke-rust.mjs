@@ -168,23 +168,22 @@ async function main() {
 		}
 	} catch (error) {
 		primaryError = error;
-		throw error;
-	} finally {
-		let cleanupError;
-		try {
-			await browser?.close();
-		} catch (error) {
-			if (primaryError) console.error('Browser cleanup failed:', error);
-			else cleanupError = error;
-		}
-		const results = await Promise.allSettled([stopService(web), stopService(rust)]);
-		for (const result of results) {
-			if (result.status !== 'rejected') continue;
-			if (primaryError) console.error('Service cleanup failed:', result.reason);
-			else cleanupError ??= result.reason;
-		}
-		if (!primaryError && cleanupError) throw cleanupError;
 	}
+	let cleanupError;
+	try {
+		await browser?.close();
+	} catch (error) {
+		if (primaryError) console.error('Browser cleanup failed:', error);
+		else cleanupError = error;
+	}
+	const results = await Promise.allSettled([stopService(web), stopService(rust)]);
+	for (const result of results) {
+		if (result.status !== 'rejected') continue;
+		if (primaryError) console.error('Service cleanup failed:', result.reason);
+		else cleanupError ??= result.reason;
+	}
+	if (primaryError) throw primaryError;
+	if (cleanupError) throw cleanupError;
 }
 
 const isMain =
