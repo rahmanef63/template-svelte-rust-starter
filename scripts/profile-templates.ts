@@ -171,7 +171,7 @@ function envSource(profile: ReducedProfile): string {
 	];
 	const last = lines.length - 1;
 	lines[last] += ',';
-	if (profile === 'data') lines.push('\tPUBLIC_CONVEX_URL: { public: true, schema }');
+	if (profile === 'data') lines.push('\tPUBLIC_CONVEX_URL: { schema }');
 	if (profile === 'rust') lines.push('\tRUST_API_URL: { schema }');
 	lines.push('});', '');
 	return lines.join('\n');

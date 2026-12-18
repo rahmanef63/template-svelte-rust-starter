@@ -176,7 +176,7 @@ if (!demo) {
 			'src/routes/+page.server.ts',
 			`import { ConvexHttpClient } from 'convex/browser';
 import { api } from '../convex/_generated/api';
-import * as env from '$app/env/public';
+import * as env from '$app/env/private';
 
 const REQUEST_TIMEOUT_MS = 3000;
 const UNAVAILABLE = 'Data service temporarily unavailable';

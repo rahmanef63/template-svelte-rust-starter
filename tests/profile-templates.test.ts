@@ -275,7 +275,7 @@ describe('reduced overlay isolation and head metadata', () => {
 				expect(env).not.toContain('RUST_API_URL');
 			}
 			if (profile === 'data') {
-				expect(env).toContain('PUBLIC_CONVEX_URL: { public: true, schema }');
+				expect(env).toContain('PUBLIC_CONVEX_URL: { schema }');
 				expect(env).not.toContain('RUST_API_URL');
 			}
 			if (profile === 'rust') {
