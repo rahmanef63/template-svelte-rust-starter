@@ -43,12 +43,18 @@ const syntheticPrivate = [
 	'nested/.dev.vars',
 	'nested/.mso/state.json',
 	'src/.agent/state.json',
+	'nested/.env/fixture.txt',
+	'.dev.vars.local/sub/file',
+	'nested/.agent/sub/file',
 	'backend/.env.local',
 	'backend/.dev.vars',
 	'backend/.mso/state.json',
+	'backend/.env.local/sub/file',
 	'src/convex/.env.local',
 	'src/convex/.dev.vars',
-	'src/convex/.agent/state.json'
+	'src/convex/.agent/state.json',
+	'src/convex/.dev.vars/sub/file',
+	'src/convex/.mso/nested/file'
 ];
 
 function git(cwd, ...args) {
@@ -87,14 +93,14 @@ function previewPaths(output) {
 	return paths;
 }
 
-function listFiles(directory) {
+function listFiles(directory, base = directory) {
 	if (!existsSync(directory)) return [];
 	const entries = readdirSync(directory, { withFileTypes: true });
 	const files = [];
 	for (const entry of entries) {
 		const full = join(directory, entry.name);
-		if (entry.isDirectory()) files.push(...listFiles(full));
-		else files.push(relative(directory, full).split(sep).join('/'));
+		if (entry.isDirectory()) files.push(...listFiles(full, base));
+		else files.push(relative(base, full).split(sep).join('/'));
 	}
 	return files.sort();
 }
@@ -175,15 +181,23 @@ function testGeneratorFixture() {
 		'backend/.env.local',
 		'backend/.dev.vars',
 		'backend/.mso/state.json',
+		'backend/.env.local/sub/file',
 		'src/.agent/state.json',
-		'nested/.env'
+		'nested/.env',
+		'nested/.env/fixture.txt',
+		'.dev.vars.local/sub/file'
 	])
 		assert.ok(!rustPreview.includes(path), `rust preview included ${path}`);
 	assert(!existsSync(rustApp));
 	const rustWrite = previewPaths(runScaffold(fixture, 'rust', 'fixture', rustApp, '--write'));
 	assert.deepEqual(rustWrite, rustPreview);
 	assert.deepEqual(listFiles(rustApp), rustWrite);
-	for (const path of ['backend/.env.local', 'backend/.dev.vars', 'backend/.mso/state.json'])
+	for (const path of [
+		'backend/.env.local',
+		'backend/.dev.vars',
+		'backend/.mso/state.json',
+		'backend/.env.local/sub/file'
+	])
 		assert(!existsSync(join(rustApp, path)), `rust wrote ${path}`);
 	const rustOrigin = JSON.parse(readFileSync(join(rustApp, 'starter-origin.json'), 'utf8'));
 	assert.equal(rustOrigin.source, source);
@@ -196,7 +210,11 @@ function testGeneratorFixture() {
 	for (const path of [
 		'src/convex/.env.local',
 		'src/convex/.dev.vars',
-		'src/convex/.agent/state.json'
+		'src/convex/.agent/state.json',
+		'src/convex/.dev.vars/sub/file',
+		'src/convex/.mso/nested/file',
+		'nested/.env/fixture.txt',
+		'.dev.vars.local/sub/file'
 	])
 		assert.ok(!dataPreview.includes(path), `data preview included ${path}`);
 	const dataWrite = previewPaths(runScaffold(fixture, 'data', 'fixture', dataApp, '--write'));
@@ -205,7 +223,9 @@ function testGeneratorFixture() {
 	for (const path of [
 		'src/convex/.env.local',
 		'src/convex/.dev.vars',
-		'src/convex/.agent/state.json'
+		'src/convex/.agent/state.json',
+		'src/convex/.dev.vars/sub/file',
+		'src/convex/.mso/nested/file'
 	])
 		assert(!existsSync(join(dataApp, path)), `data wrote ${path}`);
 
@@ -255,6 +275,8 @@ function testGeneratorFixture() {
 	const allowedDir = join(root, 'fixture-allowed');
 	const allowedPreview = previewPaths(runScaffold(fixture, 'site', 'fixture', allowedDir));
 	assert.ok(allowedPreview.includes('src/app.html'));
+	for (const path of syntheticPrivate)
+		assert.ok(!allowedPreview.includes(path), `site preview included ${path}`);
 	assert(!existsSync(allowedDir));
 	git(fixture, 'restore', '--source=HEAD', '--staged', '--worktree', 'README.md');
 	rmSync(join(fixture, 'untracked'), { recursive: true, force: true });

@@ -87,6 +87,7 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
+      - run: bun run test:smoke-rust
       - run: bun run build && node scripts/smoke-node.mjs && node scripts/smoke-rust.mjs
         env:
           DEPLOY_TARGET: node

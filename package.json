@@ -49,6 +49,7 @@
 		"test:api": "cargo test --locked --manifest-path backend/Cargo.toml",
 		"scaffold": "bun scripts/scaffold.ts",
 		"test:profiles": "node scripts/test-profiles.mjs",
+		"test:smoke-rust": "node scripts/test-smoke-rust.mjs",
 		"verify:release": "node scripts/verify-release.mjs"
 	},
 	"devDependencies": {

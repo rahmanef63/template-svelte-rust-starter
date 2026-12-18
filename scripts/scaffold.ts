@@ -47,9 +47,15 @@ const paths = repoGit('ls-tree', '-rz', '--name-only', source)
 const exampleEnvs = new Set(['.env.example', '.env.vercel.example', '.env.convex.example']);
 function excludedPath(path: string) {
 	const segments = path.split('/');
-	const name = segments[segments.length - 1];
 	if (segments[0] === '.github') return true;
 	if (segments.some((segment) => segment === '.mso' || segment === '.agent')) return true;
+	if (
+		segments
+			.slice(0, -1)
+			.some((segment) => segment.startsWith('.dev.vars') || segment.startsWith('.env'))
+	)
+		return true;
+	const name = segments[segments.length - 1];
 	if (name.startsWith('.dev.vars')) return true;
 	return name.startsWith('.env') && !exampleEnvs.has(name);
 }

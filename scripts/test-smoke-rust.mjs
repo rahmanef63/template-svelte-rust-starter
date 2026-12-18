@@ -12,10 +12,20 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const binaryName = process.platform === 'win32' ? 'starter-api.exe' : 'starter-api';
 
 function checkConvexOptIn() {
-	assert.equal(resolveConvexUrl(undefined), '');
-	assert.equal(resolveConvexUrl(''), '');
-	assert.equal(resolveConvexUrl('http://127.0.0.1:3210'), 'http://127.0.0.1:3210');
-	assert.equal(resolveConvexUrl('https://example.convex.cloud'), 'https://example.convex.cloud');
+	const previous = process.env.STARTER_SMOKE_CONVEX_URL;
+	try {
+		delete process.env.STARTER_SMOKE_CONVEX_URL;
+		assert.equal(resolveConvexUrl(undefined), '');
+		assert.equal(resolveConvexUrl(), '');
+		process.env.STARTER_SMOKE_CONVEX_URL = 'https://dummy.invalid.convex.cloud';
+		assert.equal(resolveConvexUrl(undefined), 'https://dummy.invalid.convex.cloud');
+		assert.equal(resolveConvexUrl(), 'https://dummy.invalid.convex.cloud');
+		assert.equal(resolveConvexUrl(''), '');
+		assert.equal(resolveConvexUrl('http://127.0.0.1:3210'), 'http://127.0.0.1:3210');
+	} finally {
+		if (previous === undefined) delete process.env.STARTER_SMOKE_CONVEX_URL;
+		else process.env.STARTER_SMOKE_CONVEX_URL = previous;
+	}
 }
 
 async function verifyHealth(binary) {
