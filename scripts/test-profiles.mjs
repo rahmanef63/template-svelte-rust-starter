@@ -38,7 +38,7 @@ const syntheticPrivate = [
 	'.dev.vars.starter-smoke',
 	'.mso/state.json',
 	'.agent/state.json',
-	'nested/.env',
+	'other/.env',
 	'nested/.env.local',
 	'nested/.dev.vars',
 	'nested/.mso/state.json',
@@ -49,11 +49,11 @@ const syntheticPrivate = [
 	'backend/.env.local',
 	'backend/.dev.vars',
 	'backend/.mso/state.json',
-	'backend/.env.local/sub/file',
+	'backend/.env.production/sub/file',
 	'src/convex/.env.local',
 	'src/convex/.dev.vars',
 	'src/convex/.agent/state.json',
-	'src/convex/.dev.vars/sub/file',
+	'src/convex/.dev.vars.local/sub/file',
 	'src/convex/.mso/nested/file'
 ];
 
@@ -181,9 +181,9 @@ function testGeneratorFixture() {
 		'backend/.env.local',
 		'backend/.dev.vars',
 		'backend/.mso/state.json',
-		'backend/.env.local/sub/file',
+		'backend/.env.production/sub/file',
 		'src/.agent/state.json',
-		'nested/.env',
+		'other/.env',
 		'nested/.env/fixture.txt',
 		'.dev.vars.local/sub/file'
 	])
@@ -196,7 +196,7 @@ function testGeneratorFixture() {
 		'backend/.env.local',
 		'backend/.dev.vars',
 		'backend/.mso/state.json',
-		'backend/.env.local/sub/file'
+		'backend/.env.production/sub/file'
 	])
 		assert(!existsSync(join(rustApp, path)), `rust wrote ${path}`);
 	const rustOrigin = JSON.parse(readFileSync(join(rustApp, 'starter-origin.json'), 'utf8'));
@@ -211,7 +211,7 @@ function testGeneratorFixture() {
 		'src/convex/.env.local',
 		'src/convex/.dev.vars',
 		'src/convex/.agent/state.json',
-		'src/convex/.dev.vars/sub/file',
+		'src/convex/.dev.vars.local/sub/file',
 		'src/convex/.mso/nested/file',
 		'nested/.env/fixture.txt',
 		'.dev.vars.local/sub/file'
@@ -224,7 +224,7 @@ function testGeneratorFixture() {
 		'src/convex/.env.local',
 		'src/convex/.dev.vars',
 		'src/convex/.agent/state.json',
-		'src/convex/.dev.vars/sub/file',
+		'src/convex/.dev.vars.local/sub/file',
 		'src/convex/.mso/nested/file'
 	])
 		assert(!existsSync(join(dataApp, path)), `data wrote ${path}`);
@@ -420,6 +420,7 @@ async function testDataRuntime(directory) {
 		env: { ...process.env, DEPLOY_TARGET: 'node' },
 		stdio: 'inherit'
 	});
+	let timeoutElapsed = 0;
 
 	await withDataServer(directory, '', async (origin) => {
 		await assertDataPage(origin, 'Data service not configured');
@@ -511,8 +512,11 @@ async function testDataRuntime(directory) {
 		await withDataServer(directory, hanging.origin, async (origin) => {
 			const started = Date.now();
 			await assertDataPage(origin, 'Data service temporarily unavailable', ['ECONNREFUSED']);
-			const elapsed = Date.now() - started;
-			assert.ok(elapsed >= 2000 && elapsed < 8000, `Timeout response took ${elapsed}ms`);
+			timeoutElapsed = Date.now() - started;
+			assert.ok(
+				timeoutElapsed >= 2000 && timeoutElapsed < 8000,
+				`Timeout response took ${timeoutElapsed}ms`
+			);
 			assert.ok(
 				await waitFor(() => aborted, 30, 100),
 				'Mock server did not observe request cancellation'
@@ -545,6 +549,9 @@ async function testDataRuntime(directory) {
 	} finally {
 		await happy.close();
 	}
+	console.log(
+		`Data profile SSR checks passed: fixed HTTP 200 states, provider failures, mock status and cancelled timeout after ${timeoutElapsed} ms.`
+	);
 }
 
 try {
