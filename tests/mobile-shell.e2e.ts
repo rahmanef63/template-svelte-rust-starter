@@ -1,7 +1,7 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
 const dockName = 'Mobile app dock';
-const dockLabels = ['Dashboard', 'Live data', 'Notes', 'Assistant', 'Settings'];
+const dockLabels = ['Dashboard', 'Live data', 'Private notes', 'Assistant', 'Settings'];
 
 function isMobileProject(testInfo: TestInfo) {
 	return testInfo.project.name.includes('mobile');
@@ -45,7 +45,7 @@ test('shell keeps one dvh-aware scroll region with overscroll containment and re
 	expect(shell.scrollWidth).toBe(shell.clientWidth);
 
 	const scroll = page.locator('[data-app-scroll]');
-	await expect(scroll).toHaveAttribute('tabindex', '-1');
+	await expect(scroll).toHaveAttribute('tabindex', '0');
 	const scrollStyles = await scroll.evaluate((node) => {
 		const style = getComputedStyle(node);
 		return {

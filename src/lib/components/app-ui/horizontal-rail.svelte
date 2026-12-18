@@ -19,6 +19,7 @@
 	class={cn('app-horizontal-rail', className)}
 	data-desktop-grid={desktopGrid ? 'true' : 'false'}
 	aria-label={label}
+	tabindex="0"
 >
 	{@render children()}
 </section>

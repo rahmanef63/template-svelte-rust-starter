@@ -34,7 +34,12 @@
 			<h2 id="guide-compare" class="text-2xl font-semibold tracking-tight">
 				{guideContent.comparisonHeading}
 			</h2>
-			<div class="overflow-x-auto rounded-xl border border-border">
+			<div
+				class="overflow-x-auto rounded-xl border border-border focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+				role="region"
+				aria-label="Profile comparison"
+				tabindex="0"
+			>
 				<table class="w-full border-collapse text-left text-sm">
 					<thead class="bg-muted/50">
 						<tr class="border-b border-border">

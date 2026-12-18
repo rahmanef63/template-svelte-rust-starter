@@ -25,6 +25,7 @@ private environment variables. `PUBLIC_` values are visible in the browser.
 | `PUBLIC_SEO_GPTBOT_TRAINING`      | `inherit`          | Optional `allow`, `disallow` or `inherit` model-training policy for GPTBot; separate from search attribution and unchanged by default.             |
 | `PUBLIC_PWA_ENABLED`              | `false`            | Opt-in service worker registration and PWA controls for enabled production builds; no worker is registered by default.                             |
 | `PUBLIC_WEBMCP_ENABLED`           | `false`            | Experimental opt-in WebMCP read-only starter metadata action; unsupported browsers keep the normal UI.                                             |
+| `PUBLIC_PERF_VITALS_ENABLED`      | `false`            | Opt-in sanitized Web Vitals (LCP/INP/CLS) collection; local event only unless a product injects a collector.                                       |
 | `PUBLIC_POSTHOG_ENABLED`          | `false`            | Enables client-side pageview capture.                                                                                                              |
 | `PUBLIC_POSTHOG_KEY`              | Empty              | Public PostHog project token for pageview capture.                                                                                                 |
 | `PUBLIC_POSTHOG_HOST`             | US Cloud ingestion | HTTPS PostHog ingestion origin for the project's region.                                                                                           |

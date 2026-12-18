@@ -238,6 +238,11 @@
 		--app-feature-grid-min: var(--app-feature-grid-wide-min);
 	}
 
+	.app-horizontal-rail:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: 2px;
+	}
+
 	.app-horizontal-rail {
 		display: flex;
 		min-width: 0;
