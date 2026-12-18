@@ -14,6 +14,19 @@ if (
 )
 	throw new Error('Usage: bun run scaffold site|data|rust|demo slug new-directory [--write]');
 const demo = profile === 'demo';
+const git = (...args: string[]) => execFileSync('git', args, { maxBuffer: 32 * 1024 * 1024 });
+const repoRoot = git('rev-parse', '--show-toplevel').toString().trim();
+const repoGit = (...args: string[]) => git('-C', repoRoot, ...args);
+const source = repoGit('rev-parse', 'HEAD').toString().trim();
+const generatorInputs = ['scripts/scaffold.ts', 'scripts/project-blueprint.ts'];
+const changedInputs = repoGit('diff', '--name-only', source, '--', ...generatorInputs)
+	.toString()
+	.split('\n')
+	.filter(Boolean);
+if (changedInputs.length)
+	throw new Error(
+		`Generator inputs differ from HEAD (${source}): ${changedInputs.join(', ')}. Commit or restore these files so starter-origin.json matches the generated output, then rerun the scaffold.`
+	);
 const plan = createBlueprint({
 	slug,
 	owner: 'local',
@@ -26,10 +39,26 @@ const plan = createBlueprint({
 	convex: demo || profile === 'data',
 	rust: demo || profile === 'rust'
 });
-const git = (...args: string[]) => execFileSync('git', args, { maxBuffer: 32 * 1024 * 1024 });
-const source = git('rev-parse', 'HEAD').toString().trim();
 const files = new Map<string, Buffer | string>();
-const paths = git('ls-tree', '-rz', '--name-only', source).toString().split('\0').filter(Boolean);
+const paths = repoGit('ls-tree', '-rz', '--name-only', source)
+	.toString()
+	.split('\0')
+	.filter(Boolean);
+const exampleEnvs = new Set(['.env.example', '.env.vercel.example', '.env.convex.example']);
+function excludedPath(path: string) {
+	const segments = path.split('/');
+	if (segments[0] === '.github') return true;
+	if (segments.some((segment) => segment === '.mso' || segment === '.agent')) return true;
+	if (
+		segments
+			.slice(0, -1)
+			.some((segment) => segment.startsWith('.dev.vars') || segment.startsWith('.env'))
+	)
+		return true;
+	const name = segments[segments.length - 1];
+	if (name.startsWith('.dev.vars')) return true;
+	return name.startsWith('.env') && !exampleEnvs.has(name);
+}
 const common = [
 	'LICENSE',
 	'.gitignore',
@@ -43,21 +72,21 @@ const common = [
 	'version.json'
 ];
 for (const path of paths) {
+	if (excludedPath(path)) continue;
 	if (
-		demo
-			? !/^(\.github\/|\.mso\/|\.agent\/|\.dev\.vars|\.env(?!.*\.example$))/.test(path)
-			: common.includes(path) ||
-				(plan.capabilities.convex && (path.startsWith('src/convex/') || path === 'convex.json')) ||
-				(plan.capabilities.rust &&
-					/^(backend\/|rust-toolchain.toml|src\/lib\/(server\/backend\/|backend.ts)|src\/routes\/api\/backend\/)/.test(
-						path
-					))
+		demo ||
+		common.includes(path) ||
+		(plan.capabilities.convex && (path.startsWith('src/convex/') || path === 'convex.json')) ||
+		(plan.capabilities.rust &&
+			/^(backend\/|rust-toolchain.toml|src\/lib\/(server\/backend\/|backend.ts)|src\/routes\/api\/backend\/)/.test(
+				path
+			))
 	) {
-		files.set(path, git('show', source + ':' + path));
+		files.set(path, repoGit('show', source + ':' + path));
 	}
 }
 const json = (value: unknown) => JSON.stringify(value, null, '\t') + '\n';
-const pkg = JSON.parse(git('show', source + ':package.json').toString());
+const pkg = JSON.parse(repoGit('show', source + ':package.json').toString());
 if (!demo) {
 	const pick = (deps: Record<string, string>, keys: string[]) =>
 		Object.fromEntries(keys.map((key) => [key, deps[key]]));
@@ -139,11 +168,26 @@ if (!demo) {
 			`import { ConvexHttpClient } from 'convex/browser';
 import { api } from '../convex/_generated/api';
 import * as env from '$app/env/public';
-export async function load(){
- const url=env.PUBLIC_CONVEX_URL;
- if(!url)return {stack:'Data service not configured'};
- const { stack }=await new ConvexHttpClient(url).query(api.starter.status,{});
- return {stack};
+
+const REQUEST_TIMEOUT_MS = 3000;
+const UNAVAILABLE = 'Data service temporarily unavailable';
+
+export async function load() {
+	const url = env.PUBLIC_CONVEX_URL?.trim();
+	if (!url) return { stack: 'Data service not configured' };
+	try {
+		const client = new ConvexHttpClient(url, {
+			logger: false,
+			fetch: (input, init) =>
+				fetch(input, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+		});
+		const status = await client.query(api.starter.status, {});
+		if (!status || status.ok !== true || typeof status.stack !== 'string' || !status.stack.trim())
+			return { stack: UNAVAILABLE };
+		return { stack: status.stack };
+	} catch {
+		return { stack: UNAVAILABLE };
+	}
 }
 `
 		);
@@ -173,7 +217,7 @@ files.set(
 	json({
 		source,
 		starterVersion: pkg.version,
-		generator: 1,
+		generator: 2,
 		profile,
 		slug,
 		installed: plan.capabilities,

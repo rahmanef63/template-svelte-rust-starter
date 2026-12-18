@@ -17,7 +17,9 @@ application. Detailed implementation guidance lives in [architecture](docs/archi
   adapters remain recipes. Node, Vercel and Cloudflare Workers have build adapters.
   Better Auth is a selectable Google sign-in profile. Cloudflare Email Sending is an alternative to Resend. PostHog pageview capture is opt-in.
 - Workspace and settings examples are local UI state. They provide no identity, ownership
-  or tenancy guarantee. Google subjects own private notes. Payment/email lifecycle acceptance
+  or tenancy guarantee. Authenticated Google (OIDC or Better Auth) or WorkOS identities own
+  private notes through `identity.tokenIdentifier`; `src/convex/notes.ts` stores and checks
+  that owner value. Payment/email lifecycle acceptance
   remains product work; provider credentials and product deployment need tenant-specific setup.
 
 ## Authoritative inputs

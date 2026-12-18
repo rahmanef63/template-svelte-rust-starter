@@ -44,9 +44,13 @@ Follow [auth.md](auth.md) for the matching Convex issuer/audience setup and test
 | `AUTH_CLIENT_SECRET`  | Empty         | Private confidential-client credential for code exchange.                                     |
 | `AUTH_SESSION_SECRET` | Empty         | 32 random bytes encoded as base64url; encrypts bounded HTTP-only session/transaction cookies. |
 
-Google issuer is fixed by the implemented provider. Legacy recipe placeholders
+Each implemented auth profile fixes its issuer from code and the selected provider/client.
+Google profiles (`google-oidc` and `better-auth`) use `https://accounts.google.com`;
+WorkOS uses `https://api.workos.com/user_management/<AUTH_CLIENT_ID>` (the same `client_`
+prefix selects the Convex verifier in `src/convex/auth.config.ts`). Legacy recipe placeholders
 `AUTH_ISSUER_URL` and `AUTH_AUDIENCE` are removed; arbitrary issuers are not supported
-by changing an environment string. Migrate subjects and sessions when changing providers.
+by changing an environment string. Private notes are scoped to `identity.tokenIdentifier`
+(issuer and subject), so changing provider or client ID requires migrating subjects and sessions.
 
 ## AI and MCP: implemented, off by default
 

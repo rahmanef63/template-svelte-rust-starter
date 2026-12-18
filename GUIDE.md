@@ -141,6 +141,7 @@ the page's realtime query and stores private notes separately from the Rust serv
 | `bun run check`                                   | Svelte/backend types, version consistency and asset validation |
 | `bun run lint` / `bun run format`                 | Check style and syntax / format files                          |
 | `bun run test:api`                                | Test the Rust API                                              |
+| `bun run test:smoke-rust`                         | Verify Rust binary resolution for default/custom target dirs   |
 | `bun run test`                                    | Run Vitest unit tests                                          |
 | `bun run test:e2e`                                | Build and exercise browser flows                               |
 | `bun run test:dev`                                | Check development modules and keyboard navigation              |

@@ -9,17 +9,25 @@ Generate public configuration with `bun scripts/print-project-blueprint.ts publi
 | Staging              | Dedicated Vercel project | Production      | Production deployment of a dedicated staging Convex project |
 | Production           | Cloudflare Workers       | Worker          | Production Convex project                                   |
 
-The optional `bun run build:deploy` command requires `PROJECT_ENV`, `CONVEX_DEPLOY_KEY` and `CONVEX_EXPECTED_DEPLOYMENT`. Use `team:project` for a preview project reference. For staging and production, set `CONVEX_PRODUCTION_DEPLOYMENT` to the real production deployment name so the guard can distinguish it from staging. A dry run prints the commands after checking the mapping and key prefix. Regular `bun run build` has no provider write side effects. Use `DEPLOY_TARGET=cloudflare bun run build --mode starter-smoke` for the Worker bundle.
+The optional `bun run build:deploy` command requires `PROJECT_ENV`, `CONVEX_DEPLOY_KEY` and `CONVEX_EXPECTED_DEPLOYMENT`. Use `team:project` for a preview project reference. For staging and production, set `CONVEX_PRODUCTION_DEPLOYMENT` to the real production deployment name so the guard can distinguish it from staging. A dry run prints the commands after checking the mapping and key prefix. Regular `bun run build` has no provider write side effects. A regular `DEPLOY_TARGET=cloudflare bun run build` produces the Worker bundle for a real deployment without local fixture bindings; `--mode starter-smoke` is only for the local smoke recipe below and must never be deployed.
 
 The checklist schedules production resource preparation and environment updates after staging QA.
 
 For managed login choose `auth: "workos"` in the blueprint. It creates separate AuthKit setup steps for staging and production using `/auth/callback`. Set both `AUTH_PROFILE` and `AUTH_PROVIDER` to `workos` and follow [the WorkOS guide](auth.md#workos-authkit).
 
-Select `AUTH_PROFILE=google-oidc` for the existing callback at `/auth/callback`, or select `better-auth` for `/api/auth/callback/google`. Google OAuth branding, audience, test users and separate clients are configured in Google Auth Platform. Set the matching client ID in Convex to keep notes scoped to the Google account subject. Better Auth uses encrypted, database-free cookies with a 30-minute session. Users sign in again after switching profiles.
+Select `AUTH_PROFILE=google-oidc` for the existing callback at `/auth/callback`, or select `better-auth` for `/api/auth/callback/google`. Google OAuth branding, audience, test users and separate clients are configured in Google Auth Platform. Set the matching client ID in Convex; private notes are scoped to the authenticated identity's `tokenIdentifier` from `ctx.auth.getUserIdentity()`. Better Auth uses encrypted, database-free cookies with a 30-minute session. Users sign in again after switching profiles.
 
 Enable PostHog explicitly with `PUBLIC_POSTHOG_ENABLED=true` and a public `PUBLIC_POSTHOG_KEY`. Set `PUBLIC_POSTHOG_HOST` for a different HTTPS ingestion origin. The starter sends pageviews, with autocapture, replay and person profiles disabled.
 
-Run `DEPLOY_TARGET=cloudflare bun run build`, `node scripts/smoke-cloudflare.mjs` and `DEPLOY_TARGET=cloudflare bun run cf deploy --dry-run` to exercise local Worker routing and bindings and inspect upload size. A real staging rollout still needs its own OAuth, data ownership, analytics and enabled integration checks.
+For the local Worker smoke, use `starter-smoke` mode, which receives synthetic fixture bindings from `cloudflare.config.ts`:
+
+```sh
+DEPLOY_TARGET=cloudflare bun run build --mode starter-smoke
+node scripts/smoke-cloudflare.mjs
+DEPLOY_TARGET=cloudflare bun run cf deploy --dry-run
+```
+
+The smoke script writes a temporary local fixture `.dev.vars.starter-smoke` and removes it on exit. CI runs the same recipe with `CLOUDFLARE_VITE_FORCE_LOCAL=true`. A regular `DEPLOY_TARGET=cloudflare bun run build` is separate: it has no fixture bindings and is the build used for a real rollout. A real staging rollout still needs its own OAuth, data ownership, analytics and enabled integration checks.
 
 Keep secrets in each runtime's environment. Composio, SI-Coder and MSO are optional.
 
@@ -27,13 +35,15 @@ Rust runs as a separate optional service. Configure its private `RUST_API_URL` o
 
 ## Generate a clean project
 
-Use `bun run scaffold site my-app ../my-app` to preview the file additions from committed HEAD. Append `--write` once the preview matches the brief. The destination must be new. Run from the repository root. Commit your work first. The generator reads Git objects and never copies local environment files.
+Use `bun run scaffold site my-app ../my-app` to preview the file additions from committed HEAD. Append `--write` once the preview matches the brief. The destination must be new and is written once; existing paths are rejected and left untouched. Run from the repository root. The generator reads Git objects and never copies local environment files.
 
-| Profile | Installed                            | Local behavior                                                      |
-| ------- | ------------------------------------ | ------------------------------------------------------------------- |
-| site    | SvelteKit and hosting adapters       | Public page without service SDKs                                    |
-| data    | Site and Convex                      | Public build status when linked, private functions require identity |
-| rust    | Site and Axum                        | Health proxy returns 503 until configured                           |
-| demo    | Starter source with all integrations | Original sample branding, integrations disabled until configured    |
+The generator runs `scripts/scaffold.ts` and `scripts/project-blueprint.ts` from the working tree, so both inputs must match the resolved `HEAD` commit. Preview and write reject staged or unstaged changes to those generator inputs with a remediation message before creating the destination; unrelated changes and untracked files are allowed. Commit or restore generator changes before generating so `starter-origin.json` (`source`, `starterVersion`, `generator`, `profile`, `slug`, `installed`, `lastMigration`) describes the exact output. Private environment files or directories and variants (`.env*` except the three example file basenames `.env.example`, `.env.vercel.example` and `.env.convex.example`), `.dev.vars*`, and `.mso` or `.agent` state directories are excluded at any path depth before any profile selection reads files, including reduced `data` and `rust` profiles.
 
-Run `bun install` and commit the new lock in a reduced profile. Demo keeps the source package identity and lock until the branding pass. Review the Worker name, metadata, brand, product version and independent Rust API version. Keep starter-origin.json as a record of source SHA and generator revision. Never regenerate over a product. Generate a sibling copy for upgrades, inspect the diff against the original source and port only reviewed changes. Test rollback by reverting the port on a disposable branch. Keep product assets, configuration and data outside that patch.
+| Profile | Installed                            | Local behavior                                                                                                                                        |
+| ------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| site    | SvelteKit and hosting adapters       | Public page without service SDKs                                                                                                                      |
+| data    | Site and Convex                      | Public build status when linked; the landing page stays 200 with a fixed message when unconfigured or unavailable; private functions require identity |
+| rust    | Site and Axum                        | Health proxy returns 503 until configured, validates the bounded three-field response and returns 502 when upstream fails                             |
+| demo    | Starter source with all integrations | Original sample branding, integrations disabled until configured                                                                                      |
+
+Run `bun install` and commit the new lock in a reduced profile. Demo keeps the source package identity and lock until the branding pass. Review the Worker name, metadata, brand, product version and independent Rust API version. Keep starter-origin.json as a record of source SHA and generator revision; the current generator revision is 2. `bun run test:profiles` checks metadata, preview/write parity, private-file exclusions, overwrite safety, the isolated `data` landing-page behavior and reduced-profile build checks. Never regenerate over a product. Generate a sibling copy for upgrades, inspect the diff against the original source and port only reviewed changes. Test rollback by reverting the port on a disposable branch. Keep product assets, configuration and data outside that patch.
