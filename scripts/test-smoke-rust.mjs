@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
@@ -90,12 +90,13 @@ try {
 	const customBinary = resolve(root, buildRustBinary({ cwd: root }));
 	assert.equal(basename(customBinary), binaryName);
 	assert.ok(existsSync(customBinary));
-	const inTemp = relative(resolve(tempRoot), customBinary);
+	const realCustomBinary = realpathSync(customBinary);
+	const inTemp = relative(realpathSync(tempRoot), realCustomBinary);
 	assert.ok(
 		inTemp && !inTemp.startsWith('..' + sep) && inTemp !== '..' && !isAbsolute(inTemp),
 		`Custom binary ${customBinary} is outside ${tempRoot}`
 	);
-	assert.notEqual(customBinary, defaultBinary);
+	assert.notEqual(realCustomBinary, realpathSync(defaultBinary));
 	await verifyHealth(customBinary);
 
 	console.log(

@@ -65,6 +65,10 @@ function gitBuffer(cwd, ...args) {
 	return execFileSync('git', args, { cwd, env: gitEnv });
 }
 
+function gitPaths(cwd, ...args) {
+	return execFileSync('git', args, { cwd, env: gitEnv }).toString().split('\0').filter(Boolean);
+}
+
 function runScaffold(cwd, ...args) {
 	return execFileSync('bun', ['run', 'scaffold', ...args], {
 		cwd,
@@ -108,12 +112,7 @@ function listFiles(directory, base = directory) {
 function createFixtureRepo() {
 	const directory = join(root, 'generator-fixture');
 	mkdirSync(directory, { recursive: true });
-	const tracked = execFileSync('git', ['-C', repoRoot, 'ls-files', '-z'], {
-		encoding: 'utf8',
-		env: gitEnv
-	})
-		.split('\0')
-		.filter(Boolean);
+	const tracked = gitPaths(repoRoot, 'ls-files', '-z');
 	for (const path of tracked) {
 		const target = join(directory, path);
 		mkdirSync(dirname(target), { recursive: true });
@@ -143,7 +142,7 @@ function createFixtureRepo() {
 		'-m',
 		'fixture baseline'
 	);
-	const committedPaths = git(directory, 'ls-tree', '-r', '--name-only', 'HEAD').split('\n');
+	const committedPaths = gitPaths(directory, 'ls-tree', '-r', '--name-only', '-z', 'HEAD');
 	for (const path of syntheticPrivate)
 		assert.ok(
 			committedPaths.includes(path),
