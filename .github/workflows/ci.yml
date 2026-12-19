@@ -52,6 +52,9 @@ jobs:
       - run: cargo clippy --locked --manifest-path backend/Cargo.toml --all-targets -- -D warnings
       - run: bun run test:api
       - run: bun run check:env
+      - run: bun run test:upgrade
+      - run: bun run test:recovery
+      - run: bun run test:staging:fixture
       - run: bun run verify
       - run: git diff --exit-code -- src/convex/_generated
       - run: bun audit

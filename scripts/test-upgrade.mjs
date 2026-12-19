@@ -16,6 +16,7 @@ import {
 import { devNull, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { exampleEnvs } from './example-envs.mjs';
 
 const cliPath = resolve(fileURLToPath(new URL('./upgrade.mjs', import.meta.url)));
 const root = mkdtempSync(join(tmpdir(), 'starter-upgrade-'));
@@ -190,7 +191,9 @@ function createMainTemplate() {
 	writeFile(repo, '.env.local', 'SECRET=target\n');
 	writeFile(repo, '.mso/state.json', '{"target":true}\n');
 	writeFile(repo, '.agent/state.json', '{"target":true}\n');
-	writeFile(repo, '.env.example', 'EXAMPLE=target\n');
+	for (const path of exampleEnvs) writeFile(repo, path, 'EXAMPLE=target\n');
+	for (const path of ['nested/.env.example', '.dev.vars.local', '.env.private/bun.lock'])
+		writeFile(repo, path, 'PRIVATE_FIXTURE=excluded\n');
 	const target = commitAll(repo, 'target baseline');
 	return { repo, source, target, sourceFiles };
 }
@@ -331,7 +334,7 @@ try {
 			'docs/guide.md',
 			'docs/code-map.md',
 			'.github/workflows/ci.yml',
-			'.env.example'
+			...exampleEnvs
 		]) {
 			assert.equal(entries.get(path)?.classification, 'custom', path);
 			assert.equal(entries.get(path)?.patchable, false, path);
@@ -354,6 +357,9 @@ try {
 			assert.equal(entries.get(path)?.classification, 'lockfile', path);
 		for (const path of [
 			'.github/other.yml',
+			'nested/.env.example',
+			'.dev.vars.local',
+			'.env.private/bun.lock',
 			'.env.local',
 			'.mso/state.json',
 			'.agent/state.json',
@@ -444,6 +450,7 @@ try {
 		const entries = byPath(report);
 		assert.equal(report.scope.mode, 'reduced');
 		assert.deepEqual([...entries.keys()].sort(), [
+			'.env.example',
 			'.github/workflows/ci.yml',
 			'AGENTS.md',
 			'README.md',
@@ -458,6 +465,9 @@ try {
 			'src/routes/+page.svelte',
 			'src/routes/api/csp-report/+server.ts'
 		]);
+		assert.equal(entries.get('.env.example')?.classification, 'custom');
+		assert.equal(entries.get('.env.example')?.generatedPath, true);
+		assert.equal(entries.get('.env.example')?.patchable, false);
 		assert.equal(entries.get('src/hooks.server.ts')?.classification, 'safe');
 		assert.equal(entries.get('src/lib/version.ts')?.classification, 'safe');
 		assert.equal(entries.get('src/lib/server/observability/index.ts')?.classification, 'safe');
@@ -593,6 +603,7 @@ try {
 		assert.match(text, /diff --git a\/src\/hooks\.server\.ts b\/src\/hooks\.server\.ts/);
 		assert.match(text, /diff --git a\/src\/lib\/new\.ts b\/src\/lib\/new\.ts/);
 		for (const forbidden of [
+			...exampleEnvs,
 			'src/lib/conflict.ts',
 			'bun.lock',
 			'backend/Cargo.lock',
