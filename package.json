@@ -36,6 +36,7 @@
 		"assets:generate": "bun scripts/assets.ts generate",
 		"assets:check": "bun scripts/assets.ts check",
 		"assets:prompts": "bun scripts/assets.ts prompts",
+		"check:env": "vitest run tests/environment.test.ts --maxWorkers=1",
 		"test:unit": "vitest run",
 		"test:e2e": "playwright test",
 		"test:dev": "playwright test --config playwright.dev.config.ts",

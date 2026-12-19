@@ -11,6 +11,21 @@ A clean clone runs without credentials. Each example lists value formats and the
 The provider examples are references for separate dashboards. Store credentials as
 private environment variables. `PUBLIC_` values are visible in the browser.
 
+## Platform examples
+
+Use the web example as a list of settings to choose from. Set each value once in its intended process.
+Examples contain disabled defaults and deliberately invalid credential formats in comments.
+Run `bun run check:env` to check the templates without making requests to providers.
+
+- [Node and Docker](../.env.node.example) describe the web process. [Axum](../.env.rust.example) runs independently.
+- [Worker development](../.dev.vars.example) and [Cloudflare builds](../.env.cloudflare.example) require matching bindings in `cloudflare.config.ts`. Never bind a deployment key.
+- The [CI reference](../.env.ci.example) uses local fixtures and dry runs.
+- For linked Convex builds, choose exactly one of [Vercel Preview](../.env.preview.example), [dedicated staging](../.env.staging.example) and [Cloudflare production](../.env.production.example). Enter its settings on the build host. Leave the provider-managed variables alone. See [deployment](deployment.md).
+- For Google OIDC or WorkOS register `/auth/callback` on the exact site origin. Better Auth uses `/api/auth/callback/google`. Only the matching client ID belongs in Convex. See [authentication](auth.md).
+- Enter provider keys in `/apps/assistant` for each session. Keep actual keys out of model JSON, MCP server lists, and public variables. See [AI and MCP](ai-mcp.md).
+
+The demo generator includes the full example set. The site, data and Rust profiles generate a minimal `.env.example` matching their runtime schema.
+
 ## Public settings
 
 | Setting                           | Default            | Actual consumer                                                                                                                                    |

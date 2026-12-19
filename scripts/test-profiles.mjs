@@ -28,7 +28,23 @@ const profileCapabilities = {
 	rust: { convex: false, storage: false, analytics: false, rust: true, demo: false },
 	demo: { convex: true, storage: false, analytics: true, rust: true, demo: true }
 };
+const demoExamples = [
+	'.env.example',
+	'.env.vercel.example',
+	'.env.convex.example',
+	'.env.node.example',
+	'.env.rust.example',
+	'.env.cloudflare.example',
+	'.dev.vars.example',
+	'.env.ci.example',
+	'.env.preview.example',
+	'.env.staging.example',
+	'.env.production.example'
+];
 const syntheticPrivate = [
+	'.env.local.example',
+	'nested/.env.example',
+	'nested/.dev.vars.example',
 	'.env',
 	'.env.local',
 	'.env.production',
@@ -161,9 +177,7 @@ function testGeneratorFixture() {
 	for (const path of syntheticPrivate)
 		assert.ok(!demoPreview.includes(path), `demo preview included ${path}`);
 	for (const path of [
-		'.env.example',
-		'.env.vercel.example',
-		'.env.convex.example',
+		...demoExamples,
 		'src/env.ts',
 		'package.json',
 		'bun.lock',
@@ -639,12 +653,15 @@ try {
 				pkg.version
 			);
 			assert.match(readFileSync(join(first, 'backend/Cargo.toml'), 'utf8'), /version = "1\.0\.0"/);
-			for (const path of ['.env.example', '.env.vercel.example', '.env.convex.example'])
-				assert.ok(paths.includes(path), `demo missed ${path}`);
+			for (const path of demoExamples) assert.ok(paths.includes(path), `demo missed ${path}`);
 		} else {
 			assert(!existsSync(join(first, 'src/routes/apps')));
 			assert.equal(existsSync(join(first, 'backend')), profile === 'rust');
 			assert.equal(existsSync(join(first, 'src/convex')), profile === 'data');
+			const example = readFileSync(join(first, '.env.example'), 'utf8');
+			const keys = [...example.matchAll(/^([A-Z_]+)=/gm)].map((match) => match[1]);
+			const expected = { site: [], data: ['PUBLIC_CONVEX_URL'], rust: ['RUST_API_URL'] };
+			assert.deepEqual(keys, expected[profile]);
 			const reducedPkg = JSON.parse(readFileSync(join(first, 'package.json'), 'utf8'));
 			assert.equal(reducedPkg.name, 'fixture');
 			assert.equal(reducedPkg.version, '0.1.0');
