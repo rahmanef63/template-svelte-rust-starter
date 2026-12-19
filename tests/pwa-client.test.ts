@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import {
 	PwaController,
 	isEditableChangeDirty,
@@ -1445,7 +1445,7 @@ test('stale peer dirty entries expire and resume resynchronises dirty state', as
 		dirty: true
 	});
 	expect(tabB.controller.activateUpdate()).toBe('blocked-unsaved');
-	now += 30_001;
+	now += 90_001;
 	bus.sent.length = 0;
 	tabB.documentTarget.dispatch('visibilitychange', { target: { visibilityState: 'visible' } });
 	expect(
@@ -1509,4 +1509,101 @@ test('guard handles are owner-scoped, idempotent and release on unmount cleanup'
 	first.release();
 	expect(notifications).toBe(beforeRelease);
 	unsubscribe();
+});
+
+test('busy starts immediately block reload-ready updates and clear again on release', () => {
+	let state = createInitialPwaState({ enabled: true, browser: true, supported: true });
+	state = reducePwaState(state, { type: 'UPDATE_WAITING' });
+	state = reducePwaState(state, { type: 'ACTIVATE_REQUESTED' });
+	state = reducePwaState(state, { type: 'UPDATE_ACTIVATED', version: 'build-2' });
+	expect(state.needsReload).toBe(true);
+	expect(selectUpdateToast(state)?.kind).toBe('reload-ready');
+	const busy = reducePwaState(state, { type: 'BUSY_CHANGED', busy: true });
+	expect(busy.busy).toBe(true);
+	expect(busy.unsavedBlocked).toBe(true);
+	expect(selectUpdateToast(busy)).toMatchObject({
+		kind: 'busy',
+		canReload: false
+	});
+	const released = reducePwaState(busy, { type: 'BUSY_CHANGED', busy: false });
+	expect(released.unsavedBlocked).toBe(false);
+	expect(selectUpdateToast(released)?.kind).toBe('reload-ready');
+});
+
+test('live dirty tab heartbeat keeps a clean tab blocked past the peer TTL', async () => {
+	vi.useFakeTimers();
+	const bus = createChannelBus();
+	const waiting = createFakeWorker();
+	let now = 1700000000000;
+	const tabA = createHarness({
+		registration: createFakeRegistration({ waiting }),
+		bus,
+		tabId: 'tab-a',
+		now: () => now
+	});
+	const tabB = createHarness({
+		registration: createFakeRegistration({ waiting }),
+		bus,
+		tabId: 'tab-b',
+		now: () => now
+	});
+	try {
+		tabA.controller.start();
+		tabB.controller.start();
+		await flush();
+		const input = { tagName: 'INPUT', type: 'text', value: 'draft', defaultValue: '' };
+		tabA.documentTarget.dispatch('input', { target: input });
+		expect(tabB.controller.activateUpdate()).toBe('blocked-unsaved');
+		for (let step = 0; step < 10; step += 1) {
+			now += 10_000;
+			await vi.advanceTimersByTimeAsync(10_000);
+		}
+		expect(tabB.controller.activateUpdate()).toBe('blocked-unsaved');
+		expect(waiting.posted).toHaveLength(0);
+		input.value = '';
+		tabA.documentTarget.dispatch('input', { target: input });
+		expect(tabB.controller.getState().unsavedBlocked).toBe(false);
+		expect(tabB.controller.activateUpdate()).toBe('sent');
+	} finally {
+		tabA.controller.stop();
+		tabB.controller.stop();
+		vi.useRealTimers();
+	}
+});
+
+test('dirty-query prunes detached targets before advertising peer dirty state', async () => {
+	const bus = createChannelBus();
+	const waiting = createFakeWorker();
+	const tabA = createHarness({
+		registration: createFakeRegistration({ waiting }),
+		bus,
+		tabId: 'tab-a'
+	});
+	tabA.controller.start();
+	await flush();
+	const field = {
+		tagName: 'INPUT',
+		type: 'text',
+		value: 'draft',
+		defaultValue: '',
+		isConnected: true
+	};
+	tabA.documentTarget.dispatch('input', { target: field });
+	expect(tabA.controller.getState().dirty).toBe(true);
+	field.isConnected = false;
+	bus.sent.length = 0;
+	tabA.controller.handleChannelMessage({
+		type: 'dirty-query',
+		tabId: 'tab-b',
+		at: 1
+	});
+	expect(tabA.controller.getState().dirty).toBe(false);
+	const reply = bus.sent.find(
+		(message) =>
+			typeof message === 'object' &&
+			message !== null &&
+			(message as { type?: string }).type === 'dirty-state'
+	) as { dirty?: boolean } | undefined;
+	expect(reply?.dirty).toBe(false);
+	tabA.controller.stop();
 });

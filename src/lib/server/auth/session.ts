@@ -132,20 +132,41 @@ export function clearSession(event: AuthEvent, config: AuthConfig) {
 	event.cookies.delete(cookieName(config, 'transaction'), cookieOptions(config));
 }
 
+async function readStoredRecord(
+	event: AuthEvent,
+	config: AuthConfig
+): Promise<SessionRecord | null> {
+	const raw = event.cookies.get(cookieName(config, 'session'));
+	if (!raw) return null;
+	const parsed = recordSchema.safeParse(await unseal(config, 'session', raw));
+	return parsed.success ? parsed.data : null;
+}
+
+/**
+ * Reads only the current cookie identity without refreshing tokens or mutating
+ * cookies, so /auth/token can reject a cross-account expectation before any
+ * provider refresh touches the wrong session.
+ */
+export async function readConvexIdentity(event: AuthEvent): Promise<string | null> {
+	const config = authConfiguration();
+	if (!config.enabled || config.profile === 'better-auth') return null;
+	const record = await readStoredRecord(event, config);
+	if (!record || record.expiresAt <= Math.floor(Date.now() / 1000)) return null;
+	return tokenIdentifierFor(config, record.subject);
+}
+
 async function readRecord(
 	event: AuthEvent,
 	forceRefreshToken = false
 ): Promise<SessionRecord | null> {
 	const config = authConfiguration();
 	if (!config.enabled) return null;
-	const raw = event.cookies.get(cookieName(config, 'session'));
-	if (!raw) return null;
-	const parsed = recordSchema.safeParse(await unseal(config, 'session', raw));
-	if (!parsed.success) {
-		clearSession(event, config);
+	const stored = await readStoredRecord(event, config);
+	if (!stored) {
+		if (event.cookies.get(cookieName(config, 'session'))) clearSession(event, config);
 		return null;
 	}
-	let record = parsed.data;
+	let record = stored;
 	const now = Math.floor(Date.now() / 1000);
 	if (record.expiresAt <= now) {
 		clearSession(event, config);

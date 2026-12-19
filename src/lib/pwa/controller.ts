@@ -28,7 +28,8 @@ import { createInitialPwaState, reducePwaState, type PwaEvent, type PwaState } f
 import type { PwaListenerTarget, PwaRuntime } from './runtime.ts';
 import type { PwaGuard } from './guard.ts';
 
-const PEER_DIRTY_TTL_MS = 30_000;
+const PEER_DIRTY_TTL_MS = 90_000;
+const PEER_DIRTY_HEARTBEAT_MS = 10_000;
 
 export interface InstallPromptEventLike {
 	preventDefault?: () => void;
@@ -235,6 +236,7 @@ export class PwaController {
 	private composingTargets = new Set<object>();
 	private externalDirty = false;
 	private peerDirtyTabs = new Map<string, number>();
+	private dirtyHeartbeat: ReturnType<typeof setInterval> | null = null;
 	private session = 0;
 	private cleanupFns: Array<() => void> = [];
 	private subscribers = new Set<(state: PwaState) => void>();
@@ -295,6 +297,7 @@ export class PwaController {
 			this.cleanupFns.push(unsubscribe);
 			this.syncGuard();
 		}
+		this.updateDirtyHeartbeat();
 		this.dispatch({ type: 'REGISTER_START' });
 		const serviceWorker = this.runtime.serviceWorker;
 		if (!serviceWorker) {
@@ -326,6 +329,7 @@ export class PwaController {
 		if (!this.started) return;
 		this.started = false;
 		this.session += 1;
+		this.stopDirtyHeartbeat();
 		if (this.state.dirty) this.broadcast({ type: 'dirty-state', dirty: false });
 		for (const cleanup of this.cleanupFns.splice(0)) {
 			try {
@@ -683,7 +687,35 @@ export class PwaController {
 		this.dispatch({ type: 'DIRTY_CHANGED', dirty });
 		if (this.state.dirty !== wasDirty) {
 			this.broadcast({ type: 'dirty-state', dirty: this.state.dirty });
+			this.updateDirtyHeartbeat();
 		}
+	}
+
+	private updateDirtyHeartbeat(): void {
+		if (this.state.dirty && this.started) this.startDirtyHeartbeat();
+		else this.stopDirtyHeartbeat();
+	}
+
+	private startDirtyHeartbeat(): void {
+		if (this.dirtyHeartbeat !== null || typeof setInterval !== 'function') return;
+		const timer = setInterval(() => {
+			if (!this.started || !this.state.dirty) {
+				this.stopDirtyHeartbeat();
+				return;
+			}
+			this.pruneDirtyTargets();
+			if (!this.state.dirty) return;
+			this.broadcast({ type: 'dirty-state', dirty: true });
+		}, PEER_DIRTY_HEARTBEAT_MS);
+		const handle = timer as unknown as { unref?: () => void };
+		handle.unref?.();
+		this.dirtyHeartbeat = timer;
+	}
+
+	private stopDirtyHeartbeat(): void {
+		if (this.dirtyHeartbeat === null) return;
+		clearInterval(this.dirtyHeartbeat);
+		this.dirtyHeartbeat = null;
 	}
 
 	setDirty(dirty: boolean): void {
@@ -704,6 +736,18 @@ export class PwaController {
 		const next = busy === true;
 		if (this.state.busy === next) return;
 		this.dispatch({ type: 'BUSY_CHANGED', busy: next });
+		if (
+			!next &&
+			this.peerDirtyTabs.size > 0 &&
+			!this.state.unsavedBlocked &&
+			!this.state.dirty &&
+			!this.state.activating
+		) {
+			this.prunePeerDirtyTabs();
+			if (this.peerDirtyTabs.size > 0) {
+				this.dispatch({ type: 'ACTIVATE_BLOCKED_UNSAVED' });
+			}
+		}
 	}
 
 	private syncGuard(): void {
@@ -765,7 +809,12 @@ export class PwaController {
 		const persisted = Boolean(
 			event && typeof event === 'object' && (event as { persisted?: unknown }).persisted === true
 		);
-		if (this.state.dirty && !persisted) this.broadcast({ type: 'dirty-state', dirty: false });
+		if (!persisted) {
+			if (this.state.dirty) this.broadcast({ type: 'dirty-state', dirty: false });
+			this.stopDirtyHeartbeat();
+		} else if (this.state.dirty) {
+			this.updateDirtyHeartbeat();
+		}
 	}
 
 	private handlePageShow(event: unknown): void {
@@ -788,6 +837,7 @@ export class PwaController {
 		if (!this.state.enabled) return;
 		this.pruneDirtyTargets();
 		this.prunePeerDirtyTabs();
+		this.updateDirtyHeartbeat();
 		this.handleOnlineChange(detectOnline(this.runtime.navigator));
 		this.handleStandaloneChange(detectStandalone(this.runtime.navigator, this.runtime.media));
 		const waiting = this.registration?.waiting ?? null;
@@ -950,6 +1000,7 @@ export class PwaController {
 				}
 				return;
 			case 'dirty-query':
+				this.pruneDirtyTargets();
 				this.broadcast({ type: 'dirty-state', dirty: this.state.dirty });
 				return;
 		}

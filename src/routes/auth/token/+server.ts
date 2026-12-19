@@ -1,6 +1,10 @@
 import { error } from '@sveltejs/kit';
 import { readJsonBody, requireAppOrigin } from '#lib/server/access.ts';
-import { configuredAuth, getConvexAuthSnapshot } from '#lib/server/auth/session.ts';
+import {
+	configuredAuth,
+	getConvexAuthSnapshot,
+	readConvexIdentity
+} from '#lib/server/auth/session.ts';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async (event) => {
@@ -26,6 +30,15 @@ export const POST: RequestHandler = async (event) => {
 		'expectedTokenIdentifier' in body && typeof body.expectedTokenIdentifier === 'string'
 			? body.expectedTokenIdentifier
 			: null;
+	if (expectedTokenIdentifier !== null) {
+		const observedIdentity = await readConvexIdentity(event);
+		if (observedIdentity !== null && observedIdentity !== expectedTokenIdentifier) {
+			return Response.json(
+				{ error: 'session-mismatch' },
+				{ status: 409, headers: { 'cache-control': 'no-store', pragma: 'no-cache' } }
+			);
+		}
+	}
 	const snapshot = await getConvexAuthSnapshot(event, { forceRefreshToken });
 	if (
 		snapshot &&

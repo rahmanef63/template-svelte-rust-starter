@@ -187,15 +187,17 @@ export function reducePwaState(state: PwaState, event: PwaEvent): PwaState {
 			};
 		case 'BUSY_CHANGED':
 			if (state.busy === event.busy) return state;
+			if (event.busy) {
+				return {
+					...state,
+					busy: true,
+					unsavedBlocked: state.unsavedBlocked || state.needsReload
+				};
+			}
 			return {
 				...state,
-				busy: event.busy,
-				unsavedBlocked:
-					state.unsavedBlocked && (event.busy || state.dirty) && !state.activating
-						? true
-						: !event.busy && !state.dirty && !state.activating
-							? false
-							: state.unsavedBlocked
+				busy: false,
+				unsavedBlocked: state.dirty || state.activating ? state.unsavedBlocked : false
 			};
 		case 'ONLINE_CHANGED':
 			if (state.online === event.online) return state;

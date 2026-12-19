@@ -254,6 +254,18 @@ describe('notes unsaved changes and failed deletes', () => {
 		expect(flow.shouldWarnBeforeLeave()).toBe(false);
 	});
 
+	it('bumps its reactive version when startEdit changes only the baseline', () => {
+		const { state, flow } = setup();
+		state.body = 'Existing note body';
+		expect(flow.isDirty()).toBe(true);
+		expect(flow.startEdit('note-a', 'Existing note body')).toBe(true);
+		expect(flow.isDirty()).toBe(false);
+		expect(state.version).toBe(1);
+		expect(flow.shouldWarnBeforeLeave()).toBe(false);
+		flow.cancelEdit();
+		expect(state.version).toBe(0);
+	});
+
 	it('does not optimistically clear drafts on failed delete and resets only the deleted edited note', async () => {
 		const { state, remove, confirmDelete, flow } = setup();
 		const pendingDelete = deferred<null>();

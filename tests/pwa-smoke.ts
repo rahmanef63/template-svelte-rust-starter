@@ -904,8 +904,31 @@ export async function runEnabledPwaSmoke(options: EnabledPwaSmokeOptions): Promi
 			async () => {
 				const firstInput = page.getByLabel('Workspace name');
 				await firstInput.waitFor({ state: 'visible', timeout: 5000 });
+				await tab2.evaluate((channelName) => {
+					const win = window as unknown as {
+						__pwaDirtySeen?: boolean;
+						__pwaDirtyChannel?: BroadcastChannel;
+					};
+					win.__pwaDirtySeen = false;
+					const channel = new BroadcastChannel(channelName);
+					channel.addEventListener('message', (event) => {
+						const data = event.data as { type?: unknown; dirty?: unknown } | null;
+						if (data && data.type === 'dirty-state' && data.dirty === true) {
+							win.__pwaDirtySeen = true;
+						}
+					});
+					win.__pwaDirtyChannel = channel;
+				}, `${PWA_APP_ID}:pwa`);
 				await firstInput.fill('Draft in the first tab');
-				await tab2.waitForTimeout(400);
+				await tab2.waitForFunction(
+					() => (window as unknown as { __pwaDirtySeen?: boolean }).__pwaDirtySeen === true,
+					undefined,
+					{ timeout: 5000 }
+				);
+				await tab2.evaluate(() => {
+					const win = window as unknown as { __pwaDirtyChannel?: BroadcastChannel };
+					win.__pwaDirtyChannel?.close();
+				});
 				const navBefore = tab2Navigations;
 				await tab2Reload.click();
 				try {

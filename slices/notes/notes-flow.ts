@@ -8,6 +8,8 @@ export type NotesState = {
 	pending: boolean;
 	failure: string;
 	message: string;
+	/** Reactive revision bumped when the edit baseline changes. */
+	version: number;
 };
 
 export type NotesMutations = {
@@ -27,7 +29,7 @@ export const NOTE_GENERIC_FAILURE =
 export const NOTE_UNSAVED_WARNING = 'Discard unsaved note changes?';
 
 export function initialNotesState(): NotesState {
-	return { body: '', editing: null, pending: false, failure: '', message: '' };
+	return { body: '', editing: null, pending: false, failure: '', message: '', version: 0 };
 }
 
 export function noteFailureMessage(cause: unknown): string {
@@ -51,6 +53,7 @@ export function createNotesFlow({
 		state.pending = false;
 		state.failure = '';
 		state.message = '';
+		state.version = 0;
 		baseline = '';
 	}
 
@@ -76,6 +79,7 @@ export function createNotesFlow({
 		state.failure = '';
 		state.message = '';
 		baseline = body;
+		state.version += 1;
 		return true;
 	}
 
@@ -85,6 +89,8 @@ export function createNotesFlow({
 	}
 
 	function isDirty() {
+		// Reading version makes baseline-only changes reactive for Svelte effects.
+		void state.version;
 		return state.body !== baseline;
 	}
 
