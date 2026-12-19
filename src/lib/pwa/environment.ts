@@ -221,10 +221,18 @@ export type PwaChannelMessage =
 	| { type: 'update-activating'; tabId: string; at: number }
 	| { type: 'update-activated'; tabId: string; at: number; version: string }
 	| { type: 'activation-blocked'; tabId: string; at: number }
-	| { type: 'update-dismissed'; tabId: string; at: number };
+	| { type: 'update-dismissed'; tabId: string; at: number }
+	| { type: 'dirty-state'; tabId: string; at: number; dirty: boolean }
+	| { type: 'dirty-query'; tabId: string; at: number };
 
 export type PwaChannelDraft =
-	| { type: Exclude<PwaChannelMessage['type'], 'update-activated'> }
+	| { type: 'update-available' }
+	| { type: 'activate-request' }
+	| { type: 'update-activating' }
+	| { type: 'activation-blocked' }
+	| { type: 'update-dismissed' }
+	| { type: 'dirty-query' }
+	| { type: 'dirty-state'; dirty: boolean }
 	| { type: 'update-activated'; version: string };
 
 const CHANNEL_MESSAGE_TYPES = new Set<string>([
@@ -233,7 +241,9 @@ const CHANNEL_MESSAGE_TYPES = new Set<string>([
 	'update-activating',
 	'update-activated',
 	'activation-blocked',
-	'update-dismissed'
+	'update-dismissed',
+	'dirty-state',
+	'dirty-query'
 ]);
 
 export function parsePwaChannelMessage(value: unknown): PwaChannelMessage | null {
@@ -260,6 +270,11 @@ export function parsePwaChannelMessage(value: unknown): PwaChannelMessage | null
 			return { type, tabId, at };
 		case 'update-activated':
 			return { type, tabId, at, version: sanitizePwaToken(record.version) };
+		case 'dirty-state':
+			if (typeof record.dirty !== 'boolean') return null;
+			return { type, tabId, at, dirty: record.dirty };
+		case 'dirty-query':
+			return { type, tabId, at };
 		default:
 			return null;
 	}

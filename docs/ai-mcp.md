@@ -158,10 +158,14 @@ Mutating tool executions (`write`) use the audit and idempotency boundary:
   memory sink also defensively strips unknown fields. A failing audit sink fails closed
   before submission and cancels the pending ledger entry.
 - The execution key is a SHA-256 digest of the principal ID, connection alias, tool and
-  canonical JSON arguments. Only the digest is stored. The ledger transitions from
-  `submitted` to `succeeded` or `uncertain`. Repeating the same call returns `conflict`
-  while in progress, `duplicate` after success, and `uncertain` after a failed, errored
-  or aborted submission. These map to HTTP 409 and never trigger a remote retry.
+  canonical JSON arguments. Only the digest is stored. Arguments are validated before
+  claim (plain object, bounded serialized size and depth, JSON values only) so invalid or
+  oversized input returns 400 without touching the remote or ledger. The write claim is
+  taken before remote connect/discovery, so parallel identical writes (`conflict`),
+  successful duplicates (`duplicate`) and `uncertain` replays return HTTP 409 even when
+  the remote is unavailable, without another discovery or remote contact. The ledger
+  transitions from `submitted` to `succeeded` or `uncertain`; no outcome ever triggers an
+  automatic remote retry.
 - Aborting before `tools/call` cancels the pending record and returns 408 with nothing
   sent. Aborting or failing after the call may mean the remote action completed; the
   record stays `uncertain` and future identical calls are rejected until the product

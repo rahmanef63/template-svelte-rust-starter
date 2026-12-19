@@ -100,6 +100,25 @@
 	}
 }
 
+/* Editable control type scale. Lives in the components layer so explicit
+   utility/custom sizes on a control still win; mobile and coarse-pointer
+   viewports keep at least 16px to avoid browser focus zoom. */
+@layer components {
+	.control-text {
+		font-size: 1rem;
+	}
+	@media (min-width: 48rem) and (pointer: fine) {
+		.control-text {
+			font-size: 0.875rem;
+		}
+	}
+	@media (max-width: 47.999rem), (pointer: coarse) {
+		.control-text {
+			font-size: max(16px, 1rem);
+		}
+	}
+}
+
 @layer components {
 	.app-shell {
 		overscroll-behavior: none;

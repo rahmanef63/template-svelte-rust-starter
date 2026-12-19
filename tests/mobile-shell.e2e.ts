@@ -3,6 +3,125 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 const dockName = 'Mobile app dock';
 const dockLabels = ['Dashboard', 'Live data', 'Private notes', 'Assistant', 'Settings'];
 
+type SyntheticViewportState = {
+	height: number;
+	width: number;
+	offsetTop: number;
+	offsetLeft: number;
+	scale: number;
+};
+
+type SyntheticViewportProbe = {
+	target: EventTarget;
+	state: SyntheticViewportState;
+	counts: { resize: number; scroll: number };
+};
+
+async function installSyntheticVisualViewport(page: Page) {
+	await page.addInitScript(() => {
+		const target = new EventTarget();
+		const state = {
+			height: window.innerHeight,
+			width: window.innerWidth,
+			offsetTop: 0,
+			offsetLeft: 0,
+			scale: 1
+		};
+		const counts = { resize: 0, scroll: 0 };
+		const listeners = new Map<'resize' | 'scroll', Set<EventListener>>();
+		const nativeAdd = target.addEventListener.bind(target);
+		const nativeRemove = target.removeEventListener.bind(target);
+		target.addEventListener = ((
+			type: string,
+			listener: EventListenerOrEventListenerObject | null,
+			options?: AddEventListenerOptions | boolean
+		) => {
+			if ((type === 'resize' || type === 'scroll') && typeof listener === 'function') {
+				const set = listeners.get(type) ?? new Set<EventListener>();
+				set.add(listener as EventListener);
+				listeners.set(type, set);
+				counts[type] = set.size;
+			}
+			nativeAdd(type, listener, options);
+		}) as typeof target.addEventListener;
+		target.removeEventListener = ((
+			type: string,
+			listener: EventListenerOrEventListenerObject | null,
+			options?: EventListenerOptions | boolean
+		) => {
+			if ((type === 'resize' || type === 'scroll') && typeof listener === 'function') {
+				const set = listeners.get(type);
+				if (set?.delete(listener as EventListener)) counts[type] = set.size;
+			}
+			nativeRemove(type, listener, options);
+		}) as typeof target.removeEventListener;
+		for (const key of ['height', 'width', 'offsetTop', 'offsetLeft', 'scale'] as const) {
+			Object.defineProperty(target, key, { configurable: true, get: () => state[key] });
+		}
+		Object.defineProperty(window, 'visualViewport', { configurable: true, get: () => target });
+		Object.defineProperty(window, '__q02Viewport', {
+			configurable: true,
+			value: { target, state, counts }
+		});
+	});
+}
+
+async function updateSyntheticViewport(
+	page: Page,
+	update: Partial<SyntheticViewportState>,
+	event: 'resize' | 'scroll' | 'window-resize' | 'orientationchange' = 'resize'
+) {
+	await page.evaluate(
+		({ update, event }) => {
+			const probe = (window as unknown as { __q02Viewport: SyntheticViewportProbe }).__q02Viewport;
+			Object.assign(probe.state, update);
+			if (event === 'window-resize') window.dispatchEvent(new Event('resize'));
+			else if (event === 'orientationchange') window.dispatchEvent(new Event('orientationchange'));
+			else probe.target.dispatchEvent(new Event(event));
+		},
+		{ update, event }
+	);
+}
+
+async function syntheticViewportCounts(page: Page) {
+	return page.evaluate(() => {
+		const probe = (window as unknown as { __q02Viewport?: SyntheticViewportProbe }).__q02Viewport;
+		return probe ? { ...probe.counts } : null;
+	});
+}
+
+async function shellGeometry(page: Page) {
+	return page.evaluate(() => {
+		const shell = document.querySelector<HTMLElement>('.app-shell');
+		const dock = document.querySelector<HTMLElement>('nav[aria-label="Mobile app dock"]');
+		const scroll = document.querySelector<HTMLElement>('[data-app-scroll]');
+		const html = document.documentElement;
+		if (!shell || !dock || !scroll) throw new Error('App shell regions are missing');
+		const shellRect = shell.getBoundingClientRect();
+		const dockRect = dock.getBoundingClientRect();
+		const scrollRect = scroll.getBoundingClientRect();
+		return {
+			shellTop: shellRect.top,
+			shellHeight: shellRect.height,
+			shellInlineHeight: shell.style.height,
+			shellTransform: shell.style.transform,
+			dockTop: dockRect.top,
+			dockBottom: dockRect.bottom,
+			dockLeft: dockRect.left,
+			dockRight: dockRect.right,
+			scrollClientHeight: scroll.clientHeight,
+			scrollBottom: scrollRect.bottom,
+			scrollOverflowX: scroll.scrollWidth - scroll.clientWidth,
+			innerWidth: window.innerWidth,
+			innerHeight: window.innerHeight,
+			documentHeight: html.scrollHeight,
+			documentClientHeight: html.clientHeight,
+			documentScrollWidth: html.scrollWidth,
+			documentClientWidth: html.clientWidth
+		};
+	});
+}
+
 function isMobileProject(testInfo: TestInfo) {
 	return testInfo.project.name.includes('mobile');
 }
@@ -310,4 +429,230 @@ test('320px shell has no horizontal overflow and keeps touch targets usable', as
 	expect(triggerBox!.width).toBeGreaterThanOrEqual(44);
 	expect(triggerBox!.height).toBeGreaterThanOrEqual(44);
 	await expect(page.getByRole('navigation', { name: 'Feature breadcrumb' })).toBeVisible();
+});
+
+test('shell follows keyboard-like visual viewport shrink and restores dvh', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await installSyntheticVisualViewport(page);
+	await gotoApp(page, '/apps/dashboard');
+	const shell = page.locator('.app-shell');
+	const dock = page.getByRole('navigation', { name: dockName });
+
+	const initial = await shellGeometry(page);
+	expect(initial.shellInlineHeight).toBe('');
+	expect(initial.shellHeight).toBeLessThanOrEqual(initial.innerHeight + 1);
+	expect(initial.dockBottom).toBeLessThanOrEqual(initial.innerHeight + 1);
+
+	await updateSyntheticViewport(page, { height: 420 });
+	await expect.poll(() => shell.evaluate((node) => node.getBoundingClientRect().height)).toBe(420);
+	const shrunk = await shellGeometry(page);
+	expect(shrunk.shellInlineHeight).toBe('420px');
+	expect(shrunk.scrollClientHeight).toBeLessThan(initial.scrollClientHeight);
+	expect(shrunk.dockBottom).toBeLessThanOrEqual(421);
+	expect(shrunk.scrollBottom).toBeLessThanOrEqual(421);
+	await expect(dock).toBeVisible();
+
+	const clearance = await page.evaluate(() => {
+		const scroll = document.querySelector<HTMLElement>('[data-app-scroll]');
+		const dock = document.querySelector<HTMLElement>('nav[aria-label="Mobile app dock"]');
+		if (!scroll || !dock) throw new Error('App shell regions are missing');
+		scroll.scrollTop = scroll.scrollHeight;
+		const content = scroll.querySelector<HTMLElement>(':scope > div:not([hidden])');
+		return {
+			scrollTop: scroll.scrollTop,
+			contentBottom: content?.getBoundingClientRect().bottom ?? null,
+			dockTop: dock.getBoundingClientRect().top
+		};
+	});
+	expect(clearance.scrollTop).toBeGreaterThan(0);
+	expect(clearance.contentBottom).not.toBeNull();
+	expect(clearance.contentBottom!).toBeLessThanOrEqual(clearance.dockTop + 1);
+
+	await updateSyntheticViewport(page, { height: 300, scale: 2 });
+	await expect.poll(() => shell.evaluate((node) => (node as HTMLElement).style.height)).toBe('');
+	const zoomed = await shellGeometry(page);
+	expect(zoomed.shellHeight).toBeLessThanOrEqual(zoomed.innerHeight + 1);
+	expect(zoomed.shellTransform).toBe('');
+	expect(zoomed.dockBottom).toBeLessThanOrEqual(zoomed.innerHeight + 1);
+
+	await updateSyntheticViewport(page, { height: 420, scale: 1 });
+	await expect.poll(() => shell.evaluate((node) => node.getBoundingClientRect().height)).toBe(420);
+
+	await updateSyntheticViewport(page, { offsetTop: 48 }, 'scroll');
+	await expect.poll(() => shell.evaluate((node) => node.getBoundingClientRect().top)).toBe(48);
+	const shifted = await shellGeometry(page);
+	expect(shifted.shellHeight).toBe(420);
+	expect(shifted.dockBottom).toBeLessThanOrEqual(48 + 420 + 1);
+
+	await updateSyntheticViewport(page, { height: 844, offsetTop: 0, scale: 1 });
+	await expect.poll(() => shell.evaluate((node) => (node as HTMLElement).style.height)).toBe('');
+	const restored = await shellGeometry(page);
+	expect(restored.shellTop).toBe(0);
+	expect(restored.shellHeight).toBeLessThanOrEqual(restored.innerHeight + 1);
+	expect(restored.dockBottom).toBeLessThanOrEqual(restored.innerHeight + 1);
+	expect(restored.scrollOverflowX).toBeLessThanOrEqual(1);
+});
+
+test('rotation keeps shell, dock and scroll region inside the new viewport', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await installSyntheticVisualViewport(page);
+	await gotoApp(page, '/apps/dashboard');
+	const shell = page.locator('.app-shell');
+	const scroll = page.locator('[data-app-scroll]');
+
+	await page.setViewportSize({ width: 844, height: 390 });
+	await updateSyntheticViewport(page, { width: 844, height: 390 }, 'window-resize');
+	await expect.poll(() => shell.evaluate((node) => node.getBoundingClientRect().height)).toBe(390);
+	const landscape = await shellGeometry(page);
+	expect(landscape.shellHeight).toBeLessThanOrEqual(landscape.innerHeight + 1);
+	expect(landscape.dockLeft).toBeGreaterThanOrEqual(-1);
+	expect(landscape.dockRight).toBeLessThanOrEqual(landscape.innerWidth + 1);
+	expect(landscape.dockBottom).toBeLessThanOrEqual(landscape.innerHeight + 1);
+	expect(landscape.documentScrollWidth).toBe(landscape.documentClientWidth);
+	expect(landscape.scrollOverflowX).toBeLessThanOrEqual(1);
+
+	await updateSyntheticViewport(page, { height: 240 }, 'orientationchange');
+	await expect.poll(() => shell.evaluate((node) => node.getBoundingClientRect().height)).toBe(240);
+	const compact = await shellGeometry(page);
+	expect(compact.shellInlineHeight).toBe('240px');
+	expect(compact.dockBottom).toBeLessThanOrEqual(241);
+	const dimensions = await scroll.evaluate((node) => ({
+		clientHeight: node.clientHeight,
+		scrollHeight: node.scrollHeight
+	}));
+	expect(dimensions.scrollHeight).toBeGreaterThan(dimensions.clientHeight);
+	await scroll.focus();
+	await expect(scroll).toBeFocused();
+	await page.keyboard.press('PageDown');
+	await expect.poll(() => scroll.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+
+	await page.setViewportSize({ width: 390, height: 844 });
+	await updateSyntheticViewport(page, { width: 390, height: 844, offsetTop: 0 }, 'resize');
+	await expect.poll(() => shell.evaluate((node) => (node as HTMLElement).style.height)).toBe('');
+	const portrait = await shellGeometry(page);
+	expect(portrait.shellHeight).toBeLessThanOrEqual(portrait.innerHeight + 1);
+	expect(portrait.dockBottom).toBeLessThanOrEqual(portrait.innerHeight + 1);
+	expect(portrait.documentHeight).toBeLessThanOrEqual(portrait.documentClientHeight + 1);
+});
+
+test('unmounting the shell removes visual viewport listeners', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await installSyntheticVisualViewport(page);
+	await gotoApp(page, '/apps/dashboard');
+	expect(await syntheticViewportCounts(page)).toEqual({ resize: 1, scroll: 1 });
+
+	await page.evaluate(() => {
+		const markerWindow = window as unknown as { __q02Marker?: boolean };
+		markerWindow.__q02Marker = true;
+		const link = document.querySelector<HTMLAnchorElement>('.app-sidebar a[href="/"]');
+		if (!link) throw new Error('Brand link is missing');
+		link.click();
+	});
+	await expect(page).toHaveURL(/\/$/);
+	await expect(page.locator('.app-shell')).toHaveCount(0);
+	expect(
+		await page.evaluate(() => (window as unknown as { __q02Marker?: boolean }).__q02Marker === true)
+	).toBe(true);
+	expect(await syntheticViewportCounts(page)).toEqual({ resize: 0, scroll: 0 });
+});
+
+test('large text keeps the workspace menu inside the viewport and restores focus after selection', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	await gotoApp(page, '/apps/dashboard');
+	await page.evaluate(() => {
+		document.documentElement.style.fontSize = '200%';
+	});
+
+	const geometry = await page.evaluate(() => {
+		const html = document.documentElement;
+		const dock = document.querySelector<HTMLElement>('nav[aria-label="Mobile app dock"]');
+		if (!dock) throw new Error('App shell regions are missing');
+		return {
+			scrollWidth: html.scrollWidth,
+			clientWidth: html.clientWidth,
+			dockOverflow: dock.scrollWidth - dock.clientWidth
+		};
+	});
+	expect(geometry.scrollWidth).toBe(geometry.clientWidth);
+	expect(geometry.dockOverflow).toBeLessThanOrEqual(1);
+
+	const dock = page.getByRole('navigation', { name: dockName });
+	await expect(dock).toBeVisible();
+	const dockMetrics = await dock.evaluate((node) => {
+		const rect = node.getBoundingClientRect();
+		return { left: rect.left, right: rect.right, bottom: rect.bottom };
+	});
+	expect(dockMetrics.left).toBeGreaterThanOrEqual(-1);
+	expect(dockMetrics.right).toBeLessThanOrEqual(321);
+	expect(dockMetrics.bottom).toBeLessThanOrEqual(641);
+
+	const trigger = page.getByRole('button', { name: 'Switch workspace: Starter workspace' });
+	await trigger.focus();
+	await page.keyboard.press('Enter');
+	const menu = page.getByRole('menu');
+	await expect(menu).toBeVisible();
+	const menuBox = await menu.boundingBox();
+	const viewport = page.viewportSize();
+	expect(menuBox).not.toBeNull();
+	expect(viewport).not.toBeNull();
+	expect(menuBox!.x).toBeGreaterThanOrEqual(-1);
+	expect(menuBox!.x + menuBox!.width).toBeLessThanOrEqual(viewport!.width + 1);
+	expect(menuBox!.y).toBeGreaterThanOrEqual(-1);
+	expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(viewport!.height + 1);
+	await expect(page.getByRole('menuitem', { name: 'Starter workspace' })).toBeVisible();
+	await expect(page.getByRole('menuitem', { name: 'Preview workspace' })).toBeVisible();
+
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('Enter');
+	await expect(menu).toBeHidden();
+	const updated = page.getByRole('button', { name: 'Switch workspace: Preview workspace' });
+	await expect(updated).toBeVisible();
+	await expect(updated).toBeFocused();
+	await expect(page.getByRole('navigation', { name: 'Feature breadcrumb' })).toContainText(
+		'Preview workspace'
+	);
+});
+
+test('rapid dock navigation settles on the last route and resets scroll', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 640 });
+	await gotoApp(page, '/apps/dashboard');
+	const scroll = page.locator('[data-app-scroll]');
+	await scroll.evaluate((node) => {
+		node.scrollTop = node.scrollHeight;
+	});
+	await expect.poll(() => scroll.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+
+	const dock = page.getByRole('navigation', { name: dockName });
+	let release!: () => void;
+	const gate = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	let requested = 0;
+	await page.route(/\/(?:_app\/immutable|slices)\/.+\.(?:js|svelte)(?:\?.*)?$/, async (route) => {
+		requested++;
+		await gate;
+		await route.continue();
+	});
+	try {
+		await dock.getByRole('link', { name: 'Private notes', exact: true }).click();
+		await expect(page.getByRole('status')).toContainText('Loading Private notes');
+		await dock.getByRole('link', { name: 'Settings', exact: true }).click();
+		await expect(page.getByRole('status')).toContainText('Loading Settings');
+		await expect.poll(() => requested).toBeGreaterThan(0);
+		release();
+		await expect(page).toHaveURL(/\/apps\/settings$/);
+		await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+		await expect(dock.locator('[aria-current="page"]')).toHaveCount(1);
+		await expect(dock.getByRole('link', { name: 'Settings', exact: true })).toHaveAttribute(
+			'aria-current',
+			'page'
+		);
+		await expect(page.getByRole('status')).toHaveCount(0);
+		await expect.poll(() => scroll.evaluate((node) => node.scrollTop)).toBe(0);
+	} finally {
+		release();
+		await page.unrouteAll({ behavior: 'wait' });
+	}
 });

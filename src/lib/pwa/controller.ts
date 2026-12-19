@@ -5,6 +5,7 @@ import {
 	PWA_SERVICE_WORKER_SCOPE_PATH,
 	PWA_SERVICE_WORKER_URL,
 	createActivateUpdateMessage,
+	detectOnline,
 	detectPwaCapabilities,
 	detectStandalone,
 	parsePwaChannelMessage,
@@ -72,6 +73,85 @@ export function isEditableFormTarget(target: unknown): boolean {
 	return element.isContentEditable === true;
 }
 
+interface EditableControlLike {
+	tagName?: unknown;
+	type?: unknown;
+	value?: unknown;
+	textContent?: unknown;
+	innerText?: unknown;
+	checked?: unknown;
+	defaultChecked?: unknown;
+	defaultValue?: unknown;
+	selectedIndex?: unknown;
+	multiple?: unknown;
+	options?: unknown;
+}
+
+/**
+ * Compares an editable control with its initial/default state so reverting a
+ * checkbox, radio, select or input back to its default clears the dirty flag.
+ */
+export function isEditableChangeDirty(target: unknown): boolean {
+	if (!isEditableFormTarget(target) || !target || typeof target !== 'object') return false;
+	const element = target as EditableControlLike;
+	const tag = (element.tagName as string).toUpperCase();
+	if (tag === 'INPUT') {
+		const inputType = typeof element.type === 'string' ? element.type.toLowerCase() : 'text';
+		if (inputType === 'checkbox' || inputType === 'radio') {
+			if (typeof element.checked === 'boolean') {
+				const defaultChecked =
+					typeof element.defaultChecked === 'boolean' ? element.defaultChecked : false;
+				return element.checked !== defaultChecked;
+			}
+			if (typeof element.value === 'string') return element.value.length > 0;
+			return true;
+		}
+		if (typeof element.value === 'string') {
+			if (typeof element.defaultValue === 'string') {
+				return element.value !== element.defaultValue;
+			}
+			return element.value.length > 0;
+		}
+		return true;
+	}
+	if (tag === 'TEXTAREA') {
+		if (typeof element.value === 'string') {
+			if (typeof element.defaultValue === 'string') {
+				return element.value !== element.defaultValue;
+			}
+			return element.value.length > 0;
+		}
+		return true;
+	}
+	if (tag === 'SELECT') {
+		const options = element.options;
+		if (
+			options &&
+			typeof options === 'object' &&
+			typeof (options as ArrayLike<unknown>).length === 'number' &&
+			typeof element.selectedIndex === 'number'
+		) {
+			const list = Array.from(
+				options as ArrayLike<{ defaultSelected?: unknown; selected?: unknown }>
+			);
+			if (element.multiple === true) {
+				return list.some(
+					(option) => Boolean(option?.selected) !== Boolean(option?.defaultSelected)
+				);
+			}
+			let defaultIndex = list.findIndex((option) => option?.defaultSelected === true);
+			if (defaultIndex === -1) defaultIndex = 0;
+			return element.selectedIndex !== defaultIndex;
+		}
+		if (typeof element.value === 'string') return element.value.length > 0;
+		return true;
+	}
+	if (typeof element.value === 'string') return element.value.length > 0;
+	if (typeof element.textContent === 'string') return element.textContent.length > 0;
+	if (typeof element.innerText === 'string') return element.innerText.length > 0;
+	return true;
+}
+
 function isInstallPromptEvent(value: unknown): value is InstallPromptEventLike {
 	if (!value || typeof value !== 'object') return false;
 	return typeof (value as { prompt?: unknown }).prompt === 'function';
@@ -110,6 +190,9 @@ export class PwaController {
 	private watchedWorkers = new WeakSet<object>();
 	private hasSeenController = false;
 	private dirtyTargets = new Set<object>();
+	private composingTargets = new Set<object>();
+	private peerDirtyTabs = new Set<string>();
+	private session = 0;
 	private cleanupFns: Array<() => void> = [];
 	private subscribers = new Set<(state: PwaState) => void>();
 
@@ -160,6 +243,7 @@ export class PwaController {
 	start(): void {
 		if (this.started) return;
 		this.started = true;
+		const session = ++this.session;
 		if (!this.state.enabled || !this.registrationPlan.shouldRegister) return;
 		this.attachListeners();
 		this.dispatch({ type: 'REGISTER_START' });
@@ -180,9 +264,11 @@ export class PwaController {
 		}
 		registrationPromise
 			.then((registration) => {
+				if (!this.started || session !== this.session) return;
 				this.onRegistered(registration);
 			})
 			.catch((error: unknown) => {
+				if (!this.started || session !== this.session) return;
 				this.dispatch({ type: 'REGISTER_FAILED', message: errorMessage(error) });
 			});
 	}
@@ -190,6 +276,8 @@ export class PwaController {
 	stop(): void {
 		if (!this.started) return;
 		this.started = false;
+		this.session += 1;
+		if (this.state.dirty) this.broadcast({ type: 'dirty-state', dirty: false });
 		for (const cleanup of this.cleanupFns.splice(0)) {
 			try {
 				cleanup();
@@ -205,7 +293,11 @@ export class PwaController {
 		this.channel = null;
 		this.mediaQuery = null;
 		this.registration = null;
+		this.announcedWaiting = null;
+		this.watchedWorkers = new WeakSet<object>();
 		this.dirtyTargets.clear();
+		this.composingTargets.clear();
+		this.peerDirtyTabs.clear();
 		// Teardown never unregisters workers. Rollback is explicit via unregisterOwnRegistration().
 	}
 
@@ -246,6 +338,8 @@ export class PwaController {
 		});
 		this.listen(win, 'appinstalled', () => this.handleAppInstalled());
 		this.listen(win, 'storage', (event) => this.handleStorageEvent(event));
+		this.listen(win, 'pagehide', (event) => this.handlePageHide(event));
+		this.listen(win, 'pageshow', (event) => this.handlePageShow(event));
 
 		const doc = this.runtime.documentEvents;
 		this.listen(
@@ -266,13 +360,33 @@ export class PwaController {
 		);
 		this.listen(
 			doc,
+			'compositionstart',
+			(event) => {
+				this.handleCompositionStart(event);
+			},
+			true
+		);
+		this.listen(
+			doc,
+			'compositionend',
+			(event) => {
+				this.handleCompositionEnd(event);
+			},
+			true
+		);
+		this.listen(
+			doc,
 			'reset',
 			() => {
 				this.dirtyTargets.clear();
+				this.composingTargets.clear();
 				this.setDirty(false);
 			},
 			true
 		);
+		this.listen(doc, 'visibilitychange', (event) => {
+			this.handleVisibilityChange(event);
+		});
 
 		if (this.runtime.serviceWorker) {
 			const serviceWorkerTarget = this.runtime.serviceWorker as unknown as PwaListenerTarget;
@@ -337,6 +451,8 @@ export class PwaController {
 						if (channel) channel.onmessage = null;
 					});
 				}
+				this.broadcast({ type: 'dirty-query' });
+				if (this.state.dirty) this.broadcast({ type: 'dirty-state', dirty: true });
 			}
 		}
 	}
@@ -444,24 +560,79 @@ export class PwaController {
 
 	private handleFormInput(event: unknown): void {
 		const target = eventTarget(event);
-		if (!isEditableFormTarget(target)) return;
-		const record = target as { value?: unknown; textContent?: unknown };
-		const value =
-			typeof record.value === 'string'
-				? record.value
-				: typeof record.textContent === 'string'
-					? record.textContent
-					: undefined;
-		if (typeof target === 'object' && target) {
-			if (value !== undefined && value.length === 0) this.dirtyTargets.delete(target);
-			else this.dirtyTargets.add(target);
+		if (!isEditableFormTarget(target) || !target || typeof target !== 'object') return;
+		this.applyEditableTarget(target);
+	}
+
+	private applyEditableTarget(target: object): void {
+		if (this.composingTargets.has(target) || isEditableChangeDirty(target)) {
+			this.dirtyTargets.add(target);
+		} else {
+			this.dirtyTargets.delete(target);
 		}
-		this.setDirty(this.dirtyTargets.size > 0);
+		this.setDirty(this.dirtyTargets.size > 0 || this.composingTargets.size > 0);
+	}
+
+	private handleCompositionStart(event: unknown): void {
+		const target = eventTarget(event);
+		if (!isEditableFormTarget(target) || !target || typeof target !== 'object') return;
+		this.composingTargets.add(target);
+		this.dirtyTargets.add(target);
+		this.setDirty(true);
+	}
+
+	private handleCompositionEnd(event: unknown): void {
+		const target = eventTarget(event);
+		if (!target || typeof target !== 'object') return;
+		this.composingTargets.delete(target);
+		if (!isEditableFormTarget(target)) {
+			this.setDirty(this.dirtyTargets.size > 0 || this.composingTargets.size > 0);
+			return;
+		}
+		this.applyEditableTarget(target);
 	}
 
 	setDirty(dirty: boolean): void {
-		if (!dirty) this.dirtyTargets.clear();
+		if (!dirty) {
+			this.dirtyTargets.clear();
+			this.composingTargets.clear();
+		}
+		const wasDirty = this.state.dirty;
 		this.dispatch({ type: 'DIRTY_CHANGED', dirty });
+		if (this.state.dirty !== wasDirty) {
+			this.broadcast({ type: 'dirty-state', dirty: this.state.dirty });
+		}
+	}
+
+	private handlePageHide(event: unknown): void {
+		const persisted = Boolean(
+			event && typeof event === 'object' && (event as { persisted?: unknown }).persisted === true
+		);
+		if (this.state.dirty && !persisted) this.broadcast({ type: 'dirty-state', dirty: false });
+	}
+
+	private handlePageShow(event: unknown): void {
+		const persisted = Boolean(
+			event && typeof event === 'object' && (event as { persisted?: unknown }).persisted === true
+		);
+		if (persisted && this.state.dirty) this.broadcast({ type: 'dirty-state', dirty: true });
+		this.resyncAfterResume();
+	}
+
+	private handleVisibilityChange(event: unknown): void {
+		const target = eventTarget(event) as { visibilityState?: unknown } | undefined;
+		const visibility =
+			typeof target?.visibilityState === 'string' ? target.visibilityState : 'visible';
+		if (visibility !== 'visible') return;
+		this.resyncAfterResume();
+	}
+
+	private resyncAfterResume(): void {
+		if (!this.state.enabled) return;
+		this.handleOnlineChange(detectOnline(this.runtime.navigator));
+		this.handleStandaloneChange(detectStandalone(this.runtime.navigator, this.runtime.media));
+		const waiting = this.registration?.waiting ?? null;
+		if (waiting) this.onWaitingDetected(waiting);
 	}
 
 	handleOnlineChange(online: boolean): void {
@@ -488,6 +659,11 @@ export class PwaController {
 			return 'unavailable';
 		}
 		if (this.state.activating) return 'pending';
+		if (!this.state.dirty && this.peerDirtyTabs.size > 0) {
+			this.dispatch({ type: 'ACTIVATE_BLOCKED_UNSAVED' });
+			this.broadcast({ type: 'activation-blocked' });
+			return 'blocked-unsaved';
+		}
 		this.dispatch({ type: 'ACTIVATE_REQUESTED' });
 		if (!this.state.activating) {
 			return this.state.unsavedBlocked ? 'blocked-unsaved' : 'unavailable';
@@ -601,13 +777,31 @@ export class PwaController {
 			case 'update-dismissed':
 				this.dispatch({ type: 'PEER_UPDATE_DISMISSED' });
 				return;
+			case 'dirty-state':
+				if (message.dirty) {
+					this.peerDirtyTabs.add(message.tabId);
+				} else {
+					this.peerDirtyTabs.delete(message.tabId);
+					if (
+						this.peerDirtyTabs.size === 0 &&
+						!this.state.dirty &&
+						this.state.unsavedBlocked &&
+						!this.state.activating
+					) {
+						this.dispatch({ type: 'DIRTY_CHANGED', dirty: false });
+					}
+				}
+				return;
+			case 'dirty-query':
+				this.broadcast({ type: 'dirty-state', dirty: this.state.dirty });
+				return;
 		}
 	}
 
 	private respondToActivateRequest(): void {
 		if (!this.state.enabled || this.state.needsReload) return;
 		if (this.state.activating) return;
-		if (this.state.dirty) {
+		if (this.state.dirty || this.peerDirtyTabs.size > 0) {
 			this.dispatch({ type: 'ACTIVATE_BLOCKED_UNSAVED' });
 			this.broadcast({ type: 'activation-blocked' });
 			return;
@@ -650,15 +844,19 @@ export class PwaController {
 						at: base.at,
 						version: sanitizePwaToken(draft.version)
 					}
-				: draft.type === 'update-available'
-					? { type: 'update-available', ...base }
-					: draft.type === 'activate-request'
-						? { type: 'activate-request', ...base }
-						: draft.type === 'update-activating'
-							? { type: 'update-activating', ...base }
-							: draft.type === 'activation-blocked'
-								? { type: 'activation-blocked', ...base }
-								: { type: 'update-dismissed', ...base };
+				: draft.type === 'dirty-state'
+					? { type: 'dirty-state', ...base, dirty: draft.dirty === true }
+					: draft.type === 'update-available'
+						? { type: 'update-available', ...base }
+						: draft.type === 'activate-request'
+							? { type: 'activate-request', ...base }
+							: draft.type === 'update-activating'
+								? { type: 'update-activating', ...base }
+								: draft.type === 'activation-blocked'
+									? { type: 'activation-blocked', ...base }
+									: draft.type === 'dirty-query'
+										? { type: 'dirty-query', ...base }
+										: { type: 'update-dismissed', ...base };
 		try {
 			this.channel.postMessage(message);
 		} catch {

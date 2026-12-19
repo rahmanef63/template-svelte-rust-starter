@@ -77,6 +77,7 @@ function protocol(
 	options: {
 		failTool?: boolean;
 		largeOutput?: boolean;
+		hideWrite?: boolean;
 		callTool?: () => void | Promise<void>;
 		listTools?: () => void | Promise<void>;
 	} = {}
@@ -113,7 +114,15 @@ function protocol(
 						result: {
 							tools: [
 								{ name: 'echo', description: `Description ${remoteToken}`, inputSchema: schema },
-								{ name: 'write_note', description: 'Write fixture', inputSchema: schema }
+								...(options.hideWrite
+									? []
+									: [
+											{
+												name: 'write_note',
+												description: 'Write fixture',
+												inputSchema: schema
+											}
+										])
 							]
 						}
 					},
@@ -155,11 +164,13 @@ function callContext(overrides: Partial<Parameters<typeof executeRemoteTool>[6]>
 type ToolsEvent = Parameters<typeof postTools>[0];
 type ServerEvent = Parameters<typeof postServer>[0];
 
-function toolsEvent(body: unknown, authorization?: string): ToolsEvent {
-	const headers = new Headers({
-		'content-type': 'application/json',
-		origin: 'https://app.example'
-	});
+function toolsEvent(
+	body: unknown,
+	authorization?: string,
+	origin: string | null = 'https://app.example'
+): ToolsEvent {
+	const headers = new Headers({ 'content-type': 'application/json' });
+	if (origin !== null) headers.set('origin', origin);
 	if (authorization) headers.set('authorization', authorization);
 	const request = new Request('https://app.example/api/mcp/tools', {
 		method: 'POST',
@@ -902,4 +913,319 @@ test('tools route fails closed with 503 when shared runtime mode has no configur
 	protocol();
 	const ok = await callTools(event());
 	expect(ok.status).toBe(200);
+});
+
+test('parallel identical writes claim once before discovery and stale tools cancel the claim', async () => {
+	let release!: () => void;
+	const gate = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	let enteredCall!: () => void;
+	const callEntered = new Promise<void>((resolve) => {
+		enteredCall = resolve;
+	});
+	const requests = protocol({
+		callTool: () => {
+			enteredCall();
+			return gate;
+		}
+	});
+	const context = callContext();
+	const args = { text: 'Parallel mutation' };
+	const first = executeRemoteTool(
+		connection,
+		remoteToken,
+		'write_note',
+		args,
+		true,
+		new AbortController().signal,
+		context
+	);
+	await callEntered;
+	const duplicate = await rejection(
+		executeRemoteTool(
+			connection,
+			remoteToken,
+			'write_note',
+			args,
+			true,
+			new AbortController().signal,
+			context
+		)
+	);
+	expect(duplicate).toBeInstanceOf(McpExecutionConflictError);
+	expect(duplicate).toMatchObject({ code: 'conflict' });
+	expect(requests.filter(({ rpc }) => rpc?.method === 'initialize')).toHaveLength(1);
+	expect(requests.filter(({ rpc }) => rpc?.method === 'tools/call')).toHaveLength(1);
+	expect(
+		(context.audit as ReturnType<typeof createMemoryAuditSink>).snapshot().at(-1)
+	).toMatchObject({ outcome: 'conflict', reasonCode: 'conflict' });
+	release();
+	await first;
+	expect(requests.filter(({ rpc }) => rpc?.method === 'tools/call')).toHaveLength(1);
+	expect(
+		(context.ledger as ReturnType<typeof createMemoryExecutionLedger>).snapshot()[0].status
+	).toBe('succeeded');
+
+	const staleRequests = protocol({ hideWrite: true });
+	const staleContext = callContext();
+	const stale = await rejection(
+		executeRemoteTool(
+			connection,
+			remoteToken,
+			'write_note',
+			{ text: 'Approved removed tool' },
+			true,
+			new AbortController().signal,
+			staleContext
+		)
+	);
+	expect(String((stale as Error).message)).toContain('not currently advertised');
+	expect(
+		(staleContext.ledger as ReturnType<typeof createMemoryExecutionLedger>).snapshot()
+	).toHaveLength(0);
+	expect((staleContext.audit as ReturnType<typeof createMemoryAuditSink>).snapshot()).toHaveLength(
+		0
+	);
+	expect(staleRequests.filter(({ rpc }) => rpc?.method === 'tools/call')).toHaveLength(0);
+});
+
+test('replay after duplicate or uncertain outcome is rejected before contacting the remote server', async () => {
+	const failedRequests = protocol({ failTool: true });
+	const context = callContext();
+	const failedArgs = { text: 'Unknown outcome fixture' };
+	const failed = await rejection(
+		executeRemoteTool(
+			connection,
+			remoteToken,
+			'write_note',
+			failedArgs,
+			true,
+			new AbortController().signal,
+			context
+		)
+	);
+	expect(failed).toMatchObject({ code: 'uncertain' });
+	expect(failedRequests.filter(({ rpc }) => rpc?.method === 'tools/call')).toHaveLength(1);
+	let remoteAttempts = 0;
+	vi.stubGlobal(
+		'fetch',
+		vi.fn(async () => {
+			remoteAttempts++;
+			throw new Error('remote unavailable');
+		})
+	);
+	const replay = await rejection(
+		executeRemoteTool(
+			connection,
+			remoteToken,
+			'write_note',
+			failedArgs,
+			true,
+			new AbortController().signal,
+			context
+		)
+	);
+	expect(replay).toBeInstanceOf(McpExecutionConflictError);
+	expect(replay).toMatchObject({ code: 'uncertain' });
+	expect(remoteAttempts).toBe(0);
+	expect(
+		(context.audit as ReturnType<typeof createMemoryAuditSink>).snapshot().at(-1)
+	).toMatchObject({ outcome: 'uncertain', reasonCode: 'uncertain' });
+
+	protocol();
+	const successContext = callContext();
+	const successArgs = { text: 'Succeeded fixture' };
+	await executeRemoteTool(
+		connection,
+		remoteToken,
+		'write_note',
+		successArgs,
+		true,
+		new AbortController().signal,
+		successContext
+	);
+	remoteAttempts = 0;
+	vi.stubGlobal(
+		'fetch',
+		vi.fn(async () => {
+			remoteAttempts++;
+			throw new Error('remote unavailable');
+		})
+	);
+	const duplicate = await rejection(
+		executeRemoteTool(
+			connection,
+			remoteToken,
+			'write_note',
+			successArgs,
+			true,
+			new AbortController().signal,
+			successContext
+		)
+	);
+	expect(duplicate).toBeInstanceOf(McpExecutionConflictError);
+	expect(duplicate).toMatchObject({ code: 'duplicate' });
+	expect(remoteAttempts).toBe(0);
+});
+
+test('tools route rejects invalid input, confirmation bypass fields, wrong origin and out-of-scope targets before network', async () => {
+	const audit = createMemoryAuditSink();
+	const ledger = createMemoryExecutionLedger();
+	configureMcpRuntime({
+		audit: { mode: 'shared', adapter: audit },
+		ledger: { mode: 'shared', adapter: ledger }
+	});
+	const requests = protocol();
+	const base = {
+		action: 'execute',
+		alias: 'test',
+		token: remoteToken,
+		tool: 'write_note',
+		arguments: { text: 'Approved' },
+		confirmed: true
+	};
+	const authorization = `Bearer ${operatorToken}`;
+	const invalidBodies: Record<string, unknown>[] = [
+		{ ...base, confirmed: false },
+		{ ...base, confirmed: undefined },
+		{ ...base, principal: operator.id, policy: 'allow-all' },
+		{ ...base, alias: 'other' },
+		{ ...base, tool: 'echo-not-allowed' },
+		{ ...base, arguments: { text: 'x'.repeat(16_001) } },
+		{ ...base, arguments: { nested: { deep: JSON.parse('['.repeat(40) + ']'.repeat(40)) } } }
+	];
+	for (const body of invalidBodies) {
+		const failure = await rejection(callTools(toolsEvent(body, authorization)));
+		expect(failure.status).toBe(400);
+	}
+	const crossOrigin = await rejection(
+		callTools(toolsEvent(base, authorization, 'https://evil.example'))
+	);
+	expect(crossOrigin.status).toBe(403);
+	expect(requests).toHaveLength(0);
+	expect(ledger.snapshot()).toHaveLength(0);
+	expect(audit.snapshot()).toHaveLength(0);
+});
+
+test('tools route cancels a claimed write and returns 408 when aborted before tools/call', async () => {
+	const audit = createMemoryAuditSink();
+	const ledger = createMemoryExecutionLedger();
+	configureMcpRuntime({
+		audit: { mode: 'shared', adapter: audit },
+		ledger: { mode: 'shared', adapter: ledger }
+	});
+	const controller = new AbortController();
+	const requests = protocol({
+		listTools: () => {
+			controller.abort();
+			throw new DOMException('The operation was aborted.', 'AbortError');
+		}
+	});
+	const request = new Request('https://app.example/api/mcp/tools', {
+		method: 'POST',
+		headers: {
+			'content-type': 'application/json',
+			origin: 'https://app.example',
+			authorization: `Bearer ${operatorToken}`
+		},
+		body: JSON.stringify({
+			action: 'execute',
+			alias: 'test',
+			token: remoteToken,
+			tool: 'write_note',
+			arguments: { text: 'Cancelled fixture' },
+			confirmed: true
+		}),
+		signal: controller.signal
+	});
+	const event = {
+		request,
+		url: new URL(request.url),
+		cookies: { get: () => undefined, set: () => undefined, delete: () => undefined }
+	} as unknown as ToolsEvent;
+	const cancelled = await rejection(callTools(event));
+	expect(cancelled.status).toBe(408);
+	expect(cancelled.body?.message).toContain('cancelled');
+	expect(requests.filter(({ rpc }) => rpc?.method === 'tools/call')).toHaveLength(0);
+	expect(ledger.snapshot()).toHaveLength(0);
+	expect(audit.snapshot()).toHaveLength(0);
+});
+
+test('read tool errors, transport failures and aborts are audited distinctly without consuming the ledger', async () => {
+	const readPolicy = createMcpPermissionPolicy({
+		mode: 'read-only',
+		grants: [{ connection: 'test', tool: 'echo', access: 'read' }]
+	});
+	protocol({ failTool: true });
+	const toolErrorContext = callContext({ policy: readPolicy });
+	await expect(
+		executeRemoteTool(
+			connection,
+			remoteToken,
+			'echo',
+			{ text: 'Read tool error' },
+			true,
+			new AbortController().signal,
+			toolErrorContext
+		)
+	).rejects.toThrow('Remote tool failed');
+	expect(
+		(toolErrorContext.audit as ReturnType<typeof createMemoryAuditSink>).snapshot().at(-1)
+	).toMatchObject({ outcome: 'failed', reasonCode: 'remote-tool-error' });
+	expect(
+		(toolErrorContext.ledger as ReturnType<typeof createMemoryExecutionLedger>).snapshot()
+	).toHaveLength(0);
+
+	protocol({
+		callTool: () => {
+			throw new Error('transport exploded');
+		}
+	});
+	const transportContext = callContext({ policy: readPolicy });
+	await rejection(
+		executeRemoteTool(
+			connection,
+			remoteToken,
+			'echo',
+			{ text: 'Read transport error' },
+			true,
+			new AbortController().signal,
+			transportContext
+		)
+	);
+	expect(
+		(transportContext.audit as ReturnType<typeof createMemoryAuditSink>).snapshot().at(-1)
+	).toMatchObject({ outcome: 'failed', reasonCode: 'call-failed' });
+	expect(
+		(transportContext.ledger as ReturnType<typeof createMemoryExecutionLedger>).snapshot()
+	).toHaveLength(0);
+
+	const controller = new AbortController();
+	const abortRequests = protocol({
+		callTool: () => {
+			controller.abort();
+			throw new DOMException('The operation was aborted.', 'AbortError');
+		}
+	});
+	const abortContext = callContext({ policy: readPolicy });
+	const aborted = await rejection(
+		executeRemoteTool(
+			connection,
+			remoteToken,
+			'echo',
+			{ text: 'Read abort' },
+			true,
+			controller.signal,
+			abortContext
+		)
+	);
+	expect(aborted).not.toBeInstanceOf(McpExecutionConflictError);
+	expect(
+		(abortContext.audit as ReturnType<typeof createMemoryAuditSink>).snapshot().at(-1)
+	).toMatchObject({ outcome: 'aborted', reasonCode: 'aborted' });
+	expect(
+		(abortContext.ledger as ReturnType<typeof createMemoryExecutionLedger>).snapshot()
+	).toHaveLength(0);
+	expect(abortRequests.some(({ method }) => method === 'DELETE')).toBe(true);
 });

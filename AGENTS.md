@@ -1,5 +1,9 @@
 # Agent entry point
 
+Fast lookup: [code map](docs/code-map.md) maps each change area to entrypoints, owners,
+minimal tests and pitfalls (source checkout and `demo` profile only; reduced generated
+profiles do not copy `docs/`).
+
 Every new session reads [CONTRACT.md](CONTRACT.md) first, then the current task and
 only its relevant guides. Resume from the repository and accepted requirements;
 conversation history is supporting context, not a substitute for current files.

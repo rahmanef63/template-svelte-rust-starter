@@ -3,6 +3,12 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { SignalBanner } from '#lib/components/app-ui/index.ts';
+	import {
+		failureMessage,
+		isNearBottom,
+		parseChatChunk,
+		shouldSubmitOnEnter
+	} from '../chat-control';
 	import type {
 		AiProvider,
 		AssistantSettings,
@@ -25,6 +31,12 @@
 	let chatBusy = $state(false);
 	let chatError = $state('');
 	let chatStatus = $state('');
+	let canRetry = $state(false);
+	let offline = $state(false);
+	let composing = false;
+	let submitting = false;
+	let scrollRegion: HTMLElement | null = null;
+	let stickToBottom = true;
 	let alias = $state('');
 	let mcpToken = $state('');
 	let tools = $state<ToolListing[]>([]);
@@ -44,8 +56,19 @@
 	);
 	const currentTool = $derived(tools.find((tool) => tool.name === selectedTool));
 	const busy = $derived(chatBusy || mcpBusy || loading);
+	const transcriptLength = $derived(
+		messages.reduce((total, message) => total + message.content.length, 0)
+	);
 	const inputClass =
-		'min-h-11 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50';
+		'control-text min-h-11 w-full rounded-lg border border-input bg-background px-3 py-2 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50';
+
+	$effect(() => {
+		const visibleLength = transcriptLength;
+		const messageCount = messages.length;
+		if (!visibleLength && !messageCount) return;
+		if (!stickToBottom || !scrollRegion) return;
+		scrollRegion.scrollTop = scrollRegion.scrollHeight;
+	});
 
 	function headers() {
 		return {
@@ -54,12 +77,7 @@
 		};
 	}
 	function failure(status: number) {
-		if (status === 401)
-			return 'Sign in or enter the application access token, then check setup again.';
-		if (status === 403) return 'The application origin is not authorized. Check server setup.';
-		if (status === 429) return 'Too many requests. Wait a minute before trying again.';
-		if (status === 503) return 'Server setup is incomplete. Check the private configuration.';
-		return 'The request failed. Check your inputs, credentials and configured limits.';
+		return failureMessage(status);
 	}
 
 	async function loadSettings() {
@@ -92,81 +110,246 @@
 		}
 	}
 
-	async function send(event: SubmitEvent) {
-		const session = generation;
+	function onPromptKeydown(event: KeyboardEvent) {
+		if (event.key !== 'Enter') return;
+		if (!shouldSubmitOnEnter(event, composing)) return;
 		event.preventDefault();
-		if (chatBusy || !prompt.trim()) return;
-		const conversation: ChatMessage[] = [...messages, { role: 'user', content: prompt }];
-		if (
+		if (chatBusy || !ready) return;
+		const form = (event.currentTarget as HTMLTextAreaElement).form;
+		form?.requestSubmit();
+	}
+
+	function conversationExceeded(conversation: ChatMessage[]) {
+		return (
 			conversation.length > 16 ||
 			conversation.reduce((size, message) => size + message.content.length, 0) > 32000
-		) {
+		);
+	}
+
+	async function send(event: SubmitEvent) {
+		event.preventDefault();
+		if (submitting || chatBusy || !ready) return;
+		const text = prompt;
+		if (!text.trim() || !apiKey || !model) return;
+		const previous = messages;
+		const conversation: ChatMessage[] = [...previous, { role: 'user', content: text }];
+		if (conversationExceeded(conversation)) {
+			chatStatus = '';
 			chatError = 'Conversation limit reached. Clear the conversation to start another.';
 			return;
 		}
+		if (offline || !navigator.onLine) {
+			offline = true;
+			chatStatus = '';
+			chatError =
+				'You are offline. Check your connection and try again. Your message is still in the composer.';
+			return;
+		}
+		offline = false;
+		submitting = true;
 		chatBusy = true;
+		canRetry = false;
 		chatError = '';
 		chatStatus = 'Waiting for the model';
-		chatController = new AbortController();
+		prompt = '';
 		const index = conversation.length;
 		messages = [...conversation, { role: 'assistant', content: '' }];
-		prompt = '';
+		await runChat({
+			conversation,
+			index,
+			previous,
+			submittedPrompt: text,
+			kind: 'new',
+			session: generation
+		});
+	}
+
+	async function retry() {
+		if (submitting || chatBusy || !ready || !canRetry) return;
+		let lastUser = -1;
+		for (let i = messages.length - 1; i >= 0; i -= 1) {
+			if (messages[i].role === 'user') {
+				lastUser = i;
+				break;
+			}
+		}
+		if (lastUser < 0) return;
+		const conversation: ChatMessage[] = messages
+			.slice(0, lastUser + 1)
+			.map((message) => ({ role: message.role, content: message.content }));
+		if (conversationExceeded(conversation)) {
+			chatStatus = '';
+			chatError = 'Conversation limit reached. Clear the conversation to start another.';
+			return;
+		}
+		if (offline || !navigator.onLine) {
+			offline = true;
+			chatStatus = '';
+			chatError =
+				'You are offline. Check your connection and try again. Your message is still in the conversation.';
+			return;
+		}
+		offline = false;
+		submitting = true;
+		chatBusy = true;
+		canRetry = false;
+		chatError = '';
+		chatStatus = 'Waiting for the model';
+		const index = conversation.length;
+		messages = [...conversation, { role: 'assistant', content: '' }];
+		await runChat({
+			conversation,
+			index,
+			previous: conversation,
+			kind: 'retry',
+			session: generation
+		});
+	}
+
+	async function runChat(input: {
+		conversation: ChatMessage[];
+		index: number;
+		previous: ChatMessage[];
+		submittedPrompt?: string;
+		kind: 'new' | 'retry';
+		session: number;
+	}) {
+		const { conversation, index, previous, submittedPrompt, kind, session } = input;
+		const controller = new AbortController();
+		chatController = controller;
+		let receivedText = false;
+		let complete = false;
+		let errorMessage = '';
+		const stoppedMessage = () =>
+			receivedText
+				? 'Generation stopped. Any partial response is retained.'
+				: kind === 'new'
+					? 'Generation stopped. Your message is back in the composer.'
+					: 'Generation stopped. You can retry the message.';
+		const applyEvents = (events: ChatEvent[]) => {
+			for (const part of events) {
+				if (part.type === 'error') {
+					errorMessage =
+						'Generation failed or exceeded its limits. Check model access and your key.';
+					return false;
+				}
+				if (part.type === 'text') {
+					if (!part.text) continue;
+					const target = messages[index];
+					if (!target) {
+						errorMessage = 'The response could not be displayed.';
+						return false;
+					}
+					target.content += part.text;
+					receivedText = true;
+					if (chatStatus !== 'Receiving response') chatStatus = 'Receiving response';
+				}
+				if (part.type === 'done') complete = true;
+			}
+			return true;
+		};
 		try {
 			const response = await fetch('/api/ai/chat', {
 				method: 'POST',
 				headers: headers(),
 				body: JSON.stringify({ provider, model, apiKey, messages: conversation }),
-				signal: chatController.signal
+				signal: controller.signal
 			});
-			if (!response.ok) throw new Error(failure(response.status));
-			if (!response.body) throw new Error('The response stream is unavailable.');
-			const reader = response.body.getReader();
-			const decoder = new TextDecoder();
-			let buffer = '';
-			let complete = false;
-			try {
-				while (true) {
-					const { done, value } = await reader.read();
-					if (session !== generation || chatController.signal.aborted)
-						throw new Error('Generation stopped');
-					if (done) break;
-					buffer += decoder.decode(value, { stream: true });
-					const lines = buffer.split('\n');
-					buffer = lines.pop() ?? '';
-					for (const line of lines) {
-						if (!line) continue;
-						const part = JSON.parse(line) as ChatEvent;
-						if (part.type === 'error')
-							throw new Error(
-								'Generation failed or exceeded its limits. Check model access and your key.'
-							);
-						if (part.type === 'text') {
-							messages[index].content += part.text;
-							chatStatus = 'Receiving response';
-						}
-						if (part.type === 'done') complete = true;
-					}
-				}
-				if (!complete)
-					throw new Error('The response ended early. Your partial response is retained.');
-				chatStatus = 'Response complete';
-			} finally {
-				await reader.cancel();
-				reader.releaseLock();
-			}
-		} catch (error) {
 			if (session !== generation) return;
-			chatError = chatController.signal.aborted
-				? 'Generation stopped. Any partial response is retained.'
-				: error instanceof Error
-					? error.message
-					: 'Generation failed.';
-			chatStatus = '';
+			if (controller.signal.aborted) {
+				errorMessage = stoppedMessage();
+				return;
+			}
+			if (!response.ok) {
+				errorMessage = failure(response.status);
+			} else if (!response.body) {
+				errorMessage = 'The response stream is unavailable.';
+			} else {
+				const reader = response.body.getReader();
+				const decoder = new TextDecoder();
+				let buffer = '';
+				try {
+					while (true) {
+						const { done, value } = await reader.read();
+						if (session !== generation) return;
+						if (controller.signal.aborted) {
+							errorMessage = stoppedMessage();
+							return;
+						}
+						if (done) break;
+						const textChunk = decoder.decode(value, { stream: true });
+						let parsed: { events: ChatEvent[]; rest: string };
+						try {
+							parsed = parseChatChunk(buffer, textChunk);
+						} catch {
+							errorMessage = 'The response stream could not be read.';
+							return;
+						}
+						buffer = parsed.rest;
+						if (!applyEvents(parsed.events)) return;
+					}
+					const tail = decoder.decode();
+					if (tail || buffer) {
+						let parsed: { events: ChatEvent[]; rest: string };
+						try {
+							parsed = parseChatChunk(buffer, tail, true);
+						} catch {
+							errorMessage = 'The response stream could not be read.';
+							return;
+						}
+						buffer = parsed.rest;
+						if (!applyEvents(parsed.events)) return;
+					}
+					if (!complete) {
+						errorMessage = receivedText
+							? 'The response ended early. Your partial response is retained.'
+							: 'The response ended early.';
+					}
+				} finally {
+					await reader.cancel().catch(() => undefined);
+					reader.releaseLock();
+				}
+			}
+		} catch {
+			if (session !== generation) return;
+			if (controller.signal.aborted) {
+				errorMessage = stoppedMessage();
+			} else if (!errorMessage) {
+				const isOffline = offline || !navigator.onLine;
+				offline = isOffline;
+				errorMessage = isOffline
+					? 'You are offline. Check your connection and try again.'
+					: 'The network request failed. Check your connection and try again.';
+			}
 		} finally {
 			if (session === generation) {
-				chatController.abort();
-				if (messages[index]?.content === '') messages = messages.filter((_, i) => i !== index);
+				chatController = undefined;
 				chatBusy = false;
+				submitting = false;
+				if (!errorMessage) {
+					chatStatus = 'Response complete';
+					canRetry = false;
+					chatError = '';
+				} else {
+					chatStatus = '';
+					if (receivedText) {
+						canRetry = true;
+						chatError = errorMessage.includes('retained')
+							? errorMessage
+							: `${errorMessage} Any partial response is retained.`;
+					} else if (kind === 'new') {
+						messages = previous;
+						if (submittedPrompt !== undefined) prompt = submittedPrompt;
+						canRetry = false;
+						chatError = errorMessage.includes('composer')
+							? errorMessage
+							: `${errorMessage} Your message is still in the composer.`;
+					} else {
+						messages = [...previous];
+						canRetry = true;
+						chatError = errorMessage;
+					}
+				}
 			}
 		}
 	}
@@ -266,12 +449,16 @@
 		}
 	}
 
-	function resetChat() {
-		apiKey = '';
+	function resetTranscript() {
 		messages = [];
 		prompt = '';
 		chatError = '';
 		chatStatus = '';
+		canRetry = false;
+	}
+	function resetChat() {
+		apiKey = '';
+		resetTranscript();
 	}
 	function resetTool() {
 		argumentsText = '{}';
@@ -292,6 +479,7 @@
 		setupController?.abort();
 		chatBusy = false;
 		mcpBusy = false;
+		submitting = false;
 		loading = false;
 		setupError = '';
 		settings = null;
@@ -304,11 +492,36 @@
 	}
 	onMount(() => {
 		ready = true;
+		const updateOnline = () => {
+			const offlineNow = !navigator.onLine;
+			offline = offlineNow;
+			if (!offlineNow && chatError.startsWith('You are offline')) chatError = '';
+		};
+		updateOnline();
+		window.addEventListener('online', updateOnline);
+		window.addEventListener('offline', updateOnline);
+		const region =
+			document.querySelector<HTMLElement>('[data-app-scroll]') ??
+			(document.scrollingElement as HTMLElement | null);
+		const handleScroll = () => {
+			if (!region) return;
+			stickToBottom = isNearBottom(region.scrollHeight, region.scrollTop, region.clientHeight);
+		};
+		if (region) {
+			scrollRegion = region;
+			handleScroll();
+			region.addEventListener('scroll', handleScroll, { passive: true });
+		}
 		loadSettings().catch(() => {
 			setupError = 'Could not load setup.';
 		});
 		return () => {
+			window.removeEventListener('online', updateOnline);
+			window.removeEventListener('offline', updateOnline);
+			region?.removeEventListener('scroll', handleScroll);
+			scrollRegion = null;
 			generation++;
+			submitting = false;
 			chatController?.abort();
 			mcpController?.abort();
 			setupController?.abort();
@@ -391,33 +604,42 @@
 							type="password"
 							autocomplete="off"
 							bind:value={apiKey}
-							oninput={() => {
-								messages = [];
-								prompt = '';
-								chatError = '';
-								chatStatus = '';
-							}}
+							oninput={resetTranscript}
 							required
 						/>
 					</div>
 				</fieldset>
 				{#if messages.length}<ol aria-label="Conversation" class="space-y-3">
-						{#each messages as message, index (index)}<li class="rounded-lg border p-3">
+						{#each messages as message, index (index)}<li class="min-w-0 rounded-lg border p-3">
 								<p class="mb-1 text-xs font-semibold text-muted-foreground">
 									{message.role === 'user' ? 'You' : 'Assistant'}
 								</p>
-								<p class="text-sm break-words whitespace-pre-wrap">
-									{message.content || 'Waiting for response…'}
+								<p class="text-sm wrap-anywhere whitespace-pre-wrap">
+									{#if message.content}
+										{message.content}
+									{:else if message.role === 'assistant' && chatBusy && index === messages.length - 1}
+										Waiting for response…
+									{:else if message.role === 'assistant'}
+										No text was returned.
+									{/if}
 								</p>
 							</li>{/each}
 					</ol>{/if}
 				<div class="space-y-1">
-					<label for="chat-prompt" class="text-sm font-medium">Message</label><textarea
+					<label for="chat-prompt" class="text-sm font-medium">Message</label>
+					<p id="chat-prompt-hint" class="text-xs text-muted-foreground">
+						Press Enter to send. Use Shift+Enter for a new line.
+					</p>
+					<textarea
 						id="chat-prompt"
 						class={inputClass}
 						rows="4"
 						maxlength="8000"
+						aria-describedby="chat-prompt-hint"
 						bind:value={prompt}
+						onkeydown={onPromptKeydown}
+						oncompositionstart={() => (composing = true)}
+						oncompositionend={() => (composing = false)}
 						disabled={busy || !ready}
 						required></textarea>
 				</div>
@@ -429,14 +651,29 @@
 					>
 						Send message
 					</Button>{#if chatBusy}<Button
+							type="button"
 							class="min-h-11"
 							variant="outline"
 							onclick={() => chatController?.abort()}
 						>
 							Stop generation
+						</Button>{/if}{#if canRetry && !chatBusy}<Button
+							type="button"
+							class="min-h-11"
+							variant="outline"
+							onclick={() => {
+								retry().catch(() => undefined);
+							}}
+						>
+							Retry response
 						</Button>{/if}
 				</div>
-				<p role="status" class="text-sm text-muted-foreground">{chatStatus}</p>
+				<p role="status" aria-live="polite" class="text-sm text-muted-foreground">
+					{chatStatus}
+				</p>
+				{#if offline}<p role="status" class="text-sm text-muted-foreground">
+						You are offline. Your draft stays here; check your connection before sending.
+					</p>{/if}
 				{#if chatError}<p role="alert" class="text-sm text-destructive">{chatError}</p>{/if}
 			</form>
 		{/if}

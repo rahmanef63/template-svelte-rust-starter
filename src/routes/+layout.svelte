@@ -109,4 +109,6 @@
 	{#if seo.bingVerification}<meta name="msvalidate.01" content={seo.bingVerification} />{/if}
 </svelte:head>
 {@render children()}
-<PwaControls enabled={env.PUBLIC_PWA_ENABLED === 'true'} />
+{#key data.auth.session?.tokenIdentifier}
+	<PwaControls enabled={env.PUBLIC_PWA_ENABLED === 'true'} />
+{/key}

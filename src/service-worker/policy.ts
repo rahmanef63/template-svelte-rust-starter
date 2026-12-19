@@ -245,7 +245,7 @@ export function classifyRequest(
 
 function hasUnsafeResponseHeaders(response: PolicyResponse): boolean {
 	const cacheControl = headerValue(response.headers, 'cache-control');
-	if (/(?:^|[,\s])(?:no-store|private)(?:[,\s]|$)/.test(cacheControl)) return true;
+	if (/(?:^|[,\s])(?:no-store|private)(?:[,\s=]|$)/.test(cacheControl)) return true;
 	if (headerValue(response.headers, 'set-cookie') !== '') return true;
 	if (headerValue(response.headers, 'vary').trim() === '*') return true;
 	return false;

@@ -304,6 +304,7 @@ describe('response cacheability', () => {
 		for (const [name, value] of [
 			['cache-control', 'no-store'],
 			['cache-control', 'private, max-age=60'],
+			['cache-control', 'private="Set-Cookie"'],
 			['set-cookie', 'session=abc'],
 			['vary', '*']
 		] as const) {
@@ -503,4 +504,42 @@ test('service worker app id is the single shared internal namespace constant', (
 	expect(SW_APP_ID).toBe(APP_ID);
 	expect(APP_ID).toBe('svelte-rust-starter');
 	expect(cachePrefix(SW_APP_ID, SCOPE)).toBe(`pwa:${APP_ID}:root:`);
+});
+
+test('service worker never queues writes, uses background sync or force-caches non-GET content', () => {
+	const workerSource = readFileSync(new URL('../service-worker.ts', import.meta.url), 'utf8');
+	const policySource = readFileSync(new URL('./policy.ts', import.meta.url), 'utf8');
+	const combined = `${workerSource}\n${policySource}`;
+	expect(combined).not.toMatch(/backgroundSync|periodicSync|sync['"]/i);
+	expect(combined).not.toMatch(/indexedDB|localStorage|sessionStorage/);
+	expect(combined).not.toMatch(/new Request\([^)]*method\s*:\s*['"](?:POST|PUT|PATCH|DELETE)/i);
+	for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+		expect(classifyRequest(req(ASSET_URL, { method }), POLICY)).toEqual({
+			action: 'bypass',
+			reason: 'method'
+		});
+	}
+});
+
+test('cleanup keeps previous app versions in order and never deletes foreign caches', () => {
+	const prefix = cachePrefix(SW_APP_ID, SCOPE);
+	const plan = planCacheCleanup(
+		[
+			`${prefix}20260101`,
+			`${prefix}20260102`,
+			`${prefix}20260103`,
+			'pwa:other-app:root:20260103',
+			`pwa:${SW_APP_ID}:other:20260103`
+		],
+		{
+			appId: SW_APP_ID,
+			scope: SCOPE,
+			version: '20260103',
+			maxRetainedOld: 2,
+			maxDelete: 8
+		}
+	);
+	expect(plan.keep).toEqual([`${prefix}20260103`, `${prefix}20260102`, `${prefix}20260101`]);
+	expect(plan.remove).toEqual([]);
+	expect(plan.foreign).toEqual(['pwa:other-app:root:20260103', `pwa:${SW_APP_ID}:other:20260103`]);
 });

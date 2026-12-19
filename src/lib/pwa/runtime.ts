@@ -95,16 +95,20 @@ export function createBrowserRuntime(options?: { prod?: boolean }): PwaRuntime {
 		storage = null;
 	}
 
-	const createChannel =
-		typeof window.BroadcastChannel === 'function'
-			? (name: string): ChannelLike | null => {
-					try {
-						return new window.BroadcastChannel(name) as unknown as ChannelLike;
-					} catch {
-						return null;
-					}
+	let createChannel: ((name: string) => ChannelLike | null) | null = null;
+	try {
+		if (typeof window.BroadcastChannel === 'function') {
+			createChannel = (name: string): ChannelLike | null => {
+				try {
+					return new window.BroadcastChannel(name) as unknown as ChannelLike;
+				} catch {
+					return null;
 				}
-			: null;
+			};
+		}
+	} catch {
+		createChannel = null;
+	}
 
 	const win = window as unknown as PwaListenerTarget & {
 		isSecureContext?: boolean;
@@ -120,7 +124,9 @@ export function createBrowserRuntime(options?: { prod?: boolean }): PwaRuntime {
 			platform: nav.platform,
 			maxTouchPoints: nav.maxTouchPoints,
 			standalone: (nav as { standalone?: boolean }).standalone,
-			onLine: nav.onLine
+			get onLine() {
+				return nav.onLine;
+			}
 		},
 		serviceWorker,
 		media,

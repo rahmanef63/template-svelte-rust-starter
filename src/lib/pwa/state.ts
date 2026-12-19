@@ -159,7 +159,7 @@ export function reducePwaState(state: PwaState, event: PwaEvent): PwaState {
 				updateActivated: true,
 				activatedVersion: version ?? state.activatedVersion,
 				needsReload: true,
-				unsavedBlocked: false,
+				unsavedBlocked: state.dirty,
 				reloading: false
 			};
 		}
@@ -170,11 +170,16 @@ export function reducePwaState(state: PwaState, event: PwaEvent): PwaState {
 		case 'RELOAD_BLOCKED_UNSAVED':
 			return { ...state, unsavedBlocked: true };
 		case 'DIRTY_CHANGED':
-			if (state.dirty === event.dirty) return state;
+			if (state.dirty === event.dirty) {
+				if (!event.dirty && state.unsavedBlocked && !state.activating) {
+					return { ...state, unsavedBlocked: false };
+				}
+				return state;
+			}
 			return {
 				...state,
 				dirty: event.dirty,
-				unsavedBlocked: event.dirty ? state.unsavedBlocked : false
+				unsavedBlocked: event.dirty ? state.unsavedBlocked || state.needsReload : false
 			};
 		case 'ONLINE_CHANGED':
 			if (state.online === event.online) return state;

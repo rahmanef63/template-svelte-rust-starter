@@ -17,6 +17,21 @@ export function isMcpExecutionKey(value: string): value is McpExecutionKey {
 	return EXECUTION_KEY.test(value);
 }
 
+/** Bound tool arguments before policy, ledger or network work: 16,000 serialized characters and depth 32. */
+export function validateMcpArguments(args: Record<string, unknown>, maxChars = 16_000): void {
+	if (!args || typeof args !== 'object' || Array.isArray(args))
+		throw new TypeError('MCP arguments must be a JSON object.');
+	let serialized: string | undefined;
+	try {
+		serialized = JSON.stringify(args);
+	} catch {
+		throw new TypeError('MCP arguments must be JSON values.');
+	}
+	if (!serialized || serialized.length > maxChars)
+		throw new Error('Tool arguments exceed the limit');
+	canonicalJson(args);
+}
+
 function canonicalJson(value: unknown, depth = 0): string {
 	if (depth > 32) throw new TypeError('MCP arguments are nested too deeply.');
 	if (value === null || typeof value === 'boolean') return JSON.stringify(value);

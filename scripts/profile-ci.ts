@@ -1,6 +1,5 @@
-// Action pins mirror .github/workflows/ci.yml. Node follows the verify job's
-// `node-version-file: .node-version` (22.24.0) instead of the profiles job's
-// literal 24.24.0 so generated apps track their own .node-version.
+// Action pins mirror .github/workflows/ci.yml. Node follows `node-version-file:
+// .node-version` in every job so generated apps track their own runtime.
 const CHECKOUT = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1';
 const SETUP_NODE = 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0';
 const SETUP_BUN = 'oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0';

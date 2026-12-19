@@ -127,6 +127,7 @@ function createMainTemplate() {
 		'src/lib/version.ts': 'export const version = "source";\n',
 		'src/routes/api/csp-report/+server.ts': 'export const POST = "source";\n',
 		'AGENTS.md': '# source agents\n',
+		'docs/code-map.md': '# source code map\n',
 		'adapters.js': 'export default "source";\n',
 		'tsconfig.json': '{"source":true}\n',
 		'cloudflare.config.ts': 'export default { worker: "source" };\n',
@@ -164,6 +165,7 @@ function createMainTemplate() {
 	writeFile(repo, 'src/lib/version.ts', 'export const version = "target";\n');
 	writeFile(repo, 'src/routes/api/csp-report/+server.ts', 'export const POST = "target";\n');
 	writeFile(repo, 'AGENTS.md', '# target agents\n');
+	writeFile(repo, 'docs/code-map.md', '# target code map\n');
 	writeFile(repo, 'src/lib/helper.ts', 'export const helper = 2;\n');
 	writeFile(repo, 'src/lib/config/app.ts', 'export const appConfig = { name: "target" };\n');
 	writeFile(repo, 'assets.config.ts', 'export default "assets-target";\n');
@@ -327,6 +329,7 @@ try {
 			'README.md',
 			'AGENTS.md',
 			'docs/guide.md',
+			'docs/code-map.md',
 			'.github/workflows/ci.yml',
 			'.env.example'
 		]) {
@@ -400,6 +403,8 @@ try {
 			'src/lib/server/observability/index.ts',
 			'src/lib/version.ts',
 			'src/routes/api/csp-report/+server.ts',
+			'AGENTS.md',
+			'docs/code-map.md',
 			'adapters.js',
 			'tsconfig.json',
 			'cloudflare.config.ts',
@@ -440,8 +445,10 @@ try {
 		assert.equal(report.scope.mode, 'reduced');
 		assert.deepEqual([...entries.keys()].sort(), [
 			'.github/workflows/ci.yml',
+			'AGENTS.md',
 			'README.md',
 			'bun.lock',
+			'docs/code-map.md',
 			'package.json',
 			'src/env.ts',
 			'src/hooks.server.ts',

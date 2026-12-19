@@ -1,5 +1,5 @@
 export { default as PwaControls } from './PwaControls.svelte';
-export { PwaController, isEditableFormTarget } from './controller.ts';
+export { PwaController, isEditableChangeDirty, isEditableFormTarget } from './controller.ts';
 export {
 	ACTIVATE_UPDATE_MESSAGE,
 	PWA_APP_ID,

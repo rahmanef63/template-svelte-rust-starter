@@ -497,6 +497,95 @@ function smokeScriptSource(): string {
 	return readFileSync(new URL('./profile-smoke.mjs', import.meta.url), 'utf8');
 }
 
+function reducedAgentsSource(profile: ReducedProfile): string {
+	return [
+		'# Agent entry point',
+		'',
+		'Read [docs/code-map.md](docs/code-map.md) first for profile entrypoints, commands,',
+		'ownership and pitfalls. This generated project uses the "' + profile + '" profile.',
+		'Its source starter commit and installed capabilities are recorded in',
+		'[starter-origin.json](starter-origin.json); do not edit that record by hand.',
+		'',
+		'## Before editing',
+		'',
+		'- Run `bun install --frozen-lockfile`, then `bun run verify` (check + Node-safe build).',
+		'- `bun run test:smoke` builds Node and checks the real SSR 404, preview, production',
+		'  canonical/robots/sitemap and profile behavior on loopback.',
+		'- Keep secrets in private env only; never copy `.env*`, `.dev.vars*`, `.mso` or `.agent` state.',
+		'- This profile has no demo docs directory beyond this map, no app shell, and no',
+		'  AI, MCP, auth, PWA or analytics modules. Do not assume those files exist.',
+		'- Generated files (`.github/workflows/ci.yml`, `starter-origin.json`) are written by',
+		'  the generator; change the source template and regenerate or use its upgrade CLI.',
+		'',
+		'## Verify before finishing',
+		'',
+		'Run `bun run verify` and `bun run test:smoke` from the project root. For data add',
+		'`bun run convex:dev` when linking a deployment; for rust run `bun run test:api` when',
+		'Cargo is installed. Update docs and tests when changing public routes or SEO behavior.',
+		''
+	].join('\n');
+}
+
+function reducedCodeMapSource(profile: ReducedProfile): string {
+	const rows = [
+		'| Change | Entrypoint(s) | Owner / contract | Minimal test | Danger / pitfalls |',
+		'| --- | --- | --- | --- | --- |',
+		'| Brand / product identity | `src/lib/config/app.ts` | `docs/code-map.md`; public name/locale/description/theme | `bun run verify`; edit copy then rerun | Static brand only; no secrets, fake clients, stats or links. |',
+		'| Public pages / SEO | `src/lib/config/public-pages.ts`, `src/lib/config/metadata.ts`, `src/routes/+layout.svelte`, `src/routes/robots.txt/+server.ts`, `src/routes/sitemap.xml/+server.ts` | One public route list feeds canonical/`og:url`, robots and sitemap | `bun run verify`; `bun run test:smoke` (preview, production, 404) | Indexing is off by default; canonical/`og:url` only for public indexable production routes; 404/preview omit both. |',
+		'| Environment / security | `src/env.ts`, `src/lib/server/security-headers.ts`, `src/hooks.server.ts`, `src/routes/api/csp-report/+server.ts` | Private `SECURITY_*` settings; public SEO keys; CSP report-only default | `bun run verify`; `bun run test:smoke` | Never expose private env; HSTS only non-local HTTPS; no secrets in examples. |',
+		'| Landing / layout | `src/routes/+layout.svelte`, `src/routes/+layout.server.ts`, `src/routes/+page.svelte`, `src/routes/+error.svelte` | Public `/` cacheable, no session reads; private/404 no-store | `bun run test:smoke` | Keep public pages session-free; do not import demo-only modules. |',
+		'| Build / adapters / observability | `vite.config.ts`, `adapters.js`, `cloudflare.config.ts`, `src/lib/version.ts`, `src/lib/server/observability/index.ts` | Native CSP config; Node/Vercel/Cloudflare adapters; structured request events | `DEPLOY_TARGET=node bun run build`; `bun run test:smoke` | Cloudflare name is generated; keep `.github` workflow generated; do not log secrets. |',
+		'| Smoke / CI / upgrade | `scripts/profile-smoke.mjs`, `.github/workflows/ci.yml`, `starter-origin.json` | Generated CI runs frozen install, `verify`, `test:smoke` | `bun run test:smoke` | Generated files should not be hand-edited; upstream changes come from the source template upgrade CLI. |'
+	];
+	if (profile === 'data') {
+		rows.push(
+			'| Convex data | `src/routes/+page.server.ts`, `src/routes/+page.svelte`, `src/convex/starter.ts`, `convex.json` | `PUBLIC_CONVEX_URL` is server-only in this profile; SSR stays HTTP 200 with fixed fallback copy | `bun run verify`; `bun run test:smoke`; `bun run convex:dev` | Never move `PUBLIC_CONVEX_URL` to client env; do not leak provider errors or payloads into HTML. |'
+		);
+	}
+	if (profile === 'rust') {
+		rows.push(
+			'| Rust API proxy | `backend/`, `rust-toolchain.toml`, `src/lib/backend.ts`, `src/lib/server/backend/client.ts`, `src/routes/api/backend/health/+server.ts` | Private `RUST_API_URL`; bounded health payload; 503 unconfigured, 502 upstream invalid | `bun run test:api`; `bun run verify`; `bun run test:smoke`; `bun run dev:api` | Keep Cargo lockfile; proxy cancels/limits responses and never leaks upstream bodies. |'
+		);
+	}
+	return [
+		'# Code map (' + profile + ' profile)',
+		'',
+		'Fast navigation for agents in this generated reduced profile. Read',
+		'[AGENTS.md](../AGENTS.md) first. Relative links resolve from this file; all',
+		'commands run from the project root. This profile ships only this map and AGENTS.md',
+		'as docs; demo guides, app shell, tooling and sample integrations are intentionally',
+		'not included.',
+		'',
+		...rows,
+		'',
+		'## Commands and workflow',
+		'',
+		'- `bun install --frozen-lockfile` installs the committed lock; do not add demo dependencies.',
+		'- `bun run verify` runs profile checks and the build.',
+		'- `bun run test:smoke` builds Node and exercises loopback SSR behavior.',
+		'- `bun run check`, `bun run build`, `bun run dev` are the focused primitives.',
+		profile === 'data'
+			? '- `bun run convex:dev` links/watch a Convex deployment when you own credentials.'
+			: profile === 'rust'
+				? '- `bun run dev:api` runs Axum; `bun run test:api` runs locked Rust tests.'
+				: '- No extra service SDK is installed; keep the public profile dependency-free.',
+		'',
+		'## Add a feature safely',
+		'',
+		'1. Add public routes to `src/lib/config/public-pages.ts` before expecting canonical, sitemap or indexing.',
+		'2. Keep route server loads independent of sessions for public pages; private/data routes stay private, no-store.',
+		'3. Update `src/env.ts`, docs and a focused check; run `bun run verify` and `bun run test:smoke`.',
+		'4. Never copy demo-only source trees, private environment files or generated CI from another project.',
+		'',
+		'## Pitfalls',
+		'',
+		'- Generated: `starter-origin.json`, `.github/workflows/ci.yml`, `package.json` scripts/deps baseline, `cloudflare.config.ts` name.',
+		'- Production indexing requires explicit `PUBLIC_SITE_URL` and `PUBLIC_SEO_INDEXABLE=true`; preview and 404 stay noindex without canonical/`og:url`.',
+		'- Private environment values and `.env*`/`.dev.vars*`/`.mso`/`.agent` state must never be committed.',
+		''
+	].join('\n');
+}
+
 /**
  * Adds or overlays minimal public-site templates for reduced profiles.
  * Demo keeps the full starter source; reduced profiles drop demo UI and SDKs.
@@ -518,4 +607,6 @@ export function addProfileTemplates(
 	files.set('src/routes/robots.txt/+server.ts', ROBOTS_SERVER_SOURCE);
 	files.set('src/routes/sitemap.xml/+server.ts', SITEMAP_SERVER_SOURCE);
 	files.set('scripts/profile-smoke.mjs', smokeScriptSource());
+	files.set('AGENTS.md', reducedAgentsSource(profile));
+	files.set('docs/code-map.md', reducedCodeMapSource(profile));
 }

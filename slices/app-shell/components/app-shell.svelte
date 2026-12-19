@@ -17,12 +17,19 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { APP_REGISTRY, getApp, type AppSlug } from '../registry';
 	import type { FeatureIcon } from '../types';
+	import { observeShellViewport } from '../viewport';
 
 	let { activeSlug, screen: Screen }: { activeSlug: AppSlug; screen: Component } = $props();
 	let ready = $state(false);
 	let scrollRegion = $state<HTMLElement | null>(null);
+	let shellHeight = $state<number | null>(null);
+	let shellOffsetTop = $state(0);
 	onMount(() => {
 		ready = true;
+		return observeShellViewport(window, (viewport) => {
+			shellHeight = viewport.height;
+			shellOffsetTop = viewport.offsetTop;
+		});
 	});
 	const activeApp = $derived(getApp(activeSlug) ?? APP_REGISTRY[0]);
 	const scrollRouteKey = $derived(`${activeSlug}:${navigating.to?.url.pathname ?? ''}`);
@@ -61,7 +68,11 @@
 	}
 </script>
 
-<div class="app-shell flex h-dvh w-full overflow-hidden bg-background">
+<div
+	class="app-shell relative flex h-dvh w-full overflow-hidden bg-background"
+	style:height={shellHeight === null ? undefined : `${shellHeight}px`}
+	style:transform={shellOffsetTop > 0 ? `translate3d(0, ${shellOffsetTop}px, 0)` : undefined}
+>
 	<a href="#app-content" class="app-skip-link" onclick={focusContent}>Skip to content</a>
 	<aside class="app-sidebar hidden w-64 shrink-0 flex-col border-r bg-card/70 lg:flex">
 		<a href={resolve('/')} class="flex min-h-12 items-center gap-3 rounded-xl px-2">
@@ -118,11 +129,14 @@
 					<span class="hidden max-w-28 truncate sm:block">{workspace.label}</span>
 					<ChevronsUpDown class="size-4 shrink-0" />
 				</DropdownMenu.Trigger>
-				<DropdownMenu.Content align="end" class="min-w-52">
+				<DropdownMenu.Content
+					align="end"
+					class="max-h-[var(--bits-dropdown-menu-content-available-height,calc(100dvh-1rem))] max-w-[calc(100vw-1rem)] min-w-[min(13rem,calc(100vw-1rem))]"
+				>
 					<DropdownMenu.Label>Workspace</DropdownMenu.Label>
 					{#each workspaces as item (item.id)}
 						<DropdownMenu.Item onclick={() => (workspaceId = item.id)}>
-							<span class="min-w-0 flex-1 truncate">{item.label}</span>
+							<span class="min-w-0 flex-1">{item.label}</span>
 							{#if item.id === workspaceId}<Check class="size-4" />{/if}
 						</DropdownMenu.Item>
 					{/each}
@@ -159,7 +173,7 @@
 
 	<nav
 		aria-label="Mobile app dock"
-		class="app-mobile-dock fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 backdrop-blur lg:hidden"
+		class="app-mobile-dock absolute inset-x-0 bottom-0 z-40 border-t bg-background/95 backdrop-blur lg:hidden"
 	>
 		{#each APP_REGISTRY as item (item.slug)}
 			{@const Icon = iconFor(item.icon)}

@@ -57,7 +57,7 @@ docker run --rm --name svelte-rust-starter-local \
   svelte-rust-starter:local
 ```
 
-The default base tracks the supported Node 22 image. For reproducible production
+The default base tracks the supported Node 26 image. For reproducible production
 images, pass `--build-arg NODE_IMAGE=<reviewed-node-image@sha256:digest>` and deliberately
 update that digest for runtime security patches. Build on the target architecture or
 use the host's supported multi-platform builder.

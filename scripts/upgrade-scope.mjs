@@ -43,6 +43,8 @@ const REDUCED_GENERATED = new Set([
 	'cloudflare.config.ts',
 	'version.json',
 	'README.md',
+	'AGENTS.md',
+	'docs/code-map.md',
 	'.github/workflows/ci.yml'
 ]);
 

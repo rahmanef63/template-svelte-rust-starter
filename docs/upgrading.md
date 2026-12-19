@@ -63,7 +63,7 @@ without importing them or running generator side effects:
   Rust paths (`backend/**`, `rust-toolchain.toml`, `src/lib/server/backend/**`,
   `src/lib/backend.ts`, `src/routes/api/backend/**`) when `profile: "rust"` or
   `installed.rust: true`; and the files reduced profiles generate or overwrite
-  (`package.json`, `src/env.ts`, `src/lib/config/app.ts`, `src/lib/config/public-pages.ts`,
+  (`package.json`, `AGENTS.md`, `docs/code-map.md`, `src/env.ts`, `src/lib/config/app.ts`, `src/lib/config/public-pages.ts`,
   `src/lib/config/metadata.ts`, `src/routes/+layout.svelte`, `src/routes/+layout.server.ts`,
   `src/routes/+error.svelte`, `src/routes/+page.svelte`, `src/routes/robots.txt/+server.ts`,
   `src/routes/sitemap.xml/+server.ts`, `scripts/profile-smoke.mjs`, `vite.config.ts`,

@@ -42,6 +42,8 @@ type GeneratedMetadata = {
 type GeneratedPublicPages = typeof repoPublicPages;
 
 const OVERLAY_FILES = [
+	'AGENTS.md',
+	'docs/code-map.md',
 	'src/env.ts',
 	'src/lib/config/app.ts',
 	'src/lib/config/public-pages.ts',
@@ -55,6 +57,11 @@ const OVERLAY_FILES = [
 	'scripts/profile-smoke.mjs'
 ];
 const SMOKE_SOURCE = readFileSync(new URL('../scripts/profile-smoke.mjs', import.meta.url), 'utf8');
+const ROOT_PACKAGE = JSON.parse(
+	readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+) as {
+	dependencies: Record<string, string>;
+};
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
@@ -109,7 +116,11 @@ function baseFiles(profile: Reduced): Map<string, Buffer | string> {
 			'test:smoke': 'DEPLOY_TARGET=node bun run build && node scripts/profile-smoke.mjs'
 		},
 		dependencies:
-			profile === 'data' ? { convex: '1.51.2' } : profile === 'rust' ? { zod: '4.6.7' } : {}
+			profile === 'data'
+				? { convex: ROOT_PACKAGE.dependencies.convex }
+				: profile === 'rust'
+					? { zod: ROOT_PACKAGE.dependencies.zod }
+					: {}
 	};
 	files.set('package.json', JSON.stringify(pkg, null, '\t') + '\n');
 	if (profile === 'data')
@@ -222,7 +233,11 @@ describe('addProfileTemplates file contract', () => {
 				'DEPLOY_TARGET=node bun run build && node scripts/profile-smoke.mjs'
 			);
 			expect(pkg.dependencies).toEqual(
-				profile === 'data' ? { convex: '1.51.2' } : profile === 'rust' ? { zod: '4.6.7' } : {}
+				profile === 'data'
+					? { convex: ROOT_PACKAGE.dependencies.convex }
+					: profile === 'rust'
+						? { zod: ROOT_PACKAGE.dependencies.zod }
+						: {}
 			);
 		}
 	});
@@ -529,6 +544,65 @@ describe('reduced public-pages and metadata rules', () => {
 			expect(metadata.pageMetadata(metaInput, pathname, origin, pages).canonical).toBe(
 				repoMetadata.pageMetadata(metaInput, pathname, origin, pages).canonical
 			);
+		}
+	});
+});
+
+describe('generated reduced agent navigation', () => {
+	it('ships AGENTS.md pointing to a profile map whose links and commands exist in the generated project', () => {
+		for (const profile of REDUCED) {
+			const { files } = addToFiles(profile, 'fixture');
+			const agents = String(files.get('AGENTS.md'));
+			const map = String(files.get('docs/code-map.md'));
+			expect(agents).toContain('[docs/code-map.md](docs/code-map.md)');
+			expect(agents).toContain(profile);
+			expect(map).toContain(`# Code map (${profile} profile)`);
+			expect(map).not.toContain('product.ts');
+			expect(map).not.toContain('/home/');
+			const scaffoldCommon = new Set([
+				'src/hooks.server.ts',
+				'src/lib/version.ts',
+				'src/lib/server/security-headers.ts',
+				'src/lib/server/observability/index.ts',
+				'src/routes/api/csp-report/+server.ts',
+				'starter-origin.json',
+				'.github/workflows/ci.yml',
+				...(profile === 'data' ? ['src/convex/starter.ts', 'convex.json'] : []),
+				...(profile === 'rust'
+					? [
+							'src/lib/backend.ts',
+							'src/lib/server/backend/client.ts',
+							'src/routes/api/backend/health/+server.ts',
+							'backend/Cargo.toml'
+						]
+					: [])
+			]);
+			for (const match of map.matchAll(/`([^`]+)`/g)) {
+				const token = match[1];
+				if (
+					!token.includes('/') ||
+					token.endsWith('/') ||
+					token.startsWith('bun run') ||
+					token.startsWith('PUBLIC_')
+				)
+					continue;
+				if (
+					token.startsWith('src/') ||
+					token.startsWith('docs/') ||
+					token === 'starter-origin.json'
+				) {
+					expect(
+						files.has(token) || scaffoldCommon.has(token),
+						`${profile}: missing linked path ${token}`
+					).toBe(true);
+				}
+			}
+			const pkg = JSON.parse(String(files.get('package.json'))) as {
+				scripts: Record<string, string>;
+			};
+			for (const match of map.matchAll(/`bun run ([a-z0-9:-]+)`/g)) {
+				expect(pkg.scripts[match[1]], `${profile}: missing command ${match[1]}`).toBeDefined();
+			}
 		}
 	});
 });
