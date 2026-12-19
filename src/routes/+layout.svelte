@@ -8,14 +8,11 @@
 	import { page } from '$app/state';
 	import { dev } from '$app/env';
 	import * as env from '$app/env/public';
-	import { setupConvex, setupAuth } from 'convex-svelte';
 	import { createConvexTokenFetcher } from '#lib/auth-token.ts';
 	import { PwaGuard } from '#lib/pwa/guard.ts';
 	import { PWA_GUARD_CONTEXT_KEY } from '#lib/pwa/context.ts';
-	import { PwaControls } from '#lib/pwa/index.ts';
-	import { onMount, setContext } from 'svelte';
+	import { onMount, setContext, untrack } from 'svelte';
 	import { templateVersion } from '#lib/version.ts';
-	import { registerStarterWebMcp } from '../../tooling/agents/webmcp-starter.ts';
 	import type { VitalsPipelineSession } from '#lib/performance/pipeline.ts';
 	import type { LayoutProps } from './$types';
 
@@ -59,8 +56,8 @@
 		};
 	});
 	onMount(() => {
-		if (env.PUBLIC_WEBMCP_ENABLED !== 'true') return;
-		const registration = registerStarterWebMcp({
+		if (!data.registerWebMcp) return;
+		const registration = data.registerWebMcp({
 			enabled: true,
 			metadata: {
 				name: appConfig.name,
@@ -76,13 +73,13 @@
 	});
 	const pwaGuard = new PwaGuard();
 	setContext(PWA_GUARD_CONTEXT_KEY, pwaGuard);
-	const fetchAccessToken = createConvexTokenFetcher({
-		getExpectedTokenIdentifier: () => data.auth.session?.tokenIdentifier ?? null
-	});
-	const convexUrl = env.PUBLIC_CONVEX_URL;
-	if (convexUrl) {
-		setupConvex(convexUrl);
-		setupAuth(() => ({
+	const convex = untrack(() => data.convex);
+	if (convex && env.PUBLIC_CONVEX_URL) {
+		convex.setupConvex(env.PUBLIC_CONVEX_URL);
+		const fetchAccessToken = createConvexTokenFetcher({
+			getExpectedTokenIdentifier: () => data.auth.session?.tokenIdentifier ?? null
+		});
+		convex.setupAuth(() => ({
 			isLoading: false,
 			isAuthenticated: Boolean(data.auth.session),
 			fetchAccessToken
@@ -128,6 +125,8 @@
 	{#if seo.bingVerification}<meta name="msvalidate.01" content={seo.bingVerification} />{/if}
 </svelte:head>
 {@render children()}
-{#key data.auth.session?.tokenIdentifier}
-	<PwaControls enabled={env.PUBLIC_PWA_ENABLED === 'true'} guard={pwaGuard} />
-{/key}
+{#if data.PwaControls}
+	{#key data.auth.session?.tokenIdentifier}
+		<data.PwaControls enabled guard={pwaGuard} />
+	{/key}
+{/if}

@@ -831,6 +831,11 @@ describe('quality report JS summary', () => {
 		expect(JSON.stringify(unrecognized)).not.toContain(secret);
 	});
 
+	test.each(['update', 'compare'])('rejects a nested %s capture as a visual CI result', (mode) => {
+		const capture = { ok: true, mode, summary: { total: 1, counts: { match: 1 } }, screens: [] };
+		expect(() => adaptVisualCiReport(capture)).toThrow(/capture.*run-level/i);
+	});
+
 	test('visual-ci adapter is loose, file-based and drops unknown fields', () => {
 		const secret = 'SYNTHETIC_SECRET_VISUAL';
 		const adapted = adaptVisualCiReport({

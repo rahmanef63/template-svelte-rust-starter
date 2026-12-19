@@ -63,17 +63,18 @@ without importing them or running generator side effects:
   Rust paths (`backend/**`, `rust-toolchain.toml`, `src/lib/server/backend/**`,
   `src/lib/backend.ts`, `src/routes/api/backend/**`) when `profile: "rust"` or
   `installed.rust: true`; and the files reduced profiles generate or overwrite
-  (`package.json`, `AGENTS.md`, `docs/code-map.md`, `src/env.ts`, `src/lib/config/app.ts`, `src/lib/config/public-pages.ts`,
+  (`package.json`, `AGENTS.md`, `docs/code-map.md`, `.env.example`, `src/env.ts`, `src/lib/config/app.ts`, `src/lib/config/public-pages.ts`,
   `src/lib/config/metadata.ts`, `src/routes/+layout.svelte`, `src/routes/+layout.server.ts`,
   `src/routes/+error.svelte`, `src/routes/+page.svelte`, `src/routes/robots.txt/+server.ts`,
   `src/routes/sitemap.xml/+server.ts`, `scripts/profile-smoke.mjs`, `vite.config.ts`,
   `cloudflare.config.ts`, `version.json`, `README.md`, `.github/workflows/ci.yml`).
   Generated files and paths that scaffold does not copy (`docs/`, `assets.config.ts`,
   `static/`, `slices/`) are outside reduced scope.
-- **Private and excluded paths** follow scaffold: `.env*` except `.env.example`,
-  `.env.vercel.example` and `.env.convex.example`; `.dev.vars*`; `.mso` and `.agent`
-  directories at any depth; and `.github` except the generated
-  `.github/workflows/ci.yml`, which is reported as manual/custom.
+- **Private and excluded paths** follow the scaffold rules. Only reviewed root
+  templates in [the example list](../scripts/example-envs.mjs) can be reported for
+  `.env*` and `.dev.vars*`. Reduced profiles include only `.env.example`. Private
+  directories, including `.mso` and `.agent`, stay excluded even when they contain
+  lockfiles. The only included workflow is `.github/workflows/ci.yml`, for manual review.
 - **Lockfiles** are always flagged and never included in a generated patch: `bun.lock` and
   `bun.lockb` for every profile, `Cargo.lock` when Rust paths are in scope, and
   `package-lock.json`, `pnpm-lock.yaml` or `yarn.lock` when present.
@@ -83,16 +84,16 @@ without importing them or running generator side effects:
 Each changed relevant upstream path receives exactly one classification. Precedence is
 top to bottom:
 
-| Classification | Meaning                                                                                                                                                                                                                                                                                                                                                                          | In patch? |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| `lockfile`     | `bun.lock`, `bun.lockb`, `Cargo.lock`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`. Products own their resolved lockfile.                                                                                                                                                                                                                                                 | Never     |
-| `custom`       | Brand/config/docs or generated path: `src/lib/config/app.ts`, `src/lib/config/product.ts`, `assets.config.ts`, root `*.md` documentation files, `docs/**`, `static/brand/**`, root `.env.example`/`.env.vercel.example`/`.env.convex.example`, `starter-origin.json`, `.github/workflows/ci.yml`, or a reduced-profile generated path. Also used for non-regular upstream files. | Never     |
-| `migration`    | `src/convex/schema.ts`, `src/convex/_generated/**`, any `migration(s)/` directory, `src/convex/*migration*`, and `backend/**/schema.*` or `backend/**/migration(s).*`.                                                                                                                                                                                                           | Never     |
-| `generated`    | Locale/translation files: `.po`, `.pot`, `.mo`, `.xliff`, `.xlf`, `.arb`, `.ftl`, files under `locale`, `locales`, `i18n`, `translation(s)`, `lang`, `languages` or `messages` directories, and names containing locale/i18n/translation tokens with json/yaml/ts/js extensions.                                                                                                 | Never     |
-| `conflict`     | Local path differs from the source commit (local edit, missing file, symlink, directory or other non-file) and the path changed upstream, for paths not handled above. Local deletions of upstream-modified files are conflicts too. `matchesTarget` notes when local content already equals the target blob.                                                                    | Never     |
-| `new`          | Added upstream, missing locally, regular upstream file.                                                                                                                                                                                                                                                                                                                          | Yes       |
-| `deleted`      | Deleted upstream. Local removal stays manual; an already-absent local file is reported as `deleted` with no conflict.                                                                                                                                                                                                                                                            | Never     |
-| `safe`         | Modified upstream, local regular file byte-identical to the source blob, regular source and target files.                                                                                                                                                                                                                                                                        | Yes       |
+| Classification | Meaning                                                                                                                                                                                                                                                                                                                                              | In patch? |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| `lockfile`     | `bun.lock`, `bun.lockb`, `Cargo.lock`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`. Products own their resolved lockfile.                                                                                                                                                                                                                     | Never     |
+| `custom`       | Brand/config/docs or generated path: `src/lib/config/app.ts`, `src/lib/config/product.ts`, `assets.config.ts`, root `*.md` documentation files, `docs/**`, `static/brand/**`, reviewed root environment templates, `starter-origin.json`, `.github/workflows/ci.yml`, or a reduced-profile generated path. Also used for non-regular upstream files. | Never     |
+| `migration`    | `src/convex/schema.ts`, `src/convex/_generated/**`, any `migration(s)/` directory, `src/convex/*migration*`, and `backend/**/schema.*` or `backend/**/migration(s).*`.                                                                                                                                                                               | Never     |
+| `generated`    | Locale/translation files: `.po`, `.pot`, `.mo`, `.xliff`, `.xlf`, `.arb`, `.ftl`, files under `locale`, `locales`, `i18n`, `translation(s)`, `lang`, `languages` or `messages` directories, and names containing locale/i18n/translation tokens with json/yaml/ts/js extensions.                                                                     | Never     |
+| `conflict`     | Local path differs from the source commit (local edit, missing file, symlink, directory or other non-file) and the path changed upstream, for paths not handled above. Local deletions of upstream-modified files are conflicts too. `matchesTarget` notes when local content already equals the target blob.                                        | Never     |
+| `new`          | Added upstream, missing locally, regular upstream file.                                                                                                                                                                                                                                                                                              | Yes       |
+| `deleted`      | Deleted upstream. Local removal stays manual; an already-absent local file is reported as `deleted` with no conflict.                                                                                                                                                                                                                                | Never     |
+| `safe`         | Modified upstream, local regular file byte-identical to the source blob, regular source and target files.                                                                                                                                                                                                                                            | Yes       |
 
 `patchable` lists only `safe` and `new` paths. `excluded` lists every other changed path.
 `--fail-on-conflicts` exits `1` when at least one `conflict` entry exists.

@@ -280,6 +280,7 @@ function testGeneratorFixture() {
 	);
 
 	for (const modulePath of [
+		'scripts/example-envs.mjs',
 		'scripts/profile-templates.ts',
 		'scripts/profile-ci.ts',
 		'scripts/profile-smoke.mjs'

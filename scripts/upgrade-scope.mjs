@@ -226,10 +226,10 @@ function lockfileRelevant(path, scope) {
 }
 
 export function isPathRelevant(path, scope) {
-	if (isLockfilePath(path)) return lockfileRelevant(path, scope);
 	if (path === '.github/workflows/ci.yml') return true;
-	if (path === 'starter-origin.json') return true;
 	if (isExcludedPath(path)) return false;
+	if (isLockfilePath(path)) return lockfileRelevant(path, scope);
+	if (path === 'starter-origin.json') return true;
 	if (scope.full) return true;
 	if (COMMON.has(path)) return true;
 	if (scope.convex && (path.startsWith('src/convex/') || path === 'convex.json')) return true;

@@ -19,6 +19,16 @@ the Node build and runtime, and [environment](environment.md) for environment na
 
 ## Initial JS transfer budget
 
+### Optional modules at startup
+
+The universal [layout loader](../src/routes/+layout.ts) imports the Convex client
+when a deployment URL is configured, PWA controls for enabled production builds
+and the WebMCP bridge for opted-in browsers. It resolves these imports in parallel
+before the layout sets up context and renders child screens. Disabled modules stay
+out of the initial transfer on the measured routes. A feature screen may still
+import its own dependencies, and an enabled service worker precaches immutable
+assets separately.
+
 ### What it preserves and what it adds
 
 - [scripts/smoke-node.mjs](../scripts/smoke-node.mjs) still enforces the existing

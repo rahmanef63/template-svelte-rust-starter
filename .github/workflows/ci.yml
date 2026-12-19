@@ -52,6 +52,9 @@ jobs:
       - run: cargo clippy --locked --manifest-path backend/Cargo.toml --all-targets -- -D warnings
       - run: bun run test:api
       - run: bun run check:env
+      - run: bun run test:upgrade
+      - run: bun run test:recovery
+      - run: bun run test:staging:fixture
       - run: bun run verify
       - run: git diff --exit-code -- src/convex/_generated
       - run: bun audit
@@ -97,16 +100,18 @@ jobs:
             --perf-json qa-artifacts/perf-budget-current.json
             --artifact-dir qa-artifacts/quality-report
           )
-          visual_report="$(find qa-artifacts/visual-ci -type f -name report.json -print -quit 2>/dev/null || true)"
-          if [ -n "$visual_report" ]; then
-            args+=(--visual-ci-json "$visual_report")
+          # Nested before/after captures have their own report.json without a revision pair.
+          shopt -s nullglob
+          runs=(qa-artifacts/visual-ci/run-*/)
+          if (( ${#runs[@]} > 1 )); then
+            echo "::error::Multiple visual runs found in one artifact."
+            exit 1
           fi
-          base_perf="$(find qa-artifacts/visual-ci -type f -name perf-base.json -print -quit 2>/dev/null || true)"
-          if [ -n "$base_perf" ]; then
-            args+=(--base-perf-json "$base_perf")
-            echo "Using actual base perf report: $base_perf"
-          else
-            echo "Visual baseline artifacts unavailable; JS baseline is reported as UNKNOWN."
+          if (( ${#runs[@]} == 1 )); then
+            args+=(--visual-ci-json "${runs[0]}report.json")
+            if [[ -f "${runs[0]}perf-base.json" ]]; then
+              args+=(--base-perf-json "${runs[0]}perf-base.json")
+            fi
           fi
           bun run quality:report -- "${args[@]}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
