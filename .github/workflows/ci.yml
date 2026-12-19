@@ -97,6 +97,10 @@ jobs:
             --perf-json qa-artifacts/perf-budget-current.json
             --artifact-dir qa-artifacts/quality-report
           )
+          visual_report="$(find qa-artifacts/visual-ci -type f -name report.json -print -quit 2>/dev/null || true)"
+          if [ -n "$visual_report" ]; then
+            args+=(--visual-ci-json "$visual_report")
+          fi
           base_perf="$(find qa-artifacts/visual-ci -type f -name perf-base.json -print -quit 2>/dev/null || true)"
           if [ -n "$base_perf" ]; then
             args+=(--base-perf-json "$base_perf")

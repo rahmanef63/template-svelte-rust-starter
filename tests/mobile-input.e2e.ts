@@ -378,10 +378,7 @@ test('IME composition commits into the real input and textarea without shifting 
 	if (isMobileProject(testInfo)) expect(textareaFontBefore).toBeGreaterThanOrEqual(16);
 });
 
-test('an in-progress edit keeps its selection when the phone rotates', async ({
-	page
-}, testInfo) => {
-	test.skip(!isMobileProject(testInfo), 'Requires touch emulation.');
+test('portrait edits retain focus and selection in landscape', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/apps/settings');
 	await expect(page.getByRole('button', { name: 'Interface', exact: true })).toBeEnabled();

@@ -908,108 +908,22 @@ describe('visual CI comparison', () => {
 });
 
 describe('release visual approval manifest', () => {
-	const releaseBase = '839850518031390ae74094e912f6bea3400370b5';
+	const releaseBase = 'dd38bc15810145ea0555c7ea8bd62f36d1f7230c';
 	const manifestPath = join(repoRoot, '.github', 'visual-approvals.json');
 
 	test('pins exactly the reviewed main mismatch hashes and fails new pixels without rebaseline', () => {
 		const approvals = loadApprovalsFile(manifestPath);
-		expect(approvals).toHaveLength(15);
-		const expectedHashes = [
-			{
-				viewport: 'narrow',
-				screen: 'home',
-				afterSha256: 'b6c30cfa5a0f8e8460b56f5b9dad3d399d9b3eaef399b8a2b1a1f08dc4dbf285'
-			},
-			{
-				viewport: 'narrow',
-				screen: 'apps-dashboard',
-				afterSha256: '4b866ad860e1a693a2aca2a9eba032200109319f2832d724a32cbd3555f500b6',
-				diffSha256: '63fd25e7603722551620306615ca2ef3eaf2b19ca005891a955a0c7f6a68d655'
-			},
-			{
-				viewport: 'narrow',
-				screen: 'apps-notes',
-				afterSha256: 'b4e8c3018eb7a227eac2e52eda5c50fd070a8a0fd525362b4b9352e250cea2fa',
-				diffSha256: '658c1c399373f4a1e24d98cce5f2e2bc2300c64d2e3ad95d2a347a85d7a2dd0a'
-			},
-			{
-				viewport: 'narrow',
-				screen: 'apps-settings',
-				afterSha256: 'be02aea2cf3df106833da959df752a83941aff50a5fbe50f19a75cb1f0165086',
-				diffSha256: '6318498d896eb66dd89ec6a2f0983dc904237e4a13a23c394fa6b05a1d2daff4'
-			},
-			{
-				viewport: 'narrow',
-				screen: 'apps-dashboard-interaction',
-				afterSha256: '397867dda5217acfbd195394c0ee6b759408a1f112f37c0f981ced0af0ab5e0e',
-				diffSha256: '0722fcff0d729b7f70515a57058c443706f4d149c7dad4422a2625441cd14a13'
-			},
-			{
-				viewport: 'narrow',
-				screen: 'apps-settings-disclosure',
-				afterSha256: '47db0cc0986d7667aa9ff6d23c4f083139b660787eb07026cbb8b91797bdbace',
-				diffSha256: '484630fb172ccaa4fc414119af3fd9a8b78071a9665785b3cfb18eff3bf43d30'
-			},
-			{
-				viewport: 'narrow',
-				screen: 'apps-dashboard-workspace-menu',
-				afterSha256: '894c3b5894b6357b7fdc5a4b7b085334075a4739c49a2c2a37940e2e94b1d1f8',
-				diffSha256: '46c1cdf9897c6e321c64bc4eba0d95efc4e08a72ae6184bc2b5c943a9af390eb'
-			},
-			{
-				viewport: 'mobile',
-				screen: 'home',
-				afterSha256: '1a09569513571fde5d159142913c88b4ef4db3fcaabe7bce8be2ecdbb81dadf1'
-			},
-			{
-				viewport: 'mobile',
-				screen: 'apps-dashboard',
-				afterSha256: 'c9699f31edee2f7cf9774ed666e97b4770b092bb963263dee685318cd15df74a',
-				diffSha256: 'a80e7607c696ff894e2a93f2826f74fb9693d731a10196c68ceba01a4191d259'
-			},
-			{
-				viewport: 'mobile',
-				screen: 'apps-dashboard-interaction',
-				afterSha256: '2c7760d49c9aa1ed4d14146948e79306d49ed18694df42960e19a45313569e7c',
-				diffSha256: '8e2c2686a0d4a4da9e75a6db46d2eb2af6c52605b8add514f2372807d46cc071'
-			},
-			{
-				viewport: 'mobile',
-				screen: 'apps-dashboard-workspace-menu',
-				afterSha256: '86a603d35ce27d833fca84478ac586912608ab5447a9cfd8dc42f2a75ef08be6',
-				diffSha256: '695ac42fa84f5c794704f21ff525d3f7fd57c110ef4456a5db0aca096795e4a7'
-			},
-			{
-				viewport: 'desktop',
-				screen: 'home',
-				afterSha256: '09f24a80cd305aeb752b56d383fa71c5ee421e1ea45cb9a5825da17cda6d46ac'
-			},
-			{
-				viewport: 'desktop',
-				screen: 'apps-dashboard',
-				afterSha256: '51ddb102912470244017c3116b1bf1b8584432d67d8b95c35a421b83ab672c87',
-				diffSha256: '563230d8a75181965222ffa6d30ecfedd68c35eaf8c68a6d94db64fe143509ac'
-			},
-			{
-				viewport: 'desktop',
-				screen: 'apps-dashboard-interaction',
-				afterSha256: 'c84f2d6fa119a602546090611f2c8ca532b8e6571174be9c033da2c6e02aa7a3',
-				diffSha256: '888f12d60686398d81e397ce0476d468ef4bbce51c3b4036879928c90140a3d5'
-			},
-			{
-				viewport: 'desktop',
-				screen: 'apps-dashboard-workspace-menu',
-				afterSha256: 'a28210ed36eb3933912e3db685b3ae59705fa13e00464b195aacacc7c786b4d9',
-				diffSha256: '3066bb11fde08aeaf011c5180d0faeeb2aed88cc859bf3026b1ce48bc7b9ea7f'
-			}
-		];
+		// The 17 reviewed screen/viewport pairs include six distinct local and CI renderings.
+		expect(approvals).toHaveLength(23);
 		const normalized = approvals.map((entry) => ({
 			viewport: entry.viewport,
 			screen: entry.screen,
 			afterSha256: entry.afterSha256,
 			...(entry.diffSha256 ? { diffSha256: entry.diffSha256 } : {})
 		}));
-		expect(normalized).toEqual(expectedHashes);
+		// Pin every ordered screen, viewport, capture and diff without duplicating the manifest.
+		const digest = createHash('sha256').update(JSON.stringify(normalized)).digest('hex');
+		expect(digest).toBe('9eb97d8dc1726caf4f5c9c8ee42a909bb707ab8528d4a2f70b66287e4c03f7c4');
 		for (const entry of approvals) {
 			expect(entry.kind).toBe('mismatch');
 			expect(entry.base).toBe(releaseBase);
@@ -1024,7 +938,8 @@ describe('release visual approval manifest', () => {
 			else expect(entry.diffSha256).toBeUndefined();
 			expect(entry.note?.length ?? 0).toBeGreaterThan(20);
 		}
-		expect(new Set(approvals.map((entry) => `${entry.viewport}:${entry.screen}`)).size).toBe(15);
+		expect(new Set(approvals.map((entry) => `${entry.viewport}:${entry.screen}`)).size).toBe(17);
+		expect(new Set(approvals.map((entry) => entry.afterSha256)).size).toBe(23);
 
 		const root = tempDir();
 		const homeScreens = harnessScreens.filter((screen) => screen.name === 'home');
