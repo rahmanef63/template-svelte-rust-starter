@@ -132,6 +132,78 @@
 			"afterSha256": "a28210ed36eb3933912e3db685b3ae59705fa13e00464b195aacacc7c786b4d9",
 			"note": "Reviewed dependency version text and responsive shell/input drift plus desktop fresh-load snap correction (scrollTop 54 -> 0) with workspace menu open.",
 			"diffSha256": "3066bb11fde08aeaf011c5180d0faeeb2aed88cc859bf3026b1ce48bc7b9ea7f"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "narrow",
+			"screen": "apps-settings",
+			"afterSha256": "026641ce37fe7fac9e424352a2d9ee3ba154eca5e20a6498d3033af997e65824",
+			"note": "Reviewed CI capture of the Bun version and workspace trigger. Field, labels and bottom navigation remain visible.",
+			"diffSha256": "06c0f8b47b68c897193b97118213102df1af32a0a45dedf312e7ef302e3d3dd2"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "narrow",
+			"screen": "apps-settings-disclosure",
+			"afterSha256": "c2bba7edc355cd65a1d7423738fa4b221769426c3c39b6ef252aff08ddc25831",
+			"note": "Reviewed CI capture of the Bun version and workspace trigger. Field, labels and bottom navigation remain visible.",
+			"diffSha256": "7c1b4f0da4f724955f4ef2ae448addcc7f0e71c3c993a2e7a2f0be4e09d744f4"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "mobile",
+			"screen": "apps-dashboard",
+			"afterSha256": "a5839f81f81af98b827e1cdc5329519ed160217e747d46edf859796de8cd24f5",
+			"note": "Reviewed CI capture of updated versions and workspace trigger. The card rail remains horizontally scrollable.",
+			"diffSha256": "fc2cce8231e6472ea390876aeba7b59cba45a4bb1cd18b339e7e55a14cbc8148"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "mobile",
+			"screen": "apps-settings",
+			"afterSha256": "f6e8b435de7e110a69c633d7a48795cafe5e6451f3f32a089bcf36fea485186b",
+			"note": "Reviewed CI capture of the Bun version and workspace trigger. Field, labels and bottom navigation remain visible.",
+			"diffSha256": "787bb951d66469e6d4e2270adc6efcc5549f9ca078026825eaf8661867f03526"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "mobile",
+			"screen": "apps-settings-disclosure",
+			"afterSha256": "b60cf04f2ef1fb76a4a3ff51249eff06ba60b4e676b8a2d4169f3be289eed8f1",
+			"note": "Reviewed CI capture of the Bun version and workspace trigger. Field, labels and bottom navigation remain visible.",
+			"diffSha256": "d7d78e50672487ed2f90293a30eea58425f028d03ac8aa056f4ced1e8a2adecc"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "mobile",
+			"screen": "apps-dashboard-workspace-menu",
+			"afterSha256": "a4106b6b66bcd999cde1c1063275bebc93a4fe5c450d5d0879b54537bc2a9678",
+			"note": "Reviewed CI capture of updated versions and workspace trigger. The card rail remains horizontally scrollable.",
+			"diffSha256": "7d995773593cce6a03ad7e8466dbdc10a3140d86dfa999757ffe72d93a1828aa"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "desktop",
+			"screen": "apps-dashboard",
+			"afterSha256": "8bc36979aedcf912f473664bb0754d91c0c3ba7904cfff645612c3f1dda0c8e4",
+			"note": "Reviewed CI dashboard with updated stack versions and scroll origin. The first card is fully visible below the header.",
+			"diffSha256": "857694eef0003877fcdcdc4e97235dcc83876231cf7029b98643920a3777c19e"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "desktop",
+			"screen": "apps-dashboard-workspace-menu",
+			"afterSha256": "803b1e2940707d19027b81f4491eda1ecf2169ac771bac05b3a2a6f1fc3e18f8",
+			"note": "Reviewed CI dashboard with updated stack versions and scroll origin. The first card is fully visible below the header.",
+			"diffSha256": "78d371b907685690a5d0bce791c1ebe883710318a00d6a4e2af27df269f8cbdf"
 		}
 	]
 }

@@ -53,7 +53,8 @@ Run discovery, then call the tool. Expect the package name, version and backend 
 
 - **404** — Check the route and the relevant enable flag. Disabled endpoints intentionally return 404.
 - **401** — Check which credential belongs to this connection. Never paste its value into an issue.
-- **403** — Confirm the exact application origin, including scheme and port.
+- **403** — Check the exact origin, including scheme and port, then confirm the caller has access. Review `MCP_POLICY_MODE` and the tool's execution contract. A write can be rejected under `read-only` or `strict` even with the right origin.
+- **409** — A `duplicate` means the previous call succeeded. For `uncertain`, check the outcome at the destination before taking further action. Never retry a write automatically. See [execution policy](docs/ai-mcp.md).
 - **429** — Wait for the rate limit to reset. Multi-instance deployments need a shared limiter.
 - **503** — Check the private configuration and token length. Verify the runtime received its bindings.
 

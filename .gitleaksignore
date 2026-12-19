@@ -1,0 +1,6 @@
+# Historical test fixtures only. Git history, paths and line numbers remain pinned.
+# Negative env example, deterministic lease token and two fabricated provider keys.
+d3a08896d65d85ec0c966b9aa5b773c3d07c7bf9:tests/environment-contract.test.ts:generic-api-key:527
+adc7ff1a6e70834862536d47af724d099156c24d:tests/mcp-policy.test.ts:generic-api-key:501
+34d5b3ae71cad2f64d1059688881a63aa42deb11:tests/ai-runtime.test.ts:generic-api-key:30
+4ae94e5776e910ee55e466fcf3021e93ec10a5d1:tests/validation.test.ts:generic-api-key:38

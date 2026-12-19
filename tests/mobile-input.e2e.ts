@@ -377,3 +377,23 @@ test('IME composition commits into the real input and textarea without shifting 
 	expect((await measureControl(textarea)).fontSize).toBe(textareaFontBefore);
 	if (isMobileProject(testInfo)) expect(textareaFontBefore).toBeGreaterThanOrEqual(16);
 });
+
+test('an in-progress edit keeps its selection when the phone rotates', async ({
+	page
+}, testInfo) => {
+	test.skip(!isMobileProject(testInfo), 'Requires touch emulation.');
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/apps/settings');
+	await expect(page.getByRole('button', { name: 'Interface', exact: true })).toBeEnabled();
+	const input = page.locator('#workspace-name');
+	await input.fill('Studio West');
+	await input.evaluate((node: HTMLInputElement) => node.setSelectionRange(7, 11));
+	await page.setViewportSize({ width: 844, height: 390 });
+	await expect(input).toBeFocused();
+	await expect(input).toHaveValue('Studio West');
+	await expect(input).toHaveJSProperty('selectionStart', 7);
+	await expect(input).toHaveJSProperty('selectionEnd', 11);
+	await page.keyboard.insertText('East');
+	await expect(input).toHaveValue('Studio East');
+	await expectNoHorizontalOverflow(page, 'editing after rotation');
+});
