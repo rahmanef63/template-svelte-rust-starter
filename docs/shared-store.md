@@ -183,6 +183,31 @@ cancel-before-submit, uncertain never retried and strict finishes; complete afte
 expiry staying `uncertain`, crash/restart lease expiry, retention TTL cleanup; finish
 backend errors through the application path against real Redis (HTTP 401 wrong bridge token
 and unreachable endpoint) leaving claims unchanged; cross-process audit redaction/bounds;
-and fail-closed invalid config and wrong token without fallback. The fixture bridge and
-tests are local/test-only; they do not validate a managed provider, network outage behavior
-beyond local refusal/timeout, or production store hardening/eviction behavior.
+and fail-closed invalid config and wrong token without fallback.
+
+The worker also runs `executeRemoteTool` end-to-end with the real shared ledger and audit
+sink plus an isolated loopback-only MCP protocol stub (no real network or provider calls),
+counting `tools/call` dispatches per process:
+
+- Parallel and independent-process identical writes (same canonical arguments) dispatch
+  the remote `tools/call` exactly once; other callers fail with `conflict`, and replay
+  after success fails with `duplicate` without dispatching. Same-process parallel calls
+  use the same shared claim.
+- A finish backend failure after a successful remote dispatch (injected HTTP 401 on the
+  `complete` Lua request, or a wrong finish token) makes `executeRemoteTool` record audit
+  `uncertain` with `ledger-complete-failed` and throw `McpRuntimeUnavailableError`; the
+  shared ledger record remains `submitted` (the client does not mark it uncertain on finish
+  failure). Immediate replay from another process fails with `conflict` and no dispatch;
+  after the lease expires, replay fails with `uncertain` and no dispatch while the record
+  is converted to `uncertain`/`lease-expired`.
+- A `complete` after the lease expired during an in-flight remote call leaves the record
+  `uncertain`/`lease-expired`, audits `uncertain`/`ledger-complete-failed`, throws
+  `McpRuntimeUnavailableError`, and replay returns `uncertain` without redispatch.
+- Abort before `tools/call` cancels the shared claim with the lease token (record removed)
+  and a later identical call can claim and dispatch once; remote transport failure marks
+  the record `uncertain` via `markUncertain` with the lease token, audits `uncertain`, and
+  replay from another process fails `uncertain` without redispatch.
+
+The fixture bridge and tests are local/test-only; they do not validate a managed provider,
+network outage behavior beyond local refusal/timeout, or production store
+hardening/eviction behavior.

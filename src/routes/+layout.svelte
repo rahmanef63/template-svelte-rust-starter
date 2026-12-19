@@ -16,29 +16,45 @@
 	import { onMount, setContext } from 'svelte';
 	import { templateVersion } from '#lib/version.ts';
 	import { registerStarterWebMcp } from '../../tooling/agents/webmcp-starter.ts';
-	import {
-		initVitalsDiagnostic,
-		initVitalsPipelineFromEnv,
-		type VitalsPipelineSession
-	} from '#lib/performance/index.ts';
+	import type { VitalsPipelineSession } from '#lib/performance/pipeline.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
 	let vitals: VitalsPipelineSession | undefined;
+	const vitalsEnabled = env.PUBLIC_PERF_VITALS_ENABLED === 'true';
+	const vitalsDiagnosticEnabled = dev === true && env.PUBLIC_PERF_VITALS_DIAGNOSTIC === 'true';
 	onMount(() => {
-		vitals = initVitalsPipelineFromEnv(env, {
-			// Explicit product/consent-manager gate; default is off without this attribute.
-			consent: () => document.documentElement.dataset.perfVitalsConsent === 'granted',
-			routeId: () => page.route.id
-		});
-		const diagnostic = initVitalsDiagnostic({
-			dev,
-			env,
-			buildId: templateVersion,
-			update: 'unknown'
-		});
+		let stopped = false;
+		let stopDiagnostic: (() => void) | undefined;
+		const loadVitals = async () => {
+			if (!vitalsEnabled) return;
+			// Optional RUM code is fetched only when the public flag is on; default-off pages
+			// never request the pipeline or web-vitals observer chunks.
+			const { initVitalsPipelineFromEnv } = await import('#lib/performance/pipeline.ts');
+			if (stopped) return;
+			vitals = initVitalsPipelineFromEnv(env, {
+				// Explicit product/consent-manager gate; default is off without this attribute.
+				consent: () => document.documentElement.dataset.perfVitalsConsent === 'granted',
+				routeId: () => page.route.id
+			});
+		};
+		const loadDiagnostic = async () => {
+			if (!vitalsDiagnosticEnabled) return;
+			const { initVitalsDiagnostic } = await import('#lib/performance/diagnostic.ts');
+			if (stopped) return;
+			const diagnostic = initVitalsDiagnostic({
+				dev,
+				env,
+				buildId: templateVersion,
+				update: 'unknown'
+			});
+			stopDiagnostic = () => diagnostic.stop();
+		};
+		if (vitalsEnabled) void loadVitals().catch(() => undefined);
+		if (vitalsDiagnosticEnabled) void loadDiagnostic().catch(() => undefined);
 		return () => {
-			diagnostic.stop();
+			stopped = true;
+			stopDiagnostic?.();
 			vitals?.stop();
 		};
 	});

@@ -441,6 +441,48 @@ describe('vitals pipeline lifecycle, sanitization and delivery', () => {
 		expect(session.stats()).toMatchObject({ accepted: 3, sent: 3, requests: 1 });
 	});
 
+	it('keeps the local starter:vital event and lifecycle working when reporting is disabled', async () => {
+		const fake = createFakeWebVitals();
+		const fakeWindow = createFakeWindow();
+		const fetchSpy = vi.fn(async () => new Response(null, { status: 204 }));
+		const session = track(
+			initVitalsPipeline({
+				...baseOptions(),
+				reportEnabled: false,
+				window: fakeWindow.win,
+				fetchImpl: fetchSpy,
+				load: async () => fake.module,
+				routeId: () => '/guide'
+			})
+		);
+		await session.ready;
+		expect(fake.count('LCP')).toBe(1);
+		expect(fakeWindow.listenerCount('pagehide')).toBe(1);
+		fake.emit('LCP', rawMetric('LCP', { id: 'local-only-1' }));
+		expect(fakeWindow.dispatched).toHaveLength(1);
+		expect(fakeWindow.dispatched[0]).toMatchObject({
+			type: 'starter:vital',
+			detail: {
+				name: 'LCP',
+				value: 1800,
+				rating: 'good',
+				id: 'local-only-1',
+				navigationType: 'navigate'
+			}
+		});
+		expect(session.metrics()).toHaveLength(1);
+		expect(session.stats()).toMatchObject({
+			accepted: 1,
+			queued: 0,
+			sent: 0,
+			requests: 0,
+			network: false
+		});
+		await session.flush();
+		fakeWindow.emit('pagehide', { type: 'pagehide' });
+		expect(fetchSpy).not.toHaveBeenCalled();
+	});
+
 	it('drops invalid metrics, normalizes bad route IDs, dedupes in-memory and bounds ranges', async () => {
 		expect(
 			sanitizeVital({ name: 'LCP', value: 600_000, id: 'ok', navigationType: 'navigate' })

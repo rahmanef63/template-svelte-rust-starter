@@ -7,8 +7,19 @@ import type { McpAuditEvent } from '../src/lib/server/mcp/contracts';
 import { createMcpPrincipal } from '../src/lib/server/mcp/identity';
 import { createExecutionKey } from '../src/lib/server/mcp/ledger';
 
-type WorkerError = { name: string; message: string };
+type WorkerError = { name: string; message: string; code?: string };
 type WorkerResponse = { ok: true; value: unknown } | { ok: false; error: WorkerError };
+type ExecuteAttempt =
+	{ outcome: 'resolved'; output: unknown } | { outcome: 'rejected'; error: WorkerError };
+type ExecuteResult = {
+	key: string;
+	results: ExecuteAttempt[];
+	dispatchCount: number;
+	injectedFaultCount: number;
+	protocolCalls: string[];
+	auditEvents: McpAuditEvent[];
+	record: { key?: string; status?: string; reasonCode?: string } | null;
+};
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const workerPath = path.join(import.meta.dirname, 'shared-store.worker.ts');
@@ -123,6 +134,11 @@ async function main() {
 		const response = await worker(job);
 		if (response.ok) throw new Error('Expected worker failure, got success.');
 		return response.error;
+	};
+	const attemptError = (result: ExecuteResult): string => {
+		const first = result.results[0];
+		if (!first || first.outcome === 'resolved') return 'resolved';
+		return first.error.code ? `${first.error.name}:${first.error.code}` : first.error.name;
 	};
 
 	const requested = (process.env.SHARED_STORE_PREFIX || 'starter')
@@ -918,6 +934,356 @@ async function main() {
 						})
 					).status,
 					'succeeded'
+				);
+				checks++;
+			}
+		],
+		[
+			'executeRemoteTool claims once across parallel and independent processes with real shared ledger',
+			async () => {
+				const prefix = prefixFor('x1');
+				const config = { prefix, leaseMs: 5_000, executionRetentionMs: 60_000 };
+				const tool = 'write_note';
+				const args = { text: 'cross-process race mutation' };
+				const startAt = Date.now() + 700;
+				const jobs = Array.from({ length: 3 }, () => ({
+					action: 'execute-tool',
+					config,
+					tool,
+					args,
+					remoteDelayMs: 250,
+					startAt
+				}));
+				const results = await Promise.all(jobs.map((job) => workerOk<ExecuteResult>(job)));
+				const expectedKey = createExecutionKey(operator.id, connection, tool, args);
+				for (const result of results) {
+					assert.equal(result.key, expectedKey);
+					assert.equal(
+						result.protocolCalls.filter((call) => call === 'POST:tools/call').length,
+						result.dispatchCount
+					);
+				}
+				const resolved = results.filter((result) => result.results[0].outcome === 'resolved');
+				const rejected = results.filter((result) => result.results[0].outcome === 'rejected');
+				assert.equal(resolved.length, 1);
+				assert.equal(rejected.length, 2);
+				for (const result of rejected) {
+					const attempt = result.results[0];
+					assert.equal(attempt.outcome, 'rejected');
+					if (attempt.outcome !== 'rejected') throw new Error('Expected rejection.');
+					assert.equal(attempt.error.name, 'McpExecutionConflictError');
+					assert.equal(attempt.error.code, 'conflict');
+					assert.equal(result.dispatchCount, 0);
+				}
+				assert.equal(resolved[0].dispatchCount, 1);
+				assert.equal(
+					results.reduce((total, result) => total + result.dispatchCount, 0),
+					1
+				);
+				assert.equal(resolved[0].record?.status, 'succeeded');
+				const audit = await workerOk<McpAuditEvent[]>({
+					action: 'audit-snapshot',
+					config,
+					snapshotLimit: 50
+				});
+				assert.equal(audit.filter((event) => event.outcome === 'succeeded').length, 1);
+				assert.equal(audit.filter((event) => event.outcome === 'submitted').length, 1);
+				assert.equal(audit.filter((event) => event.outcome === 'conflict').length, 2);
+
+				const duplicate = await workerOk<ExecuteResult>({
+					action: 'execute-tool',
+					config,
+					tool,
+					args
+				});
+				assert.equal(duplicate.dispatchCount, 0);
+				assert.equal(duplicate.results[0].outcome, 'rejected');
+				if (duplicate.results[0].outcome !== 'rejected')
+					throw new Error('Expected duplicate rejection.');
+				assert.equal(duplicate.results[0].error.name, 'McpExecutionConflictError');
+				assert.equal(duplicate.results[0].error.code, 'duplicate');
+				assert.equal(duplicate.record?.status, 'succeeded');
+
+				const racePrefix = prefixFor('x2');
+				const raceConfig = { prefix: racePrefix, leaseMs: 5_000, executionRetentionMs: 60_000 };
+				const raceArgs = { text: 'same-process parallel race mutation' };
+				const race = await workerOk<ExecuteResult>({
+					action: 'execute-tool-race',
+					config: raceConfig,
+					tool,
+					args: raceArgs,
+					remoteDelayMs: 250
+				});
+				assert.equal(race.results.length, 2);
+				const raceResolved = race.results.filter((attempt) => attempt.outcome === 'resolved');
+				const raceRejected = race.results.filter((attempt) => attempt.outcome === 'rejected');
+				assert.equal(raceResolved.length, 1);
+				assert.equal(raceRejected.length, 1);
+				if (raceRejected[0].outcome !== 'rejected')
+					throw new Error('Expected parallel conflict rejection.');
+				assert.equal(raceRejected[0].error.name, 'McpExecutionConflictError');
+				assert.equal(raceRejected[0].error.code, 'conflict');
+				assert.equal(race.dispatchCount, 1);
+				assert.equal(race.record?.status, 'succeeded');
+				const raceReplay = await workerOk<ExecuteResult>({
+					action: 'execute-tool',
+					config: raceConfig,
+					tool,
+					args: raceArgs
+				});
+				assert.equal(raceReplay.dispatchCount, 0);
+				assert.equal(raceReplay.results[0].outcome, 'rejected');
+				if (raceReplay.results[0].outcome !== 'rejected')
+					throw new Error('Expected race replay rejection.');
+				assert.equal(raceReplay.results[0].error.code, 'duplicate');
+				console.log(
+					`  evidence: executeRemoteTool cross-process dispatch=${results.reduce((total, result) => total + result.dispatchCount, 0)} outcomes=${results.map(attemptError).join(',')} record=${resolved[0].record?.status}; replay dispatch=${duplicate.dispatchCount} outcome=${attemptError(duplicate)}; same-process race dispatch=${race.dispatchCount} outcomes=${race.results.map((attempt) => (attempt.outcome === 'rejected' ? attempt.error.code : 'resolved')).join(',')} replayDispatch=${raceReplay.dispatchCount} outcome=${attemptError(raceReplay)}`
+				);
+				checks++;
+			}
+		],
+		[
+			'executeRemoteTool finish backend failure after dispatch becomes uncertain/fail-closed without redispatch across processes',
+			async () => {
+				const prefix = prefixFor('x3');
+				const config = { prefix, leaseMs: 600, executionRetentionMs: 20_000 };
+				const tool = 'write_note';
+				const args = { text: 'finish backend failure 401' };
+				const first = await workerOk<ExecuteResult>({
+					action: 'execute-tool',
+					config,
+					tool,
+					args,
+					finishFault: 'http-401'
+				});
+				assert.equal(first.dispatchCount, 1);
+				assert.equal(first.injectedFaultCount, 1);
+				assert.equal(first.protocolCalls.filter((call) => call === 'POST:tools/call').length, 1);
+				assert.equal(first.results[0].outcome, 'rejected');
+				if (first.results[0].outcome !== 'rejected')
+					throw new Error('Expected finish failure rejection.');
+				assert.equal(first.results[0].error.name, 'McpRuntimeUnavailableError');
+				assert.match(first.results[0].error.message, /could not record a completed call/);
+				assert.equal(first.record?.status, 'submitted');
+				assert.deepEqual(
+					first.auditEvents.map((event) => event.outcome),
+					['submitted', 'uncertain']
+				);
+				assert.equal(first.auditEvents.at(-1)?.reasonCode, 'ledger-complete-failed');
+
+				const immediateReplay = await workerOk<ExecuteResult>({
+					action: 'execute-tool',
+					config,
+					tool,
+					args
+				});
+				assert.equal(immediateReplay.dispatchCount, 0);
+				assert.equal(immediateReplay.results[0].outcome, 'rejected');
+				if (immediateReplay.results[0].outcome !== 'rejected')
+					throw new Error('Expected conflict rejection.');
+				assert.equal(immediateReplay.results[0].error.name, 'McpExecutionConflictError');
+				assert.equal(immediateReplay.results[0].error.code, 'conflict');
+				assert.equal(immediateReplay.record?.status, 'submitted');
+
+				await sleep(850);
+				const afterLease = await workerOk<ExecuteResult>({
+					action: 'execute-tool',
+					config,
+					tool,
+					args
+				});
+				assert.equal(afterLease.dispatchCount, 0);
+				assert.equal(afterLease.results[0].outcome, 'rejected');
+				if (afterLease.results[0].outcome !== 'rejected')
+					throw new Error('Expected lease-expired uncertain rejection.');
+				assert.equal(afterLease.results[0].error.name, 'McpExecutionConflictError');
+				assert.equal(afterLease.results[0].error.code, 'uncertain');
+				assert.equal(afterLease.record?.status, 'uncertain');
+				assert.equal(afterLease.record?.reasonCode, 'lease-expired');
+
+				const uncertainReplay = await workerOk<ExecuteResult>({
+					action: 'execute-tool',
+					config,
+					tool,
+					args
+				});
+				assert.equal(uncertainReplay.dispatchCount, 0);
+				assert.equal(uncertainReplay.results[0].outcome, 'rejected');
+				if (uncertainReplay.results[0].outcome !== 'rejected')
+					throw new Error('Expected uncertain replay rejection.');
+				assert.equal(uncertainReplay.results[0].error.code, 'uncertain');
+				assert.equal(uncertainReplay.record?.status, 'uncertain');
+				assert.equal(
+					[first, immediateReplay, afterLease, uncertainReplay].reduce(
+						(total, result) => total + result.dispatchCount,
+						0
+					),
+					1
+				);
+				const audit = await workerOk<McpAuditEvent[]>({
+					action: 'audit-snapshot',
+					config,
+					snapshotLimit: 50
+				});
+				assert.equal(
+					audit.filter((event) => event.reasonCode === 'ledger-complete-failed').length,
+					1
+				);
+				assert.equal(audit.filter((event) => event.outcome === 'conflict').length, 1);
+				assert.ok(audit.filter((event) => event.outcome === 'uncertain').length >= 3);
+
+				const wrongPrefix = prefixFor('x4');
+				const wrongConfig = { prefix: wrongPrefix, leaseMs: 5_000, executionRetentionMs: 20_000 };
+				const wrongArgs = { text: 'finish wrong token failure' };
+				const wrong = await workerOk<ExecuteResult>({
+					action: 'execute-tool',
+					config: wrongConfig,
+					tool,
+					args: wrongArgs,
+					finishFault: 'wrong-token'
+				});
+				assert.equal(wrong.dispatchCount, 1);
+				assert.equal(wrong.results[0].outcome, 'rejected');
+				if (wrong.results[0].outcome !== 'rejected')
+					throw new Error('Expected wrong token finish rejection.');
+				assert.equal(wrong.results[0].error.name, 'McpRuntimeUnavailableError');
+				assert.match(wrong.results[0].error.message, /could not record a completed call/);
+				assert.equal(wrong.record?.status, 'submitted');
+				assert.equal(wrong.auditEvents.at(-1)?.outcome, 'uncertain');
+				assert.equal(wrong.auditEvents.at(-1)?.reasonCode, 'ledger-complete-failed');
+				const wrongReplay = await workerOk<ExecuteResult>({
+					action: 'execute-tool',
+					config: wrongConfig,
+					tool,
+					args: wrongArgs
+				});
+				assert.equal(wrongReplay.dispatchCount, 0);
+				assert.equal(wrongReplay.results[0].outcome, 'rejected');
+				if (wrongReplay.results[0].outcome !== 'rejected')
+					throw new Error('Expected wrong token replay rejection.');
+				assert.equal(wrongReplay.results[0].error.code, 'conflict');
+				assert.equal(wrongReplay.record?.status, 'submitted');
+				console.log(
+					`  evidence: finish 401 dispatch=${first.dispatchCount} outcome=${attemptError(first)} record=${first.record?.status} auditLast=${first.auditEvents.at(-1)?.outcome}/${first.auditEvents.at(-1)?.reasonCode}; immediateReplay dispatch=${immediateReplay.dispatchCount} outcome=${attemptError(immediateReplay)}; afterLease dispatch=${afterLease.dispatchCount} outcome=${attemptError(afterLease)} record=${afterLease.record?.status}/${afterLease.record?.reasonCode}; uncertainReplay dispatch=${uncertainReplay.dispatchCount} outcome=${attemptError(uncertainReplay)}; wrongToken dispatch=${wrong.dispatchCount} outcome=${attemptError(wrong)} record=${wrong.record?.status} replayDispatch=${wrongReplay.dispatchCount} outcome=${attemptError(wrongReplay)}`
+				);
+				checks++;
+			}
+		],
+		[
+			'executeRemoteTool complete after lease expiry leaves shared record uncertain and never redispatches',
+			async () => {
+				const prefix = prefixFor('x5');
+				const config = { prefix, leaseMs: 250, executionRetentionMs: 20_000 };
+				const tool = 'write_note';
+				const args = { text: 'lease expiry during remote call' };
+				const first = await workerOk<ExecuteResult>({
+					action: 'execute-tool',
+					config,
+					tool,
+					args,
+					remoteDelayMs: 500
+				});
+				assert.equal(first.dispatchCount, 1);
+				assert.equal(first.injectedFaultCount, 0);
+				assert.equal(first.results[0].outcome, 'rejected');
+				if (first.results[0].outcome !== 'rejected')
+					throw new Error('Expected lease expiry finish rejection.');
+				assert.equal(first.results[0].error.name, 'McpRuntimeUnavailableError');
+				assert.match(first.results[0].error.message, /could not record a completed call/);
+				assert.equal(first.record?.status, 'uncertain');
+				assert.equal(first.record?.reasonCode, 'lease-expired');
+				assert.deepEqual(
+					first.auditEvents.map((event) => event.outcome),
+					['submitted', 'uncertain']
+				);
+				assert.equal(first.auditEvents.at(-1)?.reasonCode, 'ledger-complete-failed');
+				const replay = await workerOk<ExecuteResult>({
+					action: 'execute-tool',
+					config,
+					tool,
+					args
+				});
+				assert.equal(replay.dispatchCount, 0);
+				assert.equal(replay.results[0].outcome, 'rejected');
+				if (replay.results[0].outcome !== 'rejected')
+					throw new Error('Expected uncertain replay rejection.');
+				assert.equal(replay.results[0].error.name, 'McpExecutionConflictError');
+				assert.equal(replay.results[0].error.code, 'uncertain');
+				assert.equal(replay.record?.status, 'uncertain');
+				assert.equal(replay.record?.reasonCode, 'lease-expired');
+				assert.equal(first.dispatchCount + replay.dispatchCount, 1);
+				console.log(
+					`  evidence: finish after lease expiry dispatch=${first.dispatchCount} outcome=${attemptError(first)} record=${first.record?.status}/${first.record?.reasonCode} auditLast=${first.auditEvents.at(-1)?.outcome}/${first.auditEvents.at(-1)?.reasonCode}; replayDispatch=${replay.dispatchCount} outcome=${attemptError(replay)} record=${replay.record?.status}/${replay.record?.reasonCode}`
+				);
+				checks++;
+			}
+		],
+		[
+			'executeRemoteTool cancel-before-submit releases claim and remote failure marks uncertain without redispatch',
+			async () => {
+				const prefix = prefixFor('x6');
+				const config = { prefix, leaseMs: 5_000, executionRetentionMs: 20_000 };
+				const tool = 'write_note';
+				const args = { text: 'abort before submit shared ledger' };
+				const aborted = await workerOk<ExecuteResult>({
+					action: 'execute-tool',
+					config,
+					tool,
+					args,
+					remoteMode: 'abort-before-submit'
+				});
+				assert.equal(aborted.dispatchCount, 0);
+				assert.equal(aborted.results[0].outcome, 'rejected');
+				assert.equal(aborted.record, null);
+				assert.deepEqual(aborted.auditEvents, []);
+				const afterAbort = await workerOk<ExecuteResult>({
+					action: 'execute-tool',
+					config,
+					tool,
+					args
+				});
+				assert.equal(afterAbort.dispatchCount, 1);
+				assert.equal(afterAbort.results[0].outcome, 'resolved');
+				assert.equal(afterAbort.record?.status, 'succeeded');
+
+				const failPrefix = prefixFor('x7');
+				const failConfig = { prefix: failPrefix, leaseMs: 5_000, executionRetentionMs: 20_000 };
+				const failArgs = { text: 'remote transport failure shared ledger' };
+				const failed = await workerOk<ExecuteResult>({
+					action: 'execute-tool',
+					config: failConfig,
+					tool,
+					args: failArgs,
+					remoteMode: 'transport-error'
+				});
+				assert.equal(failed.dispatchCount, 1);
+				assert.equal(failed.results[0].outcome, 'rejected');
+				if (failed.results[0].outcome !== 'rejected')
+					throw new Error('Expected transport failure rejection.');
+				assert.equal(failed.results[0].error.name, 'McpExecutionConflictError');
+				assert.equal(failed.results[0].error.code, 'uncertain');
+				assert.equal(failed.record?.status, 'uncertain');
+				assert.equal(failed.record?.reasonCode, 'call-failed');
+				assert.deepEqual(
+					failed.auditEvents.map((event) => event.outcome),
+					['submitted', 'uncertain']
+				);
+				assert.equal(failed.auditEvents.at(-1)?.reasonCode, 'call-failed');
+				const failedReplay = await workerOk<ExecuteResult>({
+					action: 'execute-tool',
+					config: failConfig,
+					tool,
+					args: failArgs
+				});
+				assert.equal(failedReplay.dispatchCount, 0);
+				assert.equal(failedReplay.results[0].outcome, 'rejected');
+				if (failedReplay.results[0].outcome !== 'rejected')
+					throw new Error('Expected failed replay rejection.');
+				assert.equal(failedReplay.results[0].error.code, 'uncertain');
+				assert.equal(failedReplay.record?.status, 'uncertain');
+				assert.equal(failed.dispatchCount + failedReplay.dispatchCount, 1);
+				console.log(
+					`  evidence: cancel-before-submit dispatch=${aborted.dispatchCount} record=null auditCount=${aborted.auditEvents.length}; afterCancel dispatch=${afterAbort.dispatchCount} outcome=${attemptError(afterAbort)} record=${afterAbort.record?.status}; transportFailure dispatch=${failed.dispatchCount} outcome=${attemptError(failed)} record=${failed.record?.status}/${failed.record?.reasonCode} auditLast=${failed.auditEvents.at(-1)?.outcome}/${failed.auditEvents.at(-1)?.reasonCode}; replayDispatch=${failedReplay.dispatchCount} outcome=${attemptError(failedReplay)} record=${failedReplay.record?.status}`
 				);
 				checks++;
 			}

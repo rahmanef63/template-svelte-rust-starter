@@ -518,51 +518,75 @@ dispatch and adding SPA flushing:
 
 ```svelte
 <script lang="ts">
-	import { dev } from '$app/environment';
+	import { dev } from '$app/env';
 	import * as env from '$app/env/public';
 	import { page } from '$app/state';
 	import { afterNavigate } from '$app/navigation';
 	import { onMount } from 'svelte';
-	import {
-		initVitalsDiagnostic,
-		initVitalsPipelineFromEnv,
-		type VitalsPipelineSession
-	} from '#lib/performance/index.ts';
+	import type { VitalsPipelineSession } from '#lib/performance/pipeline.ts';
 	import { templateVersion } from '#lib/version.ts';
 
 	let vitals: VitalsPipelineSession | undefined;
+	const vitalsEnabled = env.PUBLIC_PERF_VITALS_ENABLED === 'true';
+	const vitalsDiagnosticEnabled = dev === true && env.PUBLIC_PERF_VITALS_DIAGNOSTIC === 'true';
 	onMount(() => {
-		vitals = initVitalsPipelineFromEnv(env, {
-			// Explicit consent: return true only from the product consent manager, or
-			// set <html data-perf-vitals-consent="granted"> from that manager.
-			consent: () => document.documentElement.dataset.perfVitalsConsent === 'granted',
-			routeId: () => page.route.id
-		});
-		const diagnostic = initVitalsDiagnostic({
-			dev,
-			env,
-			buildId: templateVersion,
-			update: 'unknown'
-		});
+		let stopped = false;
+		let stopDiagnostic: (() => void) | undefined;
+		const loadVitals = async () => {
+			if (!vitalsEnabled) return;
+			const { initVitalsPipelineFromEnv } = await import('#lib/performance/pipeline.ts');
+			if (stopped) return;
+			vitals = initVitalsPipelineFromEnv(env, {
+				// Explicit consent: return true only from the product consent manager, or
+				// set <html data-perf-vitals-consent="granted"> from that manager.
+				consent: () => document.documentElement.dataset.perfVitalsConsent === 'granted',
+				routeId: () => page.route.id
+			});
+		};
+		const loadDiagnostic = async () => {
+			if (!vitalsDiagnosticEnabled) return;
+			const { initVitalsDiagnostic } = await import('#lib/performance/diagnostic.ts');
+			if (stopped) return;
+			const diagnostic = initVitalsDiagnostic({
+				dev,
+				env,
+				buildId: templateVersion,
+				update: 'unknown'
+			});
+			stopDiagnostic = () => diagnostic.stop();
+		};
+		if (vitalsEnabled) void loadVitals().catch(() => undefined);
+		if (vitalsDiagnosticEnabled) void loadDiagnostic().catch(() => undefined);
 		return () => {
-			diagnostic.stop();
+			stopped = true;
+			stopDiagnostic?.();
 			vitals?.stop();
 		};
 	});
-	afterNavigate(() => {
-		void vitals?.flush().catch(() => undefined);
+	afterNavigate(({ to }) => {
+		if (to) capturePageview(env, to.url, to.route.id).catch(() => {});
+		if (vitals) vitals.flush().catch(() => undefined);
 	});
 </script>
 ```
 
 Wiring notes:
 
+- Default-off pages do not download the optional performance pipeline, diagnostic or
+  `web-vitals` observer chunks. When `PUBLIC_PERF_VITALS_ENABLED=true`, only the pipeline
+  chunk is lazily imported after mount; the `web-vitals` observer chunk is still imported
+  only after explicit consent passes inside the pipeline. A dev diagnostic requires both
+  `dev` and `PUBLIC_PERF_VITALS_DIAGNOSTIC=true`. The `stopped` guard prevents a late
+  dynamic import from starting after unmount, and the pipeline keeps its single-session
+  guard so navigation/remount cannot duplicate collection or readers.
 - `consent` above is optional sugar; the pipeline already defaults to reading
   `data-perf-vitals-consent="granted"` when no callback is supplied. A product consent
   manager can instead pass its own `() => consentStore.granted` callback. Do not wire a
   permanent `consent: true`.
 - `afterNavigate` flushes queued metrics on SPA route changes; queued events already
-  carry the route ID captured when the metric was reported.
+  carry the route ID captured when the metric was reported. The route ID callback reads
+  the current `page.route.id`, so lazy startup after a navigation never attributes a
+  metric to a stale URL.
 - Server sink customization is optional: the default already emits safe JSON lines.
   If a product adapter is required, call `configureVitalsSink(adapter)` once at server
   startup (for example in `src/hooks.server.ts` module scope or a server init module),

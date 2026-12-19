@@ -47,7 +47,8 @@ application. Detailed implementation guidance lives in [architecture](docs/archi
 - RUM/Web Vitals collection is opt-in end-to-end (`PUBLIC_PERF_VITALS_ENABLED`,
   `PUBLIC_PERF_VITALS_REPORT_ENABLED`, `PUBLIC_PERF_VITALS_SAMPLE_RATE`,
   `VITALS_ENABLED`) with explicit consent/opt-out/GPC/DNT, allowlisted fields and
-  same-origin collection; production release uses the per-build SvelteKit version.
+  same-origin collection; optional pipeline/diagnostic/observer chunks load only after
+  their flags/consent, and production release uses the per-build SvelteKit version.
 - Visual CI, device acceptance, staging integration and QA reporting are optional
   local/CI workflows with explicit fixture/hardware/live evidence labels; they never
   auto-approve visual changes, claim hardware from emulators, or turn missing baselines
