@@ -22,6 +22,10 @@ conversation history is supporting context, not a substitute for current files.
 3. Follow [the agent workflow](docs/agent-workflow.md) and keep changes focused on the requested behavior.
 4. For a new product, follow [agent start](docs/agent-start.md); a small fix needs no full PRD.
 
+For upstream maintainer work, if `.github/scripts/commit-identity.mjs` is present,
+run its `preflight` before committing. See [.github/commit-identity.md](.github/commit-identity.md)
+for repo-local settings; generated projects use their own GitHub identity.
+
 ## Load only what the task needs
 
 | Work                               | Guide                                                                    |
