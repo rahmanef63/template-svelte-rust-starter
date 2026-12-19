@@ -44,7 +44,19 @@ const paths = repoGit('ls-tree', '-rz', '--name-only', source)
 	.toString()
 	.split('\0')
 	.filter(Boolean);
-const exampleEnvs = new Set(['.env.example', '.env.vercel.example', '.env.convex.example']);
+const exampleEnvs = new Set([
+	'.env.example',
+	'.env.vercel.example',
+	'.env.convex.example',
+	'.env.node.example',
+	'.env.rust.example',
+	'.env.cloudflare.example',
+	'.dev.vars.example',
+	'.env.ci.example',
+	'.env.preview.example',
+	'.env.staging.example',
+	'.env.production.example'
+]);
 function excludedPath(path: string) {
 	const segments = path.split('/');
 	if (segments[0] === '.github') return true;
@@ -56,8 +68,8 @@ function excludedPath(path: string) {
 	)
 		return true;
 	const name = segments[segments.length - 1];
-	if (name.startsWith('.dev.vars')) return true;
-	return name.startsWith('.env') && !exampleEnvs.has(name);
+	if (exampleEnvs.has(path)) return false;
+	return name.startsWith('.env') || name.startsWith('.dev.vars');
 }
 const common = [
 	'LICENSE',
@@ -143,6 +155,12 @@ if (!demo) {
 					: '{}') +
 			');\n'
 	);
+	const runtimeExample = data
+		? '# Deployment URL from https://dashboard.convex.dev/\nPUBLIC_CONVEX_URL=\n'
+		: plan.capabilities.rust
+			? '# Optional Axum origin, e.g. http://127.0.0.1:8788\nRUST_API_URL=\n'
+			: '# No web runtime variables are required.\n';
+	files.set('.env.example', runtimeExample);
 	files.set('version.json', json({ version: '0.1.0' }));
 	files.set(
 		'src/lib/config/app.ts',

@@ -1,0 +1,14 @@
+# Local Worker development only. Copy selected values to an ignored .dev.vars
+# after declaring matching development bindings in cloudflare.config.ts.
+# The stock config declares bindings only for starter-smoke. The smoke script
+# creates and removes .dev.vars.starter-smoke itself. Leave that file alone.
+# Match the origin to your actual local port. Keep external services disabled.
+PUBLIC_SITE_URL=http://localhost:5173
+PUBLIC_SEO_INDEXABLE=false
+PUBLIC_CONVEX_URL=
+AUTH_ENABLED=false
+AI_ENABLED=false
+MCP_CLIENT_ENABLED=false
+MCP_SERVER_ENABLED=false
+# Use .env.example for additional web settings only after declaring bindings.
+# Keep production credentials and deploy keys out of local Worker files.

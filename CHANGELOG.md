@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Document provider key sources and add platform examples for web, build and service settings.
+- Keep generated projects free of private env files and test example defaults.
+- Wait for the on-demand request while the pending navigation message is visible.
+
 - Register the private Cloudflare email token and test environment examples against the runtime schema.
 - Generate WorkOS setup steps for both staging and production.
 - Remove unused Sheet and Separator components and the empty root alias. Use `#lib/*` for library imports.

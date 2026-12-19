@@ -67,7 +67,7 @@ Bun runs the project scripts. SvelteKit and TypeScript handle the UI. Convex own
 
 1. **Brand the app.** Edit [app identity](src/lib/config/app.ts) and the [asset catalog](assets.config.ts). Follow the [asset workflow](docs/assets.md) to keep custom artwork intact.
 2. **Add a feature.** Put UI and behavior in a slice, export its public interface and register it in the [typed registry](slices/app-shell/registry.ts). Screens load on demand and support server rendering.
-3. **Connect services when needed.** Convex owns persistent data. Rust runs separately. Authentication, AI, MCP, analytics, email and payment transports start disabled. See the [environment guide](docs/environment.md).
+3. **Connect services when needed.** Convex owns persistent data. Rust runs separately. Authentication, AI, MCP, analytics, email and payment transports start disabled. Use the [platform examples](docs/environment.md) for credentials and run `bun run check:env` to validate the templates.
 4. **Choose a host.** Build for Vercel, Cloudflare Workers or Node with Docker. Run Rust separately when enabled. [Deployment and local smoke tests](docs/deployment.md)
 
 ## Working with an AI agent

@@ -120,7 +120,18 @@ jobs:
       - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: cargo-audit@0.23.0
-      - run: cargo audit --file backend/Cargo.lock
+      - name: Audit Rust dependencies with bounded network retries
+        shell: bash
+        run: |
+          set -o pipefail
+          for delay in 0 5 15; do
+            sleep "$delay"
+            if cargo audit --file backend/Cargo.lock 2>&1 | tee "$RUNNER_TEMP/audit.log"; then
+              exit 0
+            fi
+            grep -Eqi 'connection refused|timed out|failed to fetch|could not resolve host' "$RUNNER_TEMP/audit.log" || exit 1
+          done
+          exit 1
   container:
     runs-on: ubuntu-latest
     timeout-minutes: 15
