@@ -94,7 +94,14 @@ export type McpExecutionBeginInput = {
 export type McpExecutionConflict = 'duplicate' | 'conflict' | 'uncertain';
 
 export type McpExecutionBeginResult =
-	| { readonly status: 'started'; readonly key: McpExecutionKey; readonly executionRef: string }
+	| {
+			readonly status: 'started';
+			readonly key: McpExecutionKey;
+			readonly executionRef: string;
+			/** Optional shared-ledger claim token required by strict shared finish calls. */
+			readonly leaseToken?: string;
+			readonly leaseExpiresAt?: number;
+	  }
 	| {
 			readonly status: McpExecutionConflict;
 			readonly key: McpExecutionKey;

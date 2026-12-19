@@ -1,8 +1,19 @@
 export {
+	MAX_VITALS_ROUTE_LENGTH,
 	PERF_VITALS_ENABLED_ENV,
+	VITALS_UNMATCHED_ROUTE,
+	VITAL_NAVIGATION_TYPES,
+	VITAL_NAMES,
+	VITAL_RATINGS,
+	VITAL_THRESHOLDS,
+	VITAL_VALUE_RANGES,
 	initWebVitals,
 	initWebVitalsFromEnv,
+	isAcceptedVitalsRouteId,
+	isAllowlistedVitalsRouteId,
 	isPerfVitalsEnabled,
+	normalizeVitalsRouteId,
+	rateVital,
 	sanitizeVital,
 	type InitWebVitalsOptions,
 	type MetricCallback,
@@ -15,3 +26,77 @@ export {
 	type WebVitalsModule,
 	type WebVitalsSession
 } from './vitals.ts';
+
+export {
+	DEFAULT_VITALS_SAMPLE_RATE,
+	MAX_VITALS_SAMPLE_RATE,
+	VITALS_CONSENT_DATASET_KEY,
+	VITALS_OPT_OUT_DATASET_KEY,
+	VITALS_OPT_OUT_EVENT,
+	createVitalsSampler,
+	isDocumentOptedOut,
+	isPrivacySignalOptedOut,
+	isVitalsConsentGranted,
+	parseVitalsSampleRate,
+	type VitalsConsentOptions,
+	type VitalsConsentSource,
+	type VitalsDocumentLike,
+	type VitalsNavigatorLike,
+	type VitalsPrivacyEnvironment,
+	type VitalsSampler,
+	type VitalsSamplerOptions,
+	type VitalsWindowPrivacyLike
+} from './consent.ts';
+
+export {
+	MAX_VITALS_BATCH_EVENTS,
+	MAX_VITALS_ENDPOINT_LENGTH,
+	VITALS_ENDPOINT,
+	VITALS_PAYLOAD_VERSION,
+	buildVitalsBatchPayload,
+	deliverVitalsBatch,
+	isSafeVitalsEndpoint,
+	resolveVitalsEndpoint,
+	sanitizeVitalsDeliveryEvent,
+	type DeliverVitalsOptions,
+	type VitalsBatchPayload,
+	type VitalsDeliveryEvent,
+	type VitalsDeliveryOutcome,
+	type VitalsDeliveryReason
+} from './delivery.ts';
+
+export {
+	DEFAULT_VITALS_BATCH_SIZE,
+	DEFAULT_VITALS_FLUSH_DELAY_MS,
+	DEFAULT_VITALS_MAX_QUEUE,
+	MAX_VITALS_MEMORY_METRICS,
+	PERF_VITALS_REPORT_ENABLED_ENV,
+	PERF_VITALS_SAMPLE_RATE_ENV,
+	VITALS_EVENT_NAME,
+	initVitalsPipeline,
+	initVitalsPipelineFromEnv,
+	isPerfVitalsReportEnabled,
+	type VitalsEventTargetLike,
+	type VitalsLocationLike,
+	type VitalsPipelineOptions,
+	type VitalsPipelineSession,
+	type VitalsPipelineStats,
+	type VitalsTimerLike,
+	type VitalsWindowLike
+} from './pipeline.ts';
+
+export {
+	PERF_VITALS_DIAGNOSTIC_ENV,
+	VITALS_DIAGNOSTIC_MAX_DIMENSION,
+	VITALS_DIAGNOSTIC_MAX_DPR,
+	createVitalsDiagnosticSnapshot,
+	initVitalsDiagnostic,
+	isVitalsDiagnosticEnabled,
+	type VitalsDiagnosticInput,
+	type VitalsDiagnosticOptions,
+	type VitalsDiagnosticSession,
+	type VitalsDiagnosticSnapshot,
+	type VitalsDiagnosticUpdate,
+	type VitalsDiagnosticViewport,
+	type VitalsDiagnosticWindowLike
+} from './diagnostic.ts';

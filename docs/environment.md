@@ -13,22 +13,25 @@ private environment variables. `PUBLIC_` values are visible in the browser.
 
 ## Public settings
 
-| Setting                           | Default            | Actual consumer                                                                                                                                          |
-| --------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PUBLIC_CONVEX_URL`               | Empty              | Root layout connects the browser to the selected Convex deployment.                                                                                      |
-| `PUBLIC_SITE_URL`                 | Empty              | Canonical/social URLs, auth redirect and API origin checks. HTTPS origin, no path; HTTP loopback allowed locally. Required for auth/AI/MCP client.       |
-| `PUBLIC_SEO_INDEXABLE`            | `false`            | Metadata and crawler endpoints; true requires an origin. Only indexable public routes emit canonical/`og:url`; preview, 404 and app routes emit neither. |
-| `PUBLIC_GOOGLE_SITE_VERIFICATION` | Empty              | Google verification meta content only.                                                                                                                   |
-| `PUBLIC_BING_SITE_VERIFICATION`   | Empty              | Bing verification meta content only.                                                                                                                     |
-| `PUBLIC_TWITTER_SITE`             | Empty              | Optional `@handle` in Twitter/X metadata.                                                                                                                |
-| `PUBLIC_SEO_OAI_SEARCHBOT`        | `inherit`          | Optional `allow`, `disallow` or `inherit` policy for the OAI-SearchBot user agent in `robots.txt`.                                                       |
-| `PUBLIC_SEO_GPTBOT_TRAINING`      | `inherit`          | Optional `allow`, `disallow` or `inherit` model-training policy for GPTBot; separate from search attribution and unchanged by default.                   |
-| `PUBLIC_PWA_ENABLED`              | `false`            | Opt-in service worker registration and PWA controls for enabled production builds; no worker is registered by default.                                   |
-| `PUBLIC_WEBMCP_ENABLED`           | `false`            | Experimental opt-in WebMCP read-only starter metadata action; unsupported browsers keep the normal UI.                                                   |
-| `PUBLIC_PERF_VITALS_ENABLED`      | `false`            | Opt-in sanitized Web Vitals (LCP/INP/CLS) collection; local event only unless a product injects a collector.                                             |
-| `PUBLIC_POSTHOG_ENABLED`          | `false`            | Enables client-side pageview capture.                                                                                                                    |
-| `PUBLIC_POSTHOG_KEY`              | Empty              | Public PostHog project token for pageview capture.                                                                                                       |
-| `PUBLIC_POSTHOG_HOST`             | US Cloud ingestion | HTTPS PostHog ingestion origin for the project's region.                                                                                                 |
+| Setting                             | Default            | Actual consumer                                                                                                                                          |
+| ----------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_CONVEX_URL`                 | Empty              | Root layout connects the browser to the selected Convex deployment.                                                                                      |
+| `PUBLIC_SITE_URL`                   | Empty              | Canonical/social URLs, auth redirect and API origin checks. HTTPS origin, no path; HTTP loopback allowed locally. Required for auth/AI/MCP client.       |
+| `PUBLIC_SEO_INDEXABLE`              | `false`            | Metadata and crawler endpoints; true requires an origin. Only indexable public routes emit canonical/`og:url`; preview, 404 and app routes emit neither. |
+| `PUBLIC_GOOGLE_SITE_VERIFICATION`   | Empty              | Google verification meta content only.                                                                                                                   |
+| `PUBLIC_BING_SITE_VERIFICATION`     | Empty              | Bing verification meta content only.                                                                                                                     |
+| `PUBLIC_TWITTER_SITE`               | Empty              | Optional `@handle` in Twitter/X metadata.                                                                                                                |
+| `PUBLIC_SEO_OAI_SEARCHBOT`          | `inherit`          | Optional `allow`, `disallow` or `inherit` policy for the OAI-SearchBot user agent in `robots.txt`.                                                       |
+| `PUBLIC_SEO_GPTBOT_TRAINING`        | `inherit`          | Optional `allow`, `disallow` or `inherit` model-training policy for GPTBot; separate from search attribution and unchanged by default.                   |
+| `PUBLIC_PWA_ENABLED`                | `false`            | Opt-in service worker registration and PWA controls for enabled production builds; no worker is registered by default.                                   |
+| `PUBLIC_WEBMCP_ENABLED`             | `false`            | Experimental opt-in WebMCP read-only starter metadata action; unsupported browsers keep the normal UI.                                                   |
+| `PUBLIC_PERF_VITALS_ENABLED`        | `false`            | Opt-in sanitized Web Vitals (LCP/INP/CLS) collection; requires explicit consent/opt-out checks.                                                          |
+| `PUBLIC_PERF_VITALS_REPORT_ENABLED` | `false`            | Second opt-in gate for same-origin `/api/vitals` delivery; still requires explicit consent and sample selection.                                         |
+| `PUBLIC_PERF_VITALS_SAMPLE_RATE`    | `0.1`              | Client sampling rate for network RUM delivery, clamped to `[0, 1]`.                                                                                      |
+| `PUBLIC_PERF_VITALS_DIAGNOSTIC`     | `false`            | Dev-only sanitized build/update/viewport diagnostic; inert in production.                                                                                |
+| `PUBLIC_POSTHOG_ENABLED`            | `false`            | Enables client-side pageview capture.                                                                                                                    |
+| `PUBLIC_POSTHOG_KEY`                | Empty              | Public PostHog project token for pageview capture.                                                                                                       |
+| `PUBLIC_POSTHOG_HOST`               | US Cloud ingestion | HTTPS PostHog ingestion origin for the project's region.                                                                                                 |
 
 `src/lib/config/metadata.ts` validates public settings. Preview environments stay noindex.
 Google/Bing tokens are verification content, not API credentials. See
@@ -66,18 +69,21 @@ by changing an environment string. Private notes are scoped to `identity.tokenId
 The SvelteKit server validates selection in `src/lib/server/ai/config.ts` and
 `src/lib/server/mcp/config.ts`. [AI/MCP setup](ai-mcp.md) documents limits and Composio.
 
-| Setting                   | Default      | Actual consumer                                                                                                                |
-| ------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| `AI_ENABLED`              | `false`      | Enables bounded BYOK chat streaming.                                                                                           |
-| `AI_MODELS_JSON`          | Empty        | Approved model IDs grouped by `openai`, `anthropic`, `google`; no automatically selected model.                                |
-| `CAPABILITY_ACCESS_TOKEN` | Empty        | Optional private operator bearer credential, at least 32 characters. Signed-in sessions provide per-user access.               |
-| `CAPABILITY_QUOTA_MODE`   | `local`      | `local` (process-local burst buckets) or `shared` (requires a bound shared adapter; missing binding fails closed with 503).    |
-| `MCP_POLICY_MODE`         | `read-write` | MCP server/tool policy: `read-only`, `read-write` (legacy manual review) or `strict` (rejects writes).                         |
-| `MCP_RUNTIME_MODE`        | `local`      | `local` in-memory audit/ledger adapters or `shared` (requires bound shared adapters; fails closed).                            |
-| `MCP_CLIENT_ENABLED`      | `false`      | Enables discovery and manually confirmed calls to configured remote servers.                                                   |
-| `MCP_SERVERS_JSON`        | Empty        | Private aliases, fixed public HTTPS URLs, `bearer`/`x-api-key`, exact tool allowlists. Never put credentials in endpoint URLs. |
-| `MCP_SERVER_ENABLED`      | `false`      | Enables the read-only `/api/mcp/server` endpoint.                                                                              |
-| `MCP_SERVER_TOKEN`        | Empty        | Separate private bearer credential for the MCP server, at least 32 characters.                                                 |
+| Setting                   | Default      | Actual consumer                                                                                                                                                              |
+| ------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AI_ENABLED`              | `false`      | Enables bounded BYOK chat streaming.                                                                                                                                         |
+| `AI_MODELS_JSON`          | Empty        | Approved model IDs grouped by `openai`, `anthropic`, `google`; no automatically selected model.                                                                              |
+| `CAPABILITY_ACCESS_TOKEN` | Empty        | Optional private operator bearer credential, at least 32 characters. Signed-in sessions provide per-user access.                                                             |
+| `CAPABILITY_QUOTA_MODE`   | `local`      | `local` (process-local burst buckets) or `shared` (requires a bound shared adapter; missing binding fails closed with 503).                                                  |
+| `SHARED_STORE_URL`        | Empty        | Optional Redis/Valkey HTTP REST `EVAL` endpoint for shared quota + MCP audit/ledger; HTTPS or loopback HTTP; unset keeps local mode. See [shared-store.md](shared-store.md). |
+| `SHARED_STORE_TOKEN`      | Empty        | Optional bearer token for `SHARED_STORE_URL`; never `PUBLIC_*`, never logged.                                                                                                |
+| `SHARED_STORE_PREFIX`     | `starter`    | Namespace prefix for shared quota, ledger and audit keys.                                                                                                                    |
+| `MCP_POLICY_MODE`         | `read-write` | MCP server/tool policy: `read-only`, `read-write` (legacy manual review) or `strict` (rejects writes).                                                                       |
+| `MCP_RUNTIME_MODE`        | `local`      | `local` in-memory audit/ledger adapters or `shared` (requires bound shared adapters; fails closed).                                                                          |
+| `MCP_CLIENT_ENABLED`      | `false`      | Enables discovery and manually confirmed calls to configured remote servers.                                                                                                 |
+| `MCP_SERVERS_JSON`        | Empty        | Private aliases, fixed public HTTPS URLs, `bearer`/`x-api-key`, exact tool allowlists. Never put credentials in endpoint URLs.                                               |
+| `MCP_SERVER_ENABLED`      | `false`      | Enables the read-only `/api/mcp/server` endpoint.                                                                                                                            |
+| `MCP_SERVER_TOKEN`        | Empty        | Separate private bearer credential for the MCP server, at least 32 characters.                                                                                               |
 
 Provider keys and remote MCP credentials come from the current request and stay in memory;
 they are not stored in Convex, browser storage or server fallback environment variables.
@@ -86,6 +92,20 @@ Do not enable request-body logging for these routes. `CAPABILITY_QUOTA_MODE` def
 `local` (process-local burst counters) and accepts `shared` only when a product binds a
 distributed adapter; shared mode without a bound adapter fails closed with 503. See
 [scaling.md](scaling.md) for the quota contract and multi-instance guidance.
+
+## Opt-in RUM collector
+
+`POST /api/vitals` is disabled by default and returns 404 unless explicitly enabled.
+
+| Setting          | Default | Actual consumer                                                                                          |
+| ---------------- | ------- | -------------------------------------------------------------------------------------------------------- |
+| `VITALS_ENABLED` | `false` | Server gate for `POST /api/vitals`; requires same-origin JSON, bounded body, strict allowlist and quota. |
+
+The browser path requires both `PUBLIC_PERF_VITALS_ENABLED=true` and
+`PUBLIC_PERF_VITALS_REPORT_ENABLED=true`, plus explicit consent (for example
+`<html data-perf-vitals-consent="granted">` from a product consent manager); GPC/DNT and
+opt-out suppress collection/delivery. See [performance.md](performance.md) for privacy,
+sampling and aggregation details.
 
 ## Security headers and CSP
 

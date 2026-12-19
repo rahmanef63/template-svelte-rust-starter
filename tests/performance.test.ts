@@ -362,6 +362,7 @@ interface BudgetOptions {
 	help: boolean;
 	verbose: boolean;
 	json: boolean;
+	root: string;
 	budgets: Budgets;
 }
 
@@ -506,6 +507,10 @@ describe('per-route JS transfer budget script', () => {
 		);
 		expect(() => budget.resolveBudgetOptions(['--nope'], {})).toThrow(/Unknown argument/);
 		expect(budget.resolveBudgetOptions(['--help'], {}).help).toBe(true);
+		expect(budget.resolveBudgetOptions(['--root', 'tmp-build'], {}).root).toContain('tmp-build');
+		expect(budget.resolveBudgetOptions([], { PERF_BUDGET_ROOT: '/tmp/isolated-build' }).root).toBe(
+			'/tmp/isolated-build'
+		);
 	});
 
 	it('compares measured bytes against the right budget and fails actionably', async () => {

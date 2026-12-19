@@ -9,7 +9,11 @@ import {
 } from './lib/server/security-headers';
 
 const state = vi.hoisted(() => ({
-	privateEnv: {} as Record<string, string | undefined>,
+	privateEnv: {
+		SHARED_STORE_URL: '',
+		SHARED_STORE_TOKEN: '',
+		SHARED_STORE_PREFIX: ''
+	} as Record<string, string | undefined>,
 	publicEnv: {} as Record<string, string | undefined>
 }));
 vi.mock('$app/env/private', () => state.privateEnv);

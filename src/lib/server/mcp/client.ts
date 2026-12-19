@@ -189,13 +189,49 @@ function makeAudit(
 	};
 }
 
+type LeaseAwareLedger = McpExecutionLedger & {
+	complete(key: McpExecutionKey, options?: { leaseToken: string }): Promise<void>;
+	markUncertain(
+		key: McpExecutionKey,
+		reasonCode: string,
+		options?: { leaseToken: string }
+	): Promise<void>;
+	cancel(key: McpExecutionKey, options?: { leaseToken: string }): Promise<void>;
+};
+
+function finishOptions(leaseToken: string | undefined): { leaseToken: string } | undefined {
+	return leaseToken ? { leaseToken } : undefined;
+}
+
+async function completeLedger(
+	ledger: McpExecutionLedger,
+	key: McpExecutionKey,
+	leaseToken: string | undefined
+): Promise<void> {
+	const options = finishOptions(leaseToken);
+	await (options ? (ledger as LeaseAwareLedger).complete(key, options) : ledger.complete(key));
+}
+
+async function cancelLedger(
+	ledger: McpExecutionLedger,
+	key: McpExecutionKey,
+	leaseToken: string | undefined
+): Promise<void> {
+	const options = finishOptions(leaseToken);
+	await (options ? (ledger as LeaseAwareLedger).cancel(key, options) : ledger.cancel(key));
+}
+
 async function markUncertain(
 	context: McpCallContext,
 	key: McpExecutionKey,
-	reasonCode: string
+	reasonCode: string,
+	leaseToken?: string
 ): Promise<void> {
 	try {
-		await context.ledger.markUncertain(key, reasonCode);
+		const options = finishOptions(leaseToken);
+		await (options
+			? (context.ledger as LeaseAwareLedger).markUncertain(key, reasonCode, options)
+			: context.ledger.markUncertain(key, reasonCode));
 	} catch {
 		throw new McpRuntimeUnavailableError(
 			'MCP execution ledger could not record an uncertain outcome; inspect remote state before retrying.'
@@ -241,6 +277,7 @@ export async function executeRemoteTool(
 			: undefined;
 	const audit = context ? makeAudit(context, connection, tool, access) : undefined;
 	let executionRef: string | undefined;
+	let leaseToken: string | undefined;
 	let ledgerClaimed = false;
 	let callSubmitted = false;
 
@@ -269,6 +306,7 @@ export async function executeRemoteTool(
 			throw new McpExecutionConflictError(begun.status, conflictMessage(begun.status));
 		}
 		executionRef = begun.executionRef;
+		leaseToken = begun.leaseToken;
 		ledgerClaimed = true;
 	}
 
@@ -304,7 +342,7 @@ export async function executeRemoteTool(
 					);
 				} catch (cause) {
 					try {
-						await context.ledger.cancel(executionKey);
+						await cancelLedger(context.ledger, executionKey, leaseToken);
 						ledgerClaimed = false;
 					} catch {
 						/* Leaving a submitted record blocks retries, which is the safer failure. */
@@ -317,7 +355,7 @@ export async function executeRemoteTool(
 			if (signal.aborted || deadline.aborted) {
 				if (executionKey) {
 					try {
-						await context.ledger.cancel(executionKey);
+						await cancelLedger(context.ledger, executionKey, leaseToken);
 						ledgerClaimed = false;
 					} catch {
 						/* A stuck submitted record still fails closed for later retries. */
@@ -343,7 +381,7 @@ export async function executeRemoteTool(
 				const aborted = signal.aborted || deadline.aborted;
 				if (executionKey) {
 					const reasonCode = aborted ? 'aborted' : 'call-failed';
-					await markUncertain(context, executionKey, reasonCode);
+					await markUncertain(context, executionKey, reasonCode, leaseToken);
 					await recordMcpAudit(context.audit, audit!('uncertain', { reasonCode, executionRef }));
 					throw new McpExecutionConflictError(
 						'uncertain',
@@ -364,7 +402,7 @@ export async function executeRemoteTool(
 			const result = call.result;
 			if (result.isError) {
 				if (executionKey) {
-					await markUncertain(context, executionKey, 'remote-tool-error');
+					await markUncertain(context, executionKey, 'remote-tool-error', leaseToken);
 					await recordMcpAudit(
 						context.audit,
 						audit!('uncertain', { reasonCode: 'remote-tool-error', executionRef })
@@ -382,7 +420,7 @@ export async function executeRemoteTool(
 			}
 			if (executionKey) {
 				try {
-					await context.ledger.complete(executionKey);
+					await completeLedger(context.ledger, executionKey, leaseToken);
 				} catch {
 					await recordMcpAudit(
 						context.audit,
@@ -408,7 +446,7 @@ export async function executeRemoteTool(
 	} catch (cause) {
 		if (ledgerClaimed && !callSubmitted) {
 			try {
-				await context!.ledger.cancel(executionKey!);
+				await cancelLedger(context!.ledger, executionKey!, leaseToken);
 			} catch {
 				/* Leaving a submitted record blocks retries, which is the safer failure. */
 			}

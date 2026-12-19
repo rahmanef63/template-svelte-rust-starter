@@ -11,16 +11,69 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync, inflateSync } from 'node:zlib';
 
+/**
+ * @typedef {{ name: string, width: number, height: number }} Viewport
+ * @typedef {{ name: string, path: string, state: string, prepare: (page: import('@playwright/test').Page) => Promise<void> }} Screen
+ * @typedef {{ width: number, height: number, data: Buffer }} RgbaImage
+ * @typedef {{ dimensionsMatch: false, baselineWidth: number, baselineHeight: number, currentWidth: number, currentHeight: number, diffPixels: null, diffRatio: null, maxChannelDelta: null, diffData: null }} RgbaMismatch
+ * @typedef {{ dimensionsMatch: true, width: number, height: number, totalPixels: number, diffPixels: number, diffRatio: number, maxChannelDelta: number, diffData: Buffer }} RgbaMatch
+ * @typedef {RgbaMismatch | RgbaMatch} RgbaComparison
+ * @typedef {'error' | 'updated' | 'missing-baseline' | 'mismatch' | 'match'} VisualStatus
+ * @typedef {Object} VisualScreenResult
+ * @property {string} viewport
+ * @property {string} name
+ * @property {string} path
+ * @property {string} state
+ * @property {VisualStatus} status
+ * @property {string} [reason]
+ * @property {string} [current]
+ * @property {string} [baseline]
+ * @property {boolean} [dimensionsMatch]
+ * @property {number | null} [diffPixels]
+ * @property {number | null} [diffRatio]
+ * @property {number | null} [maxChannelDelta]
+ * @property {string} [diff]
+ * @typedef {{ match: number, mismatch: number, 'missing-baseline': number, updated: number, error: number }} VisualCounts
+ * @typedef {Object} VisualEnvironment
+ * @property {string} platform
+ * @property {string} arch
+ * @property {string} node
+ * @property {string} browserVersion
+ * @typedef {Object} VisualCheckOptions
+ * @property {boolean} help
+ * @property {boolean} update
+ * @property {string} baseUrl
+ * @property {string} baselineDir
+ * @property {string} artifactDir
+ * @property {number} maxDiffRatio
+ * @property {number} colorThreshold
+ * @property {string[] | null} screens
+ * @typedef {Object} VisualReport
+ * @property {boolean} ok
+ * @property {'update' | 'compare'} mode
+ * @property {string} baseURL
+ * @property {string} startedAt
+ * @property {number} durationMs
+ * @property {string} baselineDir
+ * @property {string} artifactDir
+ * @property {{ maxDiffRatio: number, colorThreshold: number }} options
+ * @property {VisualEnvironment} environment
+ * @property {string[]} warnings
+ * @property {{ total: number, counts: VisualCounts }} summary
+ * @property {VisualScreenResult[]} screens
+ */
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_BASE_URL = 'http://127.0.0.1:4197';
 const DEFAULT_BASELINE_DIR = 'test-results/visual-baseline';
 const DEFAULT_ARTIFACT_ROOT = 'test-results/visual-check';
-const DEFAULT_MAX_DIFF_RATIO = 0.001;
-const DEFAULT_COLOR_THRESHOLD = 8;
+export const DEFAULT_MAX_DIFF_RATIO = 0.001;
+export const DEFAULT_COLOR_THRESHOLD = 8;
 const NAVIGATION_TIMEOUT_MS = 30_000;
 const READY_TIMEOUT_MS = 15_000;
 
-const VIEWPORTS = [
+/** @type {Viewport[]} */
+export const VIEWPORTS = [
 	{ name: 'narrow', width: 320, height: 640 },
 	{ name: 'mobile', width: 390, height: 844 },
 	{ name: 'desktop', width: 1280, height: 800 }
@@ -48,12 +101,20 @@ Options:
                            VISUAL_MAX_DIFF_RATIO; default ${DEFAULT_MAX_DIFF_RATIO} = 0.1%).
   --color-threshold <n>    Per-channel delta 0..255 treated as equal (env
                            VISUAL_COLOR_THRESHOLD; default ${DEFAULT_COLOR_THRESHOLD}).
+  --screens <list>         Comma-separated screen names from the harness catalog to
+                           capture (used by scripts/visual-ci.mjs to capture the
+                           common routes on a base commit).
   --help                   Show this help.
 
 Baselines are generated images. Keep them in the gitignored test-results directory or
 in a CI artifact/cache directory; do not commit them. Comparison exits non-zero on any
 dimension mismatch, diff above --threshold, missing baseline or capture error.`;
 
+/**
+ * @param {string | number} value
+ * @param {string} label
+ * @returns {number}
+ */
 function parseRatio(value, label) {
 	const number = Number(value);
 	if (!Number.isFinite(number) || number < 0 || number > 1)
@@ -61,6 +122,11 @@ function parseRatio(value, label) {
 	return number;
 }
 
+/**
+ * @param {string | number} value
+ * @param {string} label
+ * @returns {number}
+ */
 function parseColorThreshold(value, label) {
 	const number = Number(value);
 	if (!Number.isInteger(number) || number < 0 || number > 255)
@@ -68,7 +134,13 @@ function parseColorThreshold(value, label) {
 	return number;
 }
 
+/**
+ * @param {string[]} argv
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {VisualCheckOptions}
+ */
 function parseArgs(argv, env = process.env) {
+	/** @type {VisualCheckOptions} */
 	const options = {
 		help: false,
 		update: false,
@@ -82,7 +154,8 @@ function parseArgs(argv, env = process.env) {
 		colorThreshold:
 			env.VISUAL_COLOR_THRESHOLD === undefined
 				? DEFAULT_COLOR_THRESHOLD
-				: parseColorThreshold(env.VISUAL_COLOR_THRESHOLD, 'VISUAL_COLOR_THRESHOLD')
+				: parseColorThreshold(env.VISUAL_COLOR_THRESHOLD, 'VISUAL_COLOR_THRESHOLD'),
+		screens: null
 	};
 
 	for (let index = 0; index < argv.length; index += 1) {
@@ -96,13 +169,19 @@ function parseArgs(argv, env = process.env) {
 			continue;
 		}
 		let key = raw;
+		/** @type {string | undefined} */
 		let value;
 		const equalsIndex = raw.indexOf('=');
 		if (raw.startsWith('--') && equalsIndex !== -1) {
 			key = raw.slice(0, equalsIndex);
 			value = raw.slice(equalsIndex + 1);
 		}
-		if (key === '--base-url' || key === '--baseline-dir' || key === '--artifact-dir') {
+		if (
+			key === '--base-url' ||
+			key === '--baseline-dir' ||
+			key === '--artifact-dir' ||
+			key === '--screens'
+		) {
 			if (value === undefined) {
 				value = argv[index + 1];
 				if (!value || value.startsWith('--'))
@@ -112,6 +191,17 @@ function parseArgs(argv, env = process.env) {
 			if (key === '--base-url') options.baseUrl = value;
 			if (key === '--baseline-dir') options.baselineDir = value;
 			if (key === '--artifact-dir') options.artifactDir = value;
+			if (key === '--screens') {
+				const names = [
+					...new Set(value.split(',').map(/** @param {string} name */ (name) => name.trim()))
+				];
+				if (!names.length || names.some((name) => !name))
+					throw new Error('--screens requires a comma-separated list of screen names.');
+				const known = new Set(SCREENS.map((screen) => screen.name));
+				const unknown = names.filter(/** @param {string} name */ (name) => !known.has(name));
+				if (unknown.length) throw new Error(`Unknown --screens value(s): ${unknown.join(', ')}`);
+				options.screens = names;
+			}
 			continue;
 		}
 		if (key === '--threshold' || key === '--color-threshold') {
@@ -152,12 +242,21 @@ const CRC_TABLE = (() => {
 	return table;
 })();
 
+/**
+ * @param {Buffer} buffer
+ * @returns {number}
+ */
 function crc32(buffer) {
 	let value = 0xffffffff;
 	for (const byte of buffer) value = CRC_TABLE[(value ^ byte) & 0xff] ^ (value >>> 8);
 	return (value ^ 0xffffffff) >>> 0;
 }
 
+/**
+ * @param {string} type
+ * @param {Buffer} data
+ * @returns {Buffer}
+ */
 function pngChunk(type, data) {
 	const typeBuffer = Buffer.from(type, 'ascii');
 	const length = Buffer.alloc(4);
@@ -167,6 +266,10 @@ function pngChunk(type, data) {
 	return Buffer.concat([length, typeBuffer, data, checksum]);
 }
 
+/**
+ * @param {Buffer | Uint8Array | string} input
+ * @returns {RgbaImage}
+ */
 export function decodePng(input) {
 	const buffer = Buffer.isBuffer(input) ? input : Buffer.from(input);
 	if (buffer.length < 8 || !buffer.subarray(0, 8).equals(PNG_SIGNATURE))
@@ -177,6 +280,7 @@ export function decodePng(input) {
 	let bitDepth = 0;
 	let colorType = 0;
 	let interlace = 0;
+	/** @type {Buffer[]} */
 	const idat = [];
 	while (offset + 8 <= buffer.length) {
 		const length = buffer.readUInt32BE(offset);
@@ -209,6 +313,12 @@ export function decodePng(input) {
 	const stride = width * channels;
 	if (raw.length < (stride + 1) * height) throw new Error('PNG pixel data is truncated.');
 	const pixels = Buffer.alloc(height * stride);
+	/**
+	 * @param {number} a
+	 * @param {number} b
+	 * @param {number} c
+	 * @returns {number}
+	 */
 	const paeth = (a, b, c) => {
 		const p = a + b - c;
 		const pa = Math.abs(p - a);
@@ -226,6 +336,7 @@ export function decodePng(input) {
 			const left = x >= channels ? pixels[outStart + x - channels] : 0;
 			const up = y > 0 ? pixels[prevStart + x] : 0;
 			const upLeft = y > 0 && x >= channels ? pixels[prevStart + x - channels] : 0;
+			/** @type {number} */
 			let predictor;
 			switch (filter) {
 				case 0:
@@ -260,6 +371,12 @@ export function decodePng(input) {
 	return { width, height, data: rgba };
 }
 
+/**
+ * @param {number} width
+ * @param {number} height
+ * @param {Buffer | Uint8Array} rgba
+ * @returns {Buffer}
+ */
 export function encodePng(width, height, rgba) {
 	if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0)
 		throw new Error('PNG dimensions must be positive integers.');
@@ -288,6 +405,12 @@ export function encodePng(width, height, rgba) {
 	]);
 }
 
+/**
+ * @param {RgbaImage} baseline
+ * @param {RgbaImage} current
+ * @param {{ colorThreshold?: number }} [options]
+ * @returns {RgbaComparison}
+ */
 export function compareRgba(baseline, current, { colorThreshold = DEFAULT_COLOR_THRESHOLD } = {}) {
 	if (baseline.width !== current.width || baseline.height !== current.height) {
 		return {
@@ -346,6 +469,11 @@ export function compareRgba(baseline, current, { colorThreshold = DEFAULT_COLOR_
 	};
 }
 
+/**
+ * @param {import('@playwright/test').Page} page
+ * @param {string} label
+ * @returns {Promise<unknown>}
+ */
 const waitForEnabledButton = (page, label) =>
 	page.waitForFunction(
 		(text) =>
@@ -356,16 +484,26 @@ const waitForEnabledButton = (page, label) =>
 		{ timeout: READY_TIMEOUT_MS }
 	);
 
+/**
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<unknown>}
+ */
 const waitForShell = (page) =>
 	page.waitForFunction(
 		() => {
-			const trigger = document.querySelector('button[aria-label^="Switch workspace:"]');
+			const trigger = /** @type {HTMLButtonElement | null} */ (
+				document.querySelector('button[aria-label^="Switch workspace:"]')
+			);
 			return Boolean(trigger && !trigger.disabled && document.querySelector('[data-app-scroll]'));
 		},
 		undefined,
 		{ timeout: READY_TIMEOUT_MS }
 	);
 
+/**
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<void>}
+ */
 async function settlePage(page) {
 	await page.evaluate(async () => {
 		if (document.fonts?.ready) await document.fonts.ready;
@@ -384,7 +522,8 @@ async function settlePage(page) {
 	});
 }
 
-const SCREENS = [
+/** @type {Screen[]} */
+export const SCREENS = [
 	{
 		name: 'home',
 		path: '/',
@@ -483,15 +622,27 @@ const SCREENS = [
 	}
 ];
 
+/**
+ * @param {string} path
+ * @returns {string}
+ */
 function displayPath(path) {
 	const relativePath = relative(root, path);
 	return (relativePath || '.').split(sep).join('/');
 }
 
+/**
+ * @param {unknown} error
+ * @returns {string}
+ */
 function displayError(error) {
 	return error instanceof Error ? error.message : String(error);
 }
 
+/**
+ * @param {string} baseUrl
+ * @returns {Promise<void>}
+ */
 async function checkBaseUrl(baseUrl) {
 	let response;
 	try {
@@ -510,6 +661,10 @@ async function checkBaseUrl(baseUrl) {
 		throw new Error(`Visual check base URL ${baseUrl} returned HTTP ${response.status}.`);
 }
 
+/**
+ * @param {VisualReport} report
+ * @returns {string}
+ */
 function formatReport(report) {
 	const counts = Object.entries(report.summary.counts)
 		.map(([status, count]) => `${status}: ${count}`)
@@ -548,6 +703,10 @@ function formatReport(report) {
 	].join('\n');
 }
 
+/**
+ * @param {VisualReport} report
+ * @returns {void}
+ */
 function printSummary(report) {
 	for (const screen of report.screens) {
 		const ratio =
@@ -576,6 +735,10 @@ function printSummary(report) {
 	}
 }
 
+/**
+ * @param {VisualCheckOptions} options
+ * @returns {Promise<number>}
+ */
 export async function runVisualCheck(options) {
 	const baselineDir = resolve(root, options.baselineDir);
 	const artifactRoot = resolve(root, options.artifactDir);
@@ -594,12 +757,14 @@ export async function runVisualCheck(options) {
 	mkdirSync(artifactDir, { recursive: true });
 	const currentRoot = join(artifactDir, 'current');
 	const diffRoot = join(artifactDir, 'diff');
+	/** @type {VisualEnvironment} */
 	const environment = {
 		platform: process.platform,
 		arch: process.arch,
 		node: process.version,
 		browserVersion: browser.version()
 	};
+	/** @type {string[]} */
 	const warnings = [];
 	const manifestPath = join(baselineDir, 'baseline.json');
 
@@ -610,7 +775,10 @@ export async function runVisualCheck(options) {
 			);
 		else if (existsSync(manifestPath)) {
 			try {
-				const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+				const manifest =
+					/** @type {{ environment?: { browserVersion?: string, platform?: string } }} */ (
+						JSON.parse(readFileSync(manifestPath, 'utf8'))
+					);
 				if (
 					manifest.environment?.browserVersion &&
 					manifest.environment.browserVersion !== environment.browserVersion
@@ -631,7 +799,13 @@ export async function runVisualCheck(options) {
 		}
 	}
 
+	const screenFilter = options.screens;
+	const activeScreens = screenFilter
+		? SCREENS.filter((screen) => screenFilter.includes(screen.name))
+		: SCREENS;
+	/** @type {VisualScreenResult[]} */
 	const screens = [];
+	/** @type {{ from: string, to: string }[]} */
 	const pendingBaselines = [];
 	try {
 		for (const viewport of VIEWPORTS) {
@@ -646,7 +820,8 @@ export async function runVisualCheck(options) {
 				reducedMotion: 'reduce'
 			});
 			try {
-				for (const screen of SCREENS) {
+				for (const screen of activeScreens) {
+					/** @type {VisualScreenResult} */
 					const result = {
 						viewport: viewport.name,
 						name: screen.name,
@@ -655,6 +830,7 @@ export async function runVisualCheck(options) {
 						status: 'error'
 					};
 					const page = await context.newPage();
+					/** @type {string[]} */
 					const pageErrors = [];
 					page.on('pageerror', (error) => pageErrors.push(`pageerror: ${error.message}`));
 					page.on('response', (response) => {
@@ -736,6 +912,7 @@ export async function runVisualCheck(options) {
 			}
 		}
 
+		/** @type {VisualCounts} */
 		const counts = {
 			match: 0,
 			mismatch: 0,
@@ -768,7 +945,7 @@ export async function runVisualCheck(options) {
 							colorThreshold: options.colorThreshold
 						},
 						viewports: VIEWPORTS,
-						screens: SCREENS.map((screen) => ({ name: screen.name, path: screen.path }))
+						screens: activeScreens.map((screen) => ({ name: screen.name, path: screen.path }))
 					},
 					null,
 					2
@@ -776,6 +953,7 @@ export async function runVisualCheck(options) {
 			);
 		}
 
+		/** @type {VisualReport} */
 		const report = {
 			ok,
 			mode: options.update ? 'update' : 'compare',

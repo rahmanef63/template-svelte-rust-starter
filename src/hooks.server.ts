@@ -11,6 +11,9 @@ import {
 	createObservabilityDispatcher
 } from '#lib/server/observability/index.ts';
 import { templateVersion } from '#lib/version.ts';
+import { configureQuotaLimiter } from '#lib/server/limits/registry.ts';
+import { configureMcpRuntime } from '#lib/server/mcp/runtime.ts';
+import { configureSharedStoreFromEnv } from '#lib/server/shared-store/wiring.ts';
 
 if (!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(appConfig.locale)) {
 	throw new Error('Set a valid language tag in appConfig.locale.');
@@ -20,6 +23,11 @@ const requestEvents = createObservabilityDispatcher({
 	sink: createConsoleEventSink(),
 	timeoutMs: 250,
 	maxInFlight: 16
+});
+
+configureSharedStoreFromEnv(privateEnv, {
+	configureQuota: configureQuotaLimiter,
+	configureMcp: configureMcpRuntime
 });
 
 export const handle: Handle = async ({ event, resolve }) => {

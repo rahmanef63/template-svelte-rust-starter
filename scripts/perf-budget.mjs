@@ -7,7 +7,7 @@ import { dirname, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const defaultRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const BUILD_COMMAND = 'DEPLOY_TARGET=node bun run build';
 const STARTUP_TIMEOUT_MS = 30_000;
 const NAVIGATION_TIMEOUT_MS = 30_000;
@@ -75,11 +75,13 @@ Options:
   --dashboard-kib <n>    Dashboard budget in KiB (overrides ${BUDGET_ENV.dashboard}).
   --verbose              Print per-file JS resource breakdown.
   --json                 Print a machine-readable JSON report instead of the table.
+  --root <dir>           Built application root (env PERF_BUDGET_ROOT; default repo root).
   --help                 Show this help.
 
 Environment:
   ${BUDGET_ENV.landing}    Default ${DEFAULT_LANDING_BUDGET_KIB}.
   ${BUDGET_ENV.dashboard}  Default ${DEFAULT_DASHBOARD_BUDGET_KIB}.
+  PERF_BUDGET_ROOT        Built app root when measuring an isolated build.
   PLAYWRIGHT_BROWSERS_PATH / PLAYWRIGHT_CHROME_PATH respected by Playwright.
 
 Prerequisite: ${BUILD_COMMAND}`;
@@ -105,6 +107,7 @@ export function resolveBudgetOptions(argv = [], env = process.env) {
 		help: false,
 		verbose: false,
 		json: false,
+		root: env?.PERF_BUDGET_ROOT || defaultRoot,
 		budgets: {
 			landingKib: readEnvKib(env, BUDGET_ENV.landing, DEFAULT_LANDING_BUDGET_KIB),
 			dashboardKib: readEnvKib(env, BUDGET_ENV.dashboard, DEFAULT_DASHBOARD_BUDGET_KIB)
@@ -130,6 +133,17 @@ export function resolveBudgetOptions(argv = [], env = process.env) {
 		if (raw.startsWith('--') && equalsIndex !== -1) {
 			key = raw.slice(0, equalsIndex);
 			value = raw.slice(equalsIndex + 1);
+		}
+		if (key === '--root') {
+			if (value === undefined) {
+				value = argv[index + 1];
+				if (value === undefined || value.startsWith('--'))
+					throw new Error('--root requires a directory path. Run with --help for usage.');
+				index += 1;
+			}
+			if (!value.trim()) throw new Error('--root requires a directory path.');
+			options.root = resolve(defaultRoot, value);
+			continue;
 		}
 		if (key === '--landing-kib' || key === '--dashboard-kib') {
 			if (value === undefined) {
@@ -350,7 +364,7 @@ function serverEnv(origin, port) {
 	return env;
 }
 
-async function startApp() {
+async function startApp(root = defaultRoot) {
 	if (!existsSync(resolve(root, 'build', 'index.js')))
 		throw new Error(`Missing build/index.js. Build the Node output first: ${BUILD_COMMAND}`);
 	const port = await pickPort();
@@ -532,7 +546,7 @@ async function measureRoute(browser, origin, route) {
 }
 
 async function runPerfBudget(options) {
-	const app = await startApp();
+	const app = await startApp(options.root ?? defaultRoot);
 	let browser;
 	let primaryError;
 	const results = [];

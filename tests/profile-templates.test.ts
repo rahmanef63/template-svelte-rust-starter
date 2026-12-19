@@ -45,6 +45,7 @@ const OVERLAY_FILES = [
 	'AGENTS.md',
 	'docs/code-map.md',
 	'src/env.ts',
+	'src/hooks.server.ts',
 	'src/lib/config/app.ts',
 	'src/lib/config/public-pages.ts',
 	'src/lib/config/metadata.ts',
@@ -202,6 +203,15 @@ describe('addProfileTemplates file contract', () => {
 		}
 	});
 
+	it('reduced hooks server omits full-starter MCP, limits and shared-store imports', () => {
+		for (const profile of REDUCED) {
+			const { files } = addToFiles(profile);
+			const hooks = String(files.get('src/hooks.server.ts'));
+			expect(hooks).toContain('applySecurityHeaders');
+			expect(hooks).not.toMatch(/server\/(mcp|limits|shared-store)/);
+		}
+	});
+
 	it('leaves demo and unknown profiles untouched', () => {
 		for (const profile of ['demo', 'unknown']) {
 			const files = new Map<string, Buffer | string>([
@@ -247,10 +257,15 @@ describe('reduced overlay isolation and head metadata', () => {
 	it('contains no demo imports, SDKs, assets config or unescaped HTML', () => {
 		const allowed = new Set([
 			'@sveltejs/kit/env',
+			'@sveltejs/kit/hooks',
 			'#lib/config/app.ts',
 			'#lib/config/metadata.ts',
 			'#lib/config/public-pages.ts',
+			'#lib/server/observability/index.ts',
+			'#lib/server/security-headers.ts',
+			'#lib/version.ts',
 			'$app/state',
+			'$app/env/private',
 			'$app/env/public',
 			'./$types',
 			'./app',

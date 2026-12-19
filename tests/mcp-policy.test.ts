@@ -7,6 +7,8 @@ import {
 	McpRuntimeUnavailableError,
 	type McpAuditEvent,
 	type McpAuditEventSink,
+	type McpExecutionKey,
+	type McpExecutionLedger,
 	type McpPermissionPolicy
 } from '../src/lib/server/mcp/contracts';
 import {
@@ -493,6 +495,100 @@ test('managed mutation records audit/ledger without storing secret arguments and
 	expect(
 		(context.audit as ReturnType<typeof createMemoryAuditSink>).snapshot().at(-1)
 	).toMatchObject({ outcome: 'duplicate', reasonCode: 'duplicate' });
+});
+
+test('executeRemoteTool forwards begin leaseToken to shared finish/cancel ledger calls', async () => {
+	const leaseToken = '0123456789abcdef0123456789abcdef';
+	const makeLedger = () => {
+		const base = createMemoryExecutionLedger();
+		const finishes: {
+			method: 'complete' | 'markUncertain' | 'cancel';
+			key: McpExecutionKey;
+			reasonCode?: string;
+			options?: unknown;
+		}[] = [];
+		const ledger: McpExecutionLedger = {
+			kind: 'lease-aware-test',
+			async begin(input) {
+				const begun = await base.begin(input);
+				return begun.status === 'started' ? { ...begun, leaseToken } : begun;
+			},
+			async complete(key, options?: unknown) {
+				finishes.push({ method: 'complete', key, options });
+				await base.complete(key);
+			},
+			async markUncertain(key, reasonCode, options?: unknown) {
+				finishes.push({ method: 'markUncertain', key, reasonCode, options });
+				await base.markUncertain(key, reasonCode);
+			},
+			async cancel(key, options?: unknown) {
+				finishes.push({ method: 'cancel', key, options });
+				await base.cancel(key);
+			}
+		};
+		return { base, ledger, finishes };
+	};
+
+	protocol();
+	const success = makeLedger();
+	await executeRemoteTool(
+		connection,
+		remoteToken,
+		'write_note',
+		{ text: 'Lease success' },
+		true,
+		new AbortController().signal,
+		callContext({ ledger: success.ledger })
+	);
+	expect(success.finishes).toEqual([
+		{ method: 'complete', key: expect.any(String), options: { leaseToken } }
+	]);
+
+	protocol({ failTool: true });
+	const uncertain = makeLedger();
+	const failed = await rejection(
+		executeRemoteTool(
+			connection,
+			remoteToken,
+			'write_note',
+			{ text: 'Lease uncertain' },
+			true,
+			new AbortController().signal,
+			callContext({ ledger: uncertain.ledger })
+		)
+	);
+	expect(failed).toMatchObject({ code: 'uncertain' });
+	expect(uncertain.finishes).toEqual([
+		{
+			method: 'markUncertain',
+			key: expect.any(String),
+			reasonCode: 'remote-tool-error',
+			options: { leaseToken }
+		}
+	]);
+
+	const controller = new AbortController();
+	protocol({
+		listTools: () => {
+			controller.abort();
+			throw new DOMException('The operation was aborted.', 'AbortError');
+		}
+	});
+	const cancelled = makeLedger();
+	await rejection(
+		executeRemoteTool(
+			connection,
+			remoteToken,
+			'write_note',
+			{ text: 'Lease cancel' },
+			true,
+			controller.signal,
+			callContext({ ledger: cancelled.ledger })
+		)
+	);
+	expect(cancelled.finishes).toEqual([
+		{ method: 'cancel', key: expect.any(String), options: { leaseToken } }
+	]);
 });
 
 test('remote failure and abort after submission mark the execution uncertain and never auto-retry', async () => {

@@ -16,6 +16,12 @@ See [auth.md](auth.md), [integrations.md](integrations.md), [ai-mcp.md](ai-mcp.m
 being verified. The starter supplies transport/security building blocks, not a
 complete durable order, webhook or email-outbox product workflow.
 
+Additional opt-in acceptance runners live in [staging-tests.md](staging-tests.md)
+(live staging vs localhost fixture), [device-acceptance.md](device-acceptance.md) (physical
+hardware only; absent hardware is UNTESTED) and [quality-report.md](quality-report.md)
+(skip audit, JS route deltas). None is production evidence without an executed,
+allowlisted environment and redacted report.
+
 ## Focused commands
 
 ```sh

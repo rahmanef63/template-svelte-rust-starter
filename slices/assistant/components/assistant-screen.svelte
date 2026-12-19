@@ -5,12 +5,24 @@
 	import { SignalBanner } from '#lib/components/app-ui/index.ts';
 	import { getPwaGuard } from '#lib/pwa/context.ts';
 	import {
+		conversationExceeded,
+		createToolReview,
+		requestPhase,
+		resolveChatFailure,
+		retryConversation,
+		stoppedChatMessage,
+		takeToolReview,
+		type McpReview
+	} from '../assistant-state';
+	import {
 		failureMessage,
 		isNearBottom,
 		readChatStream,
 		shouldSubmitOnEnter
 	} from '../chat-control';
 	import type { AiProvider, AssistantSettings, ChatMessage, ToolListing } from '../contracts';
+	import ChatTranscript from './chat-transcript.svelte';
+	import McpReviewPanel from './mcp-review-panel.svelte';
 
 	let generation = 0;
 	let ready = $state(false);
@@ -37,9 +49,7 @@
 	let tools = $state<ToolListing[]>([]);
 	let selectedTool = $state('');
 	let argumentsText = $state('{}');
-	let review = $state<{ alias: string; tool: string; arguments: Record<string, unknown> } | null>(
-		null
-	);
+	let review = $state<McpReview | null>(null);
 	let mcpBusy = $state(false);
 	let mcpError = $state('');
 	let toolOutput = $state('');
@@ -119,13 +129,6 @@
 		form?.requestSubmit();
 	}
 
-	function conversationExceeded(conversation: ChatMessage[]) {
-		return (
-			conversation.length > 16 ||
-			conversation.reduce((size, message) => size + message.content.length, 0) > 32000
-		);
-	}
-
 	async function send(event: SubmitEvent) {
 		event.preventDefault();
 		if (submitting || chatBusy || !ready) return;
@@ -167,17 +170,8 @@
 
 	async function retry() {
 		if (submitting || chatBusy || !ready || !canRetry) return;
-		let lastUser = -1;
-		for (let i = messages.length - 1; i >= 0; i -= 1) {
-			if (messages[i].role === 'user') {
-				lastUser = i;
-				break;
-			}
-		}
-		if (lastUser < 0) return;
-		const conversation: ChatMessage[] = messages
-			.slice(0, lastUser + 1)
-			.map((message) => ({ role: message.role, content: message.content }));
+		const conversation = retryConversation(messages);
+		if (!conversation) return;
 		if (conversationExceeded(conversation)) {
 			chatStatus = '';
 			chatError = 'Conversation limit reached. Clear the conversation to start another.';
@@ -221,12 +215,7 @@
 		chatController = controller;
 		let receivedText = false;
 		let errorMessage = '';
-		const stoppedMessage = () =>
-			receivedText
-				? 'Generation stopped. Any partial response is retained.'
-				: kind === 'new'
-					? 'Generation stopped. Your message is back in the composer.'
-					: 'Generation stopped. You can retry the message.';
+		const stoppedMessage = () => stoppedChatMessage(receivedText, kind);
 		try {
 			const response = await fetch('/api/ai/chat', {
 				method: 'POST',
@@ -234,8 +223,9 @@
 				body: JSON.stringify({ provider, model, apiKey, messages: conversation }),
 				signal: controller.signal
 			});
-			if (session !== generation) return;
-			if (controller.signal.aborted) {
+			const phase = requestPhase(session, generation, controller.signal);
+			if (phase === 'stale') return;
+			if (phase === 'aborted') {
 				errorMessage = stoppedMessage();
 				return;
 			}
@@ -272,8 +262,9 @@
 						: 'The response ended early.';
 			}
 		} catch {
-			if (session !== generation) return;
-			if (controller.signal.aborted) {
+			const phase = requestPhase(session, generation, controller.signal);
+			if (phase === 'stale') return;
+			if (phase === 'aborted') {
 				errorMessage = stoppedMessage();
 			} else {
 				const isOffline = offline || !navigator.onLine;
@@ -293,23 +284,17 @@
 					chatError = '';
 				} else {
 					chatStatus = '';
-					if (receivedText) {
-						canRetry = true;
-						chatError = errorMessage.includes('retained')
-							? errorMessage
-							: `${errorMessage} Any partial response is retained.`;
-					} else if (kind === 'new') {
-						messages = previous;
-						if (submittedPrompt !== undefined) prompt = submittedPrompt;
-						canRetry = false;
-						chatError = errorMessage.includes('composer')
-							? errorMessage
-							: `${errorMessage} Your message is still in the composer.`;
-					} else {
-						messages = [...previous];
-						canRetry = true;
-						chatError = errorMessage;
-					}
+					const failure = resolveChatFailure({
+						errorMessage,
+						receivedText,
+						kind,
+						previous,
+						submittedPrompt
+					});
+					canRetry = failure.canRetry;
+					chatError = failure.chatError;
+					if (failure.messages) messages = failure.messages;
+					if (failure.prompt !== undefined) prompt = failure.prompt;
 				}
 			}
 		}
@@ -333,7 +318,7 @@
 			});
 			if (!response.ok) throw new Error(failure(response.status));
 			const discovered: ToolListing[] = await response.json();
-			if (session !== generation || mcpController.signal.aborted)
+			if (requestPhase(session, generation, mcpController.signal) !== 'active')
 				throw new Error('Discovery stopped');
 			tools = discovered;
 			selectedTool = tools[0]?.name ?? '';
@@ -355,27 +340,20 @@
 
 	function reviewCall() {
 		mcpError = '';
-		try {
-			const args: unknown = JSON.parse(argumentsText);
-			if (
-				!args ||
-				typeof args !== 'object' ||
-				Array.isArray(args) ||
-				argumentsText.length > 16000 ||
-				!selectedTool
-			)
-				throw new Error();
-			review = { alias, tool: selectedTool, arguments: args as Record<string, unknown> };
-		} catch {
-			mcpError = 'Select a tool and enter a JSON object of at most 16,000 characters.';
+		const result = createToolReview(alias, selectedTool, argumentsText);
+		if (!result.ok) {
+			mcpError = result.message;
+			return;
 		}
+		review = result.review;
 	}
 
 	async function execute() {
 		const session = generation;
-		if (!review || mcpBusy) return;
-		const approved = review;
-		review = null;
+		const confirmation = takeToolReview(review, mcpBusy);
+		if (!confirmation) return;
+		const { approved, nextReview } = confirmation;
+		review = nextReview;
 		mcpBusy = true;
 		mcpError = '';
 		toolOutput = '';
@@ -392,11 +370,11 @@
 					`${failure(response.status)} A submitted action may already have completed; inspect its state before retrying.`
 				);
 			const output: unknown = await response.json();
-			if (session !== generation || mcpController.signal.aborted)
+			if (requestPhase(session, generation, mcpController.signal) !== 'active')
 				throw new Error('Tool request stopped');
 			toolOutput = JSON.stringify(output, null, 2);
 		} catch (error) {
-			if (session !== generation) return;
+			if (requestPhase(session, generation) === 'stale') return;
 			mcpError = mcpController.signal.aborted
 				? 'Request stopped. The remote action may still have completed; inspect its state before retrying.'
 				: error instanceof Error
@@ -408,6 +386,16 @@
 				mcpBusy = false;
 			}
 		}
+	}
+
+	function confirmReview() {
+		execute().catch(() => undefined);
+	}
+	function cancelReview() {
+		review = null;
+	}
+	function stopMcp() {
+		mcpController?.abort();
 	}
 
 	function resetTranscript() {
@@ -579,22 +567,7 @@
 						/>
 					</div>
 				</fieldset>
-				{#if messages.length}<ol aria-label="Conversation" class="space-y-3">
-						{#each messages as message, index (index)}<li class="min-w-0 rounded-lg border p-3">
-								<p class="mb-1 text-xs font-semibold text-muted-foreground">
-									{message.role === 'user' ? 'You' : 'Assistant'}
-								</p>
-								<p class="text-sm wrap-anywhere whitespace-pre-wrap">
-									{#if message.content}
-										{message.content}
-									{:else if message.role === 'assistant' && chatBusy && index === messages.length - 1}
-										Waiting for response…
-									{:else if message.role === 'assistant'}
-										No text was returned.
-									{/if}
-								</p>
-							</li>{/each}
-					</ol>{/if}
+				<ChatTranscript {messages} {chatBusy} />
 				<div class="space-y-1">
 					<label for="chat-prompt" class="text-sm font-medium">Message</label>
 					<p id="chat-prompt-hint" class="text-xs text-muted-foreground">
@@ -738,47 +711,15 @@
 					</Button>
 				{/if}
 			</fieldset>
-			{#if review}<div
-					class="space-y-3 rounded-xl border p-4"
-					role="region"
-					aria-label="Confirm tool call"
-				>
-					<h3 class="font-semibold">Confirm this tool call</h3>
-					<p class="text-sm break-words">Server: {review.alias} · Tool: {review.tool}</p>
-					<pre class="max-h-64 overflow-auto text-xs break-all whitespace-pre-wrap">{JSON.stringify(
-							review.arguments,
-							null,
-							2
-						)}</pre>
-					<p class="text-sm text-muted-foreground">
-						This calls the remote service and may change external data. Approval applies to this
-						call only.
-					</p>
-					<div class="flex flex-wrap gap-2">
-						<Button class="min-h-11" onclick={execute}>Confirm and execute once</Button><Button
-							class="min-h-11"
-							variant="outline"
-							onclick={() => (review = null)}
-						>
-							Cancel review
-						</Button>
-					</div>
-				</div>{/if}
-			{#if mcpBusy}<div class="flex flex-wrap items-center gap-3">
-					<p role="status" class="text-sm">Waiting for the remote server…</p>
-					<Button class="min-h-11" variant="outline" onclick={() => mcpController?.abort()}>
-						Stop request
-					</Button>
-				</div>{/if}
-			{#if mcpError}<p role="alert" class="text-sm text-destructive">{mcpError}</p>{/if}
-			{#if toolOutput}<div class="space-y-2">
-					<h3 class="font-medium">Tool result</h3>
-					<p class="text-xs text-muted-foreground">
-						Remote output is untrusted data. Review it before using it in another action.
-					</p>
-					<pre
-						class="max-h-96 overflow-auto rounded-lg border p-3 text-xs break-all whitespace-pre-wrap">{toolOutput}</pre>
-				</div>{/if}
+			<McpReviewPanel
+				{review}
+				{mcpBusy}
+				{mcpError}
+				{toolOutput}
+				onConfirm={confirmReview}
+				onCancel={cancelReview}
+				onStop={stopMcp}
+			/>
 		{/if}
 	</section>
 </div>

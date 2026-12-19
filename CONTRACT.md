@@ -40,6 +40,18 @@ application. Detailed implementation guidance lives in [architecture](docs/archi
   private notes through `identity.tokenIdentifier`; `src/convex/notes.ts` stores and checks
   that owner value. Payment/email lifecycle acceptance
   remains product work; provider credentials and product deployment need tenant-specific setup.
+- Shared storage is an optional server-only adapter (`src/lib/server/shared-store/`,
+  `SHARED_STORE_URL`/`SHARED_STORE_TOKEN`/`SHARED_STORE_PREFIX`) for atomic quota and MCP
+  audit/ledger across instances via Redis/Valkey HTTP REST `EVAL`; local defaults remain
+  unchanged and shared modes fail closed without a valid binding or finish lease token.
+- RUM/Web Vitals collection is opt-in end-to-end (`PUBLIC_PERF_VITALS_ENABLED`,
+  `PUBLIC_PERF_VITALS_REPORT_ENABLED`, `PUBLIC_PERF_VITALS_SAMPLE_RATE`,
+  `VITALS_ENABLED`) with explicit consent/opt-out/GPC/DNT, allowlisted fields and
+  same-origin collection; production release uses the per-build SvelteKit version.
+- Visual CI, device acceptance, staging integration and QA reporting are optional
+  local/CI workflows with explicit fixture/hardware/live evidence labels; they never
+  auto-approve visual changes, claim hardware from emulators, or turn missing baselines
+  into zeros.
 
 ## Authoritative inputs
 

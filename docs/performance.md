@@ -5,7 +5,10 @@ This guide covers three separate signals:
 1. Per-route initial JavaScript transfer budgets measured in headless Chromium against the
    built Node app.
 2. Opt-in field Web Vitals (LCP, INP, CLS) collection through `web-vitals` with
-   sanitized callback output and no default network traffic.
+   sanitized callback output and no default network traffic, plus the opt-in RUM
+   pipeline (`initVitalsPipeline` → `POST /api/vitals` → pluggable sink / offline JSONL
+   p75 aggregator) described under
+   [opt-in RUM pipeline](#opt-in-rum-pipeline-a03). Everything remains off by default.
 3. A Lighthouse CI preset for lab scores on the indexable public pages (`/` and
    `/guide`).
 
@@ -175,13 +178,13 @@ the dependency.
 
 `report` receives only `{ name, value, rating, id, navigationType }`:
 
-| Field            | Rule                                                                                                                                        |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`           | Allowlist: `LCP`, `INP` or `CLS`. Any other name drops the metric.                                                                          |
-| `value`          | Finite, non-negative number; invalid values drop the metric.                                                                                |
-| `rating`         | Allowlist: `good`, `needs-improvement` or `poor`; derived from the metric thresholds when absent or invalid.                                |
-| `id`             | Allowlisted characters `[A-Za-z0-9._:-]`, at most 64 characters; anything else becomes `'unknown'` so URL or token-like values cannot leak. |
-| `navigationType` | Allowlist of web-vitals navigation types plus `'unknown'`; unknown values become `'unknown'`.                                               |
+| Field            | Rule                                                                                                                                               |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`           | Allowlist: `LCP`, `INP` or `CLS`. Any other name drops the metric.                                                                                 |
+| `value`          | Finite number in `VITAL_VALUE_RANGES` (`LCP/INP` 0–600000, `CLS` 0–1000); missing, negative, NaN, Infinity or out-of-range values drop the metric. |
+| `rating`         | Allowlist: `good`, `needs-improvement` or `poor`; derived from the metric thresholds when absent or invalid.                                       |
+| `id`             | Allowlisted characters `[A-Za-z0-9._:-]`, at most 64 characters; anything else becomes `'unknown'` so URL or token-like values cannot leak.        |
+| `navigationType` | Allowlist of web-vitals navigation types plus `'unknown'`; unknown values become `'unknown'`.                                                      |
 
 Raw `entries`, `delta`, `navigationURL`, page URLs, query strings, tokens, user ids and
 custom keys are dropped. No cookies, local storage or network calls are used by the
@@ -249,17 +252,475 @@ const session = initWebVitals({
 session.stop();
 ```
 
+## Opt-in RUM pipeline (A03)
+
+This pipeline is the end-to-end, explicitly consented path from a browser `web-vitals`
+sample to a structured server sink and an offline p75 summary. It stays disabled unless
+the enablement flag **and** explicit consent **and** the server flag are present; the
+current checkout wires it in `+layout.svelte` with an explicit consent gate (default
+off). No production traffic was collected or measured while adding this pipeline.
+
+### Files and boundaries
+
+| File                                                                        | Role                                                                                                                                                                              |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [src/lib/performance/vitals.ts](../src/lib/performance/vitals.ts)           | Existing `web-vitals` wrapper, metric allowlist/ranges/thresholds, route-ID sanitizer.                                                                                            |
+| [src/lib/performance/consent.ts](../src/lib/performance/consent.ts)         | Explicit consent gate, opt-out signals, GPC/DNT checks, capped sampling.                                                                                                          |
+| [src/lib/performance/delivery.ts](../src/lib/performance/delivery.ts)       | Payload builder and same-origin `fetch` delivery with private defaults.                                                                                                           |
+| [src/lib/performance/pipeline.ts](../src/lib/performance/pipeline.ts)       | Browser lifecycle: `starter:vital`, dedupe, queue, SPA flush, pagehide/pageshow, opt-out.                                                                                         |
+| [src/lib/performance/diagnostic.ts](../src/lib/performance/diagnostic.ts)   | Optional dev-only build/update/viewport diagnostic; inert in production.                                                                                                          |
+| [src/lib/performance/index.ts](../src/lib/performance/index.ts)             | Barrel exports for all of the above.                                                                                                                                              |
+| [src/lib/server/vitals-ingest.ts](../src/lib/server/vitals-ingest.ts)       | Strict payload validation, bounded body read, same-origin/quota checks, HTTP handler.                                                                                             |
+| [src/lib/server/vitals-sink.ts](../src/lib/server/vitals-sink.ts)           | Allowlisted report event, bounded dispatcher, structured console/memory/noop sinks, registry.                                                                                     |
+| [src/lib/server/vitals-aggregate.ts](../src/lib/server/vitals-aggregate.ts) | Nearest-rank p75 aggregator and JSONL CLI.                                                                                                                                        |
+| [src/routes/api/vitals/+server.ts](../src/routes/api/vitals/+server.ts)     | `POST /api/vitals` adapter; reads `VITALS_ENABLED`, `PUBLIC_SITE_URL`, `CAPABILITY_QUOTA_MODE`; labels release with SvelteKit's per-build `version` (fallback `templateVersion`). |
+
+Browser files contain no server/Node imports; server files never import browser DOM
+globals. The route is a thin adapter over `handleVitalsRequest`.
+
+### Environment flags
+
+The following keys are consumed by the new modules and are declared in `src/env.ts`,
+`.env.example`, `.env.vercel.example` and [environment.md](environment.md):
+
+| Key                                 | Visibility | Default | Meaning                                                                                                         |
+| ----------------------------------- | ---------- | ------- | --------------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_PERF_VITALS_ENABLED`        | public     | `false` | Existing opt-in collection flag; only literal `'true'` enables collection.                                      |
+| `PUBLIC_PERF_VITALS_REPORT_ENABLED` | public     | `false` | Additional literal `'true'` gate for network delivery to `/api/vitals`; local event still requires consent.     |
+| `PUBLIC_PERF_VITALS_SAMPLE_RATE`    | public     | `0.1`   | Client sampling rate for network delivery; parsed numeric value is clamped to `[0, 1]`, invalid/negative → `0`. |
+| `PUBLIC_PERF_VITALS_DIAGNOSTIC`     | public     | `false` | Optional dev-only diagnostic; effective only when `dev === true` and literal `'true'`.                          |
+| `VITALS_ENABLED`                    | server     | `false` | Private server gate for `POST /api/vitals`; only literal `'true'` avoids the safe `404`.                        |
+
+`src/routes/api/vitals/+server.ts` stays `404` unless `VITALS_ENABLED=true` is set on
+the server; examples default every new flag to off (`PUBLIC_PERF_VITALS_SAMPLE_RATE=0.1`).
+
+### Browser collector and consent contract
+
+`initVitalsPipeline(options)` / `initVitalsPipelineFromEnv(env, options)` return
+`{ stop, flush, optOut, ready, metrics, stats }`. Collection is off unless
+`options.enabled === true` (or `PUBLIC_PERF_VITALS_ENABLED === 'true'`). Even when
+enabled, the session is inert (no `web-vitals` import, no listeners, no requests) unless:
+
+1. **Explicit consent is granted** through `options.consent` (`true` or a callback that
+   returns literal `true`) or, when no callback is supplied,
+   `<html data-perf-vitals-consent="granted">` (`dataset.perfVitalsConsent === 'granted'`).
+   Missing, ambiguous or throwing consent checks fail closed.
+2. **No opt-out signal applies**: `navigator.globalPrivacyControl === true`,
+   `navigator.doNotTrack === '1'`, `window.doNotTrack === '1'`,
+   `navigator.msDoNotTrack === '1'`, `<html data-perf-vitals-opt-out="true">`,
+   `options.isOptedOut() === true`, or a page-local `session.optOut()` /
+   `starter:vitals:optout` event. Opt-out clears queued metrics, removes listeners and
+   blocks later requests. A request already in flight cannot be recalled.
+3. The browser supports the existing guard (`window`, `document`, `PerformanceObserver`,
+   overridable with `isSupported` for tests).
+4. When network reporting is requested (`options.reportEnabled === true` or
+   `PUBLIC_PERF_VITALS_REPORT_ENABLED === 'true'`), the configured sample rate passes
+   the in-memory sampler. Sampling uses `Math.random`/injected `random` once per page
+   session and stores nothing; default rate is `0.1`, max is `1`, invalid/negative
+   values fail closed to `0`.
+
+Consent/opt-out state is **not** persisted in cookies, `localStorage`,
+`sessionStorage`, IndexedDB or server state. A product that wants durable consent must
+persist it in its own consent manager and pass `consent: () => ...`. No cross-session
+identifier, user ID, referrer, query string, raw URL or free text is collected. Route
+attribution comes from `routeId: () => page.route.id` (SvelteKit route pattern, for
+example `/apps/[slug]`); anything failing the allowlist pattern (queries, absolute URLs,
+`..` segments, control characters, >128 chars) becomes `(unmatched)`.
+
+Lifecycle behavior:
+
+- The existing `starter:vital` `CustomEvent` is dispatched for each accepted sanitized
+  metric (`detail` has only `{ name, value, rating, id, navigationType }`) unless
+  `dispatchEvent: false`; `onMetric` is an optional additional callback. Callback and
+  dispatch throws are isolated.
+- Repeated `initVitalsPipeline` calls while active return the same session (one loader,
+  one set of listeners/registrations). `stop()` removes `pagehide`, `pageshow` and
+  `starter:vitals:optout` listeners, stops the wrapper, clears the timer and flushes
+  already-consented pending metrics with `keepalive: true`; late metric callbacks are
+  ignored. `optOut()` clears pending metrics and never flushes them.
+- `flush()` sends queued metrics immediately; `src/routes/+layout.svelte` calls it on SPA
+  navigation (`afterNavigate`). Pending metrics are also flushed after a 2 s timer,
+  when the batch size (default 5) is reached, on `pagehide` (keepalive) and on `stop()`.
+- `pageshow` with `persisted: true` (bfcache restore) keeps the in-memory dedupe and the
+  same listener set; it never re-registers listeners or starts a new tracking session.
+- Dedupe is an in-memory `Set` keyed by `routeId|name|id` (bounded; older entries
+  evicted), cleared only when the page session ends. `web-vitals` observers are
+  guarded by its `stop()` because the library exposes no unsubscribe; do not mount a
+  second pipeline per page.
+- Invalid metrics are dropped: allowlist `LCP`, `INP`, `CLS`; value must be a finite
+  number within `LCP/INP ∈ [0, 600000] ms` and `CLS ∈ [0, 1000]`; missing/negative/NaN/
+  Infinity/out-of-range values are rejected. Rating/navigation type are allowlisted and
+  unsafe metric IDs become `'unknown'`.
+- Loader rejection, invalid modules, fetch rejection/non-2xx and throwing callbacks never
+  reject `ready`, never throw into the UI, and are counted in `stats().dropped`.
+- `stats()` returns `{ accepted, queued, sent, requests, dropped, network }` (all page-
+  session local; no persistence).
+
+### Delivery contract (`src/lib/performance/delivery.ts`)
+
+`deliverVitalsBatch({ events, fetchImpl?, endpoint?, origin?, keepalive? })` never throws
+and never retries. Only `{ version: 1, events: [...] }` is sent; each event is rebuilt
+from exactly `{ name, value, rating, navigationType, routeId }` (no metric `id`, no
+URLs, no user data). Invalid events are dropped; a batch is capped at 10 events. The
+endpoint defaults to `/api/vitals` and only a bounded relative absolute-path endpoint is
+accepted (rejects absolute URLs, `//host`, queries, fragments, backslashes and control
+characters). When an origin is supplied (the pipeline reads `location.origin`), the
+endpoint is resolved and checked to stay on that exact origin. `fetch` is called with:
+
+```ts
+{
+	method: 'POST',
+	headers: { 'Content-Type': 'application/json' },
+	body: JSON.stringify(payload),
+	credentials: 'omit',
+	referrerPolicy: 'no-referrer',
+	cache: 'no-store',
+	mode: 'same-origin',
+	redirect: 'error',
+	keepalive // true on pagehide/stop flush, otherwise false
+}
+```
+
+No cookies, credentials, referrer or query parameters are forwarded; `sendBeacon` is
+intentionally not used because it includes credentials. Delivery is injectable via
+`fetchImpl` for isolated tests.
+
+### Server route contract (`POST /api/vitals`)
+
+`handleVitalsRequest` returns a bodyless `Response` with `Cache-Control: no-store` on
+every path (the security-header hook also covers `/api/`). Checks in order:
+
+| Condition                                                                               | Response                |
+| --------------------------------------------------------------------------------------- | ----------------------- |
+| `VITALS_ENABLED` is not literal `'true'`                                                | `404`                   |
+| Method is not `POST`                                                                    | `405` (`Allow: POST`)   |
+| `PUBLIC_SITE_URL` missing/invalid or `Origin` header does not exactly equal that origin | `503` / `403`           |
+| `Content-Type` media type is not `application/json`                                     | `415`                   |
+| `Content-Length` invalid or over 4096 bytes; streamed body over 4096 bytes (canceled)   | `413`                   |
+| Quota adapter unavailable (including shared mode without a bound adapter)               | `503`                   |
+| Quota denied (global hashed `vitals` key, 120 requests/60 s, process-local by default)  | `429` (+ `Retry-After`) |
+| Missing body, invalid UTF-8/JSON, over 5 s read timeout, or any schema violation        | `400` / `408` / `413`   |
+| `release` invalid (server config error; per-build `$app/env` version / fallback)        | `500`                   |
+| Valid payload (1–10 events) recorded into the sink dispatcher                           | `204`                   |
+
+Validation is strict: top-level keys must be exactly `version: 1` and a non-empty
+`events` array (max 10); each event must have exactly the five allowlisted keys and
+valid allowlisted values/route ID. Unknown keys, extra fields, prototype-pollution
+keys, out-of-range values, raw paths/URLs/queries and empty batches are rejected before
+any sink call. The server never logs request bodies, headers, cookies, origin, IP or
+raw errors; it assigns `release` from SvelteKit's per-build `$app/env` `version` (falling
+back to `templateVersion` only when no build version exists; clients cannot spoof it). The
+route consumes quota through the existing `src/lib/server/limits/` contract using
+`hashQuotaKey('vitals', 'global')`; multi-instance deployments should bind the shared
+adapter (`CAPABILITY_QUOTA_MODE=shared`) or add edge rate limiting.
+
+### Pluggable sink and structured logs (`src/lib/server/vitals-sink.ts`)
+
+`VitalsSink` is `{ kind, record(event) }`. Events are rebuilt from exactly six
+allowlisted fields: `{ name, value, rating, navigationType, routeId, release }`. Sinks
+ship as:
+
+- `createConsoleVitalsSink({ write? })` — **default**; writes one JSON object per line
+  via `console.info` (or the injected writer). This is the structured log line the
+  aggregator consumes directly.
+- `createMemoryVitalsSink({ maxEvents? })` — bounded ring for tests/single-process
+  diagnostics only, not durable.
+- `createNoopVitalsSink()` — discards all events.
+- `configureVitalsSink(customSink | undefined)` — install a product adapter at server
+  startup (not per request); `resetVitalsSink()` restores the console sink. The default
+  dispatcher (`createVitalsSinkDispatcher`) bounds timeouts (250 ms default), in-flight
+  deliveries (16 default), and isolates throws/rejections/timeouts as dropped events;
+  `flushVitalsSink()`, `recordVitalsEvent()`, `statsVitalsSink()` are exported. `record`
+  never blocks the request and route handlers still return `204` if the sink fails.
+
+Example structured log line (no URL/headers/cookies; exactly the sink fields):
+
+```json
+{
+	"name": "LCP",
+	"value": 1800,
+	"rating": "good",
+	"navigationType": "navigate",
+	"routeId": "/guide",
+	"release": "1.0.0"
+}
+```
+
+The `"release": "1.0.0"` value above is a synthetic example; production builds use
+SvelteKit's per-build `$app/env` `version` (falling back to `templateVersion` only if it
+is empty), so events from different production builds remain distinguishable.
+
+Product adapters must define their own bounded buffer, retention, access control and
+PII review; this repository ships no external telemetry destination or credentials.
+
+### Offline p75 aggregator and thresholds (`src/lib/server/vitals-aggregate.ts`)
+
+`aggregateVitalsJsonl(text, { minSamples? })`, `aggregateVitalsEvents(events, options)`,
+`parseVitalsJsonl(text)`, `nearestRankPercentile(values, 0.75)` and
+`formatVitalsAggregateTable(result)` are pure/importable. Each JSONL line is parsed and
+rebuilt through the same allowlist; malformed, overlong or invalid lines are counted in
+`skippedLines` and never echoed. Groups are keyed by `routeId`, `name` and `release`
+and report `{ sampleCount, p75, rating, threshold: { good, poor }, sufficientSamples,
+meetsGoodThreshold }`.
+
+- **Percentile method:** nearest-rank; ascending finite values, index
+  `ceil(p * n) - 1`. For example `[1000, 2000, 3000, 4000]` has p75 `3000`.
+- **Thresholds (Core Web Vitals):** LCP good ≤ `2500` ms, poor > `4000` ms; INP good ≤
+  `200` ms, poor > `500` ms; CLS good ≤ `0.1`, poor > `0.25`. `rating` follows the same
+  thresholds.
+- **Sample sufficiency:** default `minSamples = 20`; groups below it are explicitly
+  marked `sufficientSamples: false` and `insufficient samples (<N)` in the table so a
+  tiny fixture is not presented as a meaningful p75. Results always carry sample count.
+
+CLI usage (Node 26 or Bun; reads a file, `-` or stdin; never builds/serves the app):
+
+```sh
+node src/lib/server/vitals-aggregate.ts /tmp/vitals-fixture.jsonl
+node src/lib/server/vitals-aggregate.ts - --min-samples 20 < /tmp/vitals-fixture.jsonl
+node src/lib/server/vitals-aggregate.ts /tmp/vitals-fixture.jsonl --min-samples 20 --json
+```
+
+Example synthetic fixture (save to `/tmp/vitals-fixture.jsonl`; output is synthetic
+evidence only, **not** production p75):
+
+```jsonl
+{"name":"LCP","value":1000,"rating":"good","navigationType":"navigate","routeId":"/","release":"1.0.0"}
+{"name":"LCP","value":2000,"rating":"good","navigationType":"navigate","routeId":"/","release":"1.0.0"}
+{"name":"LCP","value":3000,"rating":"needs-improvement","navigationType":"navigate","routeId":"/","release":"1.0.0"}
+{"name":"LCP","value":4000,"rating":"needs-improvement","navigationType":"navigate","routeId":"/","release":"1.0.0"}
+{"name":"INP","value":120,"rating":"good","navigationType":"navigate","routeId":"/guide","release":"1.0.0"}
+```
+
+The aggregator has no windowing, retention, dedupe across files or production traffic;
+an operator must define the aggregation window, minimum traffic and storage/retention
+before treating p75 as an SLO signal. The default console sink output can be piped or
+copied directly into a JSONL fixture. The request-observability dispatcher also writes
+JSON lines to `console.info`; those unrelated lines fail the vitals allowlist and are
+counted in `skippedLines`, so filter logs to the six vitals fields when collecting a
+fixture.
+
+### Optional dev-only diagnostic (`src/lib/performance/diagnostic.ts`)
+
+`initVitalsDiagnostic({ dev, env, buildId, update, viewport?, window?, onSnapshot? })`
+returns `{ snapshot(), stop() }`. It is completely inert unless `dev === true` **and**
+`PUBLIC_PERF_VITALS_DIAGNOSTIC === 'true'`; production passes `dev: false` (for example
+SvelteKit's `$app/environment` `dev`) and gets no listener, callback or snapshot.
+Snapshots contain only sanitized `{ build, update: 'available'|'current'|'unknown',
+viewport: { width, height, devicePixelRatio } }`; there is no session, storage, cookie,
+network call, user ID or raw URL. It listens only to `resize` in dev and removes the
+listener on `stop()`.
+
+### Integrated layout, server and hooks wiring
+
+The [src/routes/+layout.svelte](../src/routes/+layout.svelte) mounts the pipeline below
+(not the older local-only `initWebVitalsFromEnv` wrapper), keeping `starter:vital`
+dispatch and adding SPA flushing:
+
+```svelte
+<script lang="ts">
+	import { dev } from '$app/environment';
+	import * as env from '$app/env/public';
+	import { page } from '$app/state';
+	import { afterNavigate } from '$app/navigation';
+	import { onMount } from 'svelte';
+	import {
+		initVitalsDiagnostic,
+		initVitalsPipelineFromEnv,
+		type VitalsPipelineSession
+	} from '#lib/performance/index.ts';
+	import { templateVersion } from '#lib/version.ts';
+
+	let vitals: VitalsPipelineSession | undefined;
+	onMount(() => {
+		vitals = initVitalsPipelineFromEnv(env, {
+			// Explicit consent: return true only from the product consent manager, or
+			// set <html data-perf-vitals-consent="granted"> from that manager.
+			consent: () => document.documentElement.dataset.perfVitalsConsent === 'granted',
+			routeId: () => page.route.id
+		});
+		const diagnostic = initVitalsDiagnostic({
+			dev,
+			env,
+			buildId: templateVersion,
+			update: 'unknown'
+		});
+		return () => {
+			diagnostic.stop();
+			vitals?.stop();
+		};
+	});
+	afterNavigate(() => {
+		void vitals?.flush().catch(() => undefined);
+	});
+</script>
+```
+
+Wiring notes:
+
+- `consent` above is optional sugar; the pipeline already defaults to reading
+  `data-perf-vitals-consent="granted"` when no callback is supplied. A product consent
+  manager can instead pass its own `() => consentStore.granted` callback. Do not wire a
+  permanent `consent: true`.
+- `afterNavigate` flushes queued metrics on SPA route changes; queued events already
+  carry the route ID captured when the metric was reported.
+- Server sink customization is optional: the default already emits safe JSON lines.
+  If a product adapter is required, call `configureVitalsSink(adapter)` once at server
+  startup (for example in `src/hooks.server.ts` module scope or a server init module),
+  never inside a request handler. `Cache-Control: no-store` and CSP `connect-src 'self'`
+  already cover `/api/vitals`; no CSP change is needed for the same-origin endpoint.
+- Do not log raw request bodies or headers in hooks/proxies; the application layer logs
+  only the six sink fields and request observability logs only its existing allowlist.
+- Declare the new env keys in `src/env.ts`, both example env files and
+  [environment.md](environment.md) as shown above.
+
+### Isolated tests and localhost evidence
+
+Focused unit/isolated tests (Node/Vitest, no build or main server):
+
+```sh
+bunx vitest run tests/vitals-pipeline.test.ts tests/vitals-server.test.ts tests/vitals-aggregate.test.ts
+```
+
+The tests cover default-off/zero-request behavior, consent/GPC/DNT/opt-out, sample
+rate caps, strict metric/range/schema rejection, no sensitive data in logs or payloads,
+private fetch options, dedupe/lifecycle/pagehide/pageshow/stop cleanup, delivery-module
+failure isolation, sink failure isolation, quota denial/unavailable, synthetic p75
+calculations and CLI argument/fixture behavior, and dev-only diagnostic inertness.
+They use injected fake `web-vitals` loaders, fake windows, fake fetch and synthetic
+JSONL only; they do not prove a real browser run.
+
+Browser/localhost evidence (the implementation
+sub-agent did not start a build/server):
+
+1. Start a local app with all opt-in gates enabled (adjust origin/port to match):
+
+```sh
+# Dev server example (HTTP loopback allowed by siteOrigin):
+PUBLIC_SITE_URL=http://127.0.0.1:5173 \
+PUBLIC_PERF_VITALS_ENABLED=true \
+PUBLIC_PERF_VITALS_REPORT_ENABLED=true \
+PUBLIC_PERF_VITALS_SAMPLE_RATE=1 \
+VITALS_ENABLED=true \
+bun run dev -- --host 127.0.0.1 --port 5173
+```
+
+(Ensure Playwright's Chromium is installed once, for example `bunx playwright install chromium`,
+if it is not already present. The script below uses only synthetic local requests.)
+
+For a built app (`DEPLOY_TARGET=node bun run build`), set the same public flags at
+build time and runtime, plus `ORIGIN=http://127.0.0.1:4173` and `HOST=127.0.0.1
+PORT=4173`, and start `node build`.
+
+2. Drive Chromium with Playwright (installed devDependency; run from the repo root).
+   The route rewrite adds the consent attribute to the SSR HTML so it is present before
+   hydration; no storage/cookie is used:
+
+```js
+import { chromium } from '@playwright/test';
+
+const base = 'http://127.0.0.1:5173';
+const browser = await chromium.launch();
+const context = await browser.newContext();
+const page = await context.newPage();
+const requests = [];
+page.on('request', (request) => {
+	if (new URL(request.url()).pathname === '/api/vitals') requests.push(request);
+});
+await page.route('**/*', async (route) => {
+	const request = route.request();
+	if (request.resourceType() !== 'document') return route.continue();
+	const response = await route.fetch();
+	const html = (await response.text()).replace('<html', '<html data-perf-vitals-consent="granted"');
+	await route.fulfill({ response, body: html });
+});
+await page.goto(`${base}/`, { waitUntil: 'networkidle' });
+await page.waitForTimeout(2500);
+await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+await page.waitForTimeout(300);
+console.log(
+	'consented requests',
+	requests.length,
+	requests.map((r) => r.postData())
+);
+await browser.close();
+```
+
+Expected for the consented page: at least one `POST /api/vitals` to the same origin
+with `Credentials: omit`-style cookie-free request (inspect via Playwright request
+headers/cookies), JSON body `{ "version": 1, "events": [...] }` containing only
+`name/value/rating/navigationType/routeId`, no URL/query/referrer/id/user fields, and
+`204` plus a JSON line in server logs. Repeat with:
+
+- no consent attribute, `PUBLIC_PERF_VITALS_ENABLED=false`,
+  `PUBLIC_PERF_VITALS_REPORT_ENABLED=false`, or `VITALS_ENABLED=false` → zero
+  `/api/vitals` requests (and `404` if directly posted while server flag is off);
+- `context.addInitScript(() => Object.defineProperty(navigator, 'globalPrivacyControl',
+{ get: () => true }))`, or `data-perf-vitals-opt-out="true"`, or
+  `window.dispatchEvent(new Event('starter:vitals:optout'))` → zero requests.
+
+3. Verify the route directly with curl (same-origin origin header must match):
+
+```sh
+curl -i -X POST http://127.0.0.1:5173/api/vitals \
+  -H 'origin: http://127.0.0.1:5173' \
+  -H 'content-type: application/json' \
+  --data '{"version":1,"events":[{"name":"LCP","value":1800,"rating":"good","navigationType":"navigate","routeId":"/"}]}'
+# Expect HTTP/1.1 204, Cache-Control: no-store; server console logs exactly:
+# {"name":"LCP","value":1800,"rating":"good","navigationType":"navigate","routeId":"/","release":"<build-version>"}
+# (<build-version> is the SvelteKit per-build $app/env version, not a fixed templateVersion)
+
+curl -i -X POST http://127.0.0.1:5173/api/vitals \
+  -H 'origin: https://evil.example' -H 'content-type: application/json' \
+  --data '{"version":1,"events":[{"name":"LCP","value":1800,"rating":"good","navigationType":"navigate","routeId":"/"}]}'
+# Expect 403 no-store and no server log line.
+```
+
+4. Capture the structured server lines to a JSONL file and run the aggregator with
+   `node src/lib/server/vitals-aggregate.ts <file> --min-samples 20` (the fixture
+   above shows the expected table/JSON behavior). Treat localhost samples as synthetic
+   evidence; never label them production p75.
+
+### Risks and limitations
+
+- **Default-off wiring:** the layout, env declarations, examples and server route are
+  present, but collection and delivery remain inert until both browser flags, explicit
+  consent and `VITALS_ENABLED=true` are set. The route remains `404` by default.
+- **Consent persistence is product-owned.** The pipeline intentionally stores no
+  consent/opt-out state. A product wanting a durable consent choice must keep it in its
+  own consent manager and pass a callback; GPC/DNT support depends on the browser
+  exposing those signals.
+- **In-flight requests cannot be canceled by opt-out.** `optOut()` clears queued
+  metrics and future requests; a fetch already dispatched on the network cannot be
+  recalled. `stop()` performs a best-effort keepalive flush of already-consented pending
+  metrics.
+- **Client sampling is advisory.** A hostile client can ignore the sample rate or send
+  directly to `/api/vitals`; the server enforces strict validation, same-origin checks,
+  bounded bodies and quota, but quota is a process-local hashed global bucket by
+  default and is not per-user/per-IP abuse protection. Use the shared quota adapter or
+  edge limits for multi-instance deployments.
+- **`web-vitals` observers lack unsubscribe.** `stop()` guards callbacks and removes
+  our lifecycle listeners; the library's PerformanceObserver registrations remain idle
+  for the page lifetime. Do not mount multiple pipelines per page.
+- **Strict payload schema is intentionally not forward-compatible.** Unknown keys are
+  rejected to prevent untrusted extra fields; version or contract changes require a
+  coordinated update to `delivery.ts`, `vitals-ingest.ts` and fixtures.
+- **No production collector, retention, windowing or alert routing is included.** The
+  console sink is a local structured log default; memory sink is bounded and not
+  durable. Field p75 needs enough real traffic per route/metric/release (default
+  minimum 20 samples is a reporting guard, not statistical sufficiency). No production
+  numbers were measured or claimed.
+
 ## Lab versus field p75
 
-| Aspect      | Lab (this repository)                                                                                                              | Field p75 (RUM Web Vitals)                                                                                                                                                           |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Source      | `scripts/perf-budget.mjs` local Chromium transfer budget; Lighthouse CI lab run                                                    | Opt-in `initWebVitals` reporter samples from real users, aggregated by a collector outside this repository                                                                           |
-| What is met | Initial JS transfer bytes per route; Lighthouse scores performance >= 0.90, accessibility >= 0.95, SEO >= 0.95 on `/` and `/guide` | 75th percentile of LCP, INP and CLS across real page loads; "good" thresholds are LCP <= 2.5 s, INP <= 200 ms, CLS <= 0.1                                                            |
-| Throttling  | Local loopback with no network throttling for `perf-budget`; Lighthouse uses its standard simulated mobile throttling/emulation    | Actual user devices, networks and geography                                                                                                                                          |
-| INP         | Lighthouse approximates responsiveness with total blocking time; `perf-budget` performs no interactions. No real INP p75.          | Requires real interactions (clicks, taps, key presses) with enough samples; a page with no interactions cannot prove an INP p75.                                                     |
-| Traffic     | One synthetic run (or a median of `numberOfRuns` Lighthouse runs)                                                                  | Needs enough real users per page/route and a defined aggregation window (commonly a rolling 28-day window) before p75 is meaningful; the wrapper emits samples only, not percentiles |
-| Use it for  | Catching bundle regressions, missing SEO metadata and accessibility regressions in CI/local checks                                 | Judging real-user Core Web Vitals, including INP p75 and long-tail device/network behavior                                                                                           |
-| Limits      | Machine- and Lighthouse-version-dependent; simulated conditions; not evidence of field performance                                 | No traffic, aggregation, sampling policy or retention is implemented here; no real-user data was collected by this change                                                            |
+| Aspect      | Lab (this repository)                                                                                                              | Field p75 (RUM Web Vitals)                                                                                                                                                                                                                    |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Source      | `scripts/perf-budget.mjs` local Chromium transfer budget; Lighthouse CI lab run                                                    | Opt-in `initVitalsPipeline` (mounted in the layout) samples from consented real users to `/api/vitals`/sink; `vitals-aggregate.ts` computes offline p75 from JSONL; no production collector is included                                       |
+| What is met | Initial JS transfer bytes per route; Lighthouse scores performance >= 0.90, accessibility >= 0.95, SEO >= 0.95 on `/` and `/guide` | 75th percentile of LCP, INP and CLS across real page loads; "good" thresholds are LCP <= 2.5 s, INP <= 200 ms, CLS <= 0.1                                                                                                                     |
+| Throttling  | Local loopback with no network throttling for `perf-budget`; Lighthouse uses its standard simulated mobile throttling/emulation    | Actual user devices, networks and geography                                                                                                                                                                                                   |
+| INP         | Lighthouse approximates responsiveness with total blocking time; `perf-budget` performs no interactions. No real INP p75.          | Requires real interactions (clicks, taps, key presses) with enough samples; a page with no interactions cannot prove an INP p75.                                                                                                              |
+| Traffic     | One synthetic run (or a median of `numberOfRuns` Lighthouse runs)                                                                  | Needs enough real users per page/route and a defined aggregation window (commonly a rolling 28-day window) before p75 is meaningful; the pipeline emits samples; the offline aggregator computes nearest-rank p75 and marks low-sample groups |
+| Use it for  | Catching bundle regressions, missing SEO metadata and accessibility regressions in CI/local checks                                 | Judging real-user Core Web Vitals, including INP p75 and long-tail device/network behavior                                                                                                                                                    |
+| Limits      | Machine- and Lighthouse-version-dependent; simulated conditions; not evidence of field performance                                 | No production traffic, durable retention/service, windowing or alert routing is included; no real-user data was collected by this change                                                                                                      |
 
 Do not report Lighthouse lab scores or local transfer bytes as field p75. Do not
 report a single user's Web Vitals sample as a p75; a p75 needs a population of page
@@ -370,15 +831,18 @@ preset with another free loopback origin so both URLs and the server command mat
   server used by LHCI.
 - No real traffic, production deployment, physical mobile device, browser farm or
   network throttling laboratory was measured by this change. Field p75 remains
-  unmeasured until the opt-in reporter is wired and a collector aggregates enough real
-  user samples.
+  unmeasured until the opt-in reporter is enabled/consented for real traffic and a
+  collector aggregates enough real user samples.
 
 ## Integrated wiring
 
-1. `src/env.ts`, `.env.example` and `.env.vercel.example` already declare/document
-   `PUBLIC_PERF_VITALS_ENABLED` (off by default).
-2. `src/routes/+layout.svelte` mounts `initWebVitalsFromEnv` once with cleanup and a local
-   `starter:vital` event reporter (replace with a product collector only intentionally).
+1. `src/env.ts`, `.env.example`, `.env.vercel.example` and `docs/environment.md` declare
+   the opt-in flags (`PUBLIC_PERF_VITALS_ENABLED`, `PUBLIC_PERF_VITALS_REPORT_ENABLED`,
+   `PUBLIC_PERF_VITALS_SAMPLE_RATE`, `PUBLIC_PERF_VITALS_DIAGNOSTIC`, `VITALS_ENABLED`),
+   all off by default.
+2. `src/routes/+layout.svelte` mounts `initVitalsPipelineFromEnv` with explicit consent
+   gate, route ID, SPA `flush()` and teardown `stop()`; `POST /api/vitals` remains `404`
+   until `VITALS_ENABLED=true` is set.
 3. `package.json` provides `perf:budget` and `perf:lighthouse`; both expect a prior
    `DEPLOY_TARGET=node bun run build` and never build internally.
 4. `lighthouserc.json` contains the emitted preset (no credentials); reports stay under

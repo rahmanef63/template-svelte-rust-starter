@@ -6,6 +6,7 @@
 	import { afterNavigate } from '$app/navigation';
 	import { capturePageview } from '#lib/analytics.ts';
 	import { page } from '$app/state';
+	import { dev } from '$app/env';
 	import * as env from '$app/env/public';
 	import { setupConvex, setupAuth } from 'convex-svelte';
 	import { createConvexTokenFetcher } from '#lib/auth-token.ts';
@@ -15,18 +16,31 @@
 	import { onMount, setContext } from 'svelte';
 	import { templateVersion } from '#lib/version.ts';
 	import { registerStarterWebMcp } from '../../tooling/agents/webmcp-starter.ts';
-	import { initWebVitalsFromEnv } from '#lib/performance/index.ts';
+	import {
+		initVitalsDiagnostic,
+		initVitalsPipelineFromEnv,
+		type VitalsPipelineSession
+	} from '#lib/performance/index.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
+	let vitals: VitalsPipelineSession | undefined;
 	onMount(() => {
-		const vitals = initWebVitalsFromEnv(env, {
-			report: (metric) => {
-				// Sanitized local metrics; products may replace this with their own collector.
-				window.dispatchEvent(new CustomEvent('starter:vital', { detail: metric }));
-			}
+		vitals = initVitalsPipelineFromEnv(env, {
+			// Explicit product/consent-manager gate; default is off without this attribute.
+			consent: () => document.documentElement.dataset.perfVitalsConsent === 'granted',
+			routeId: () => page.route.id
 		});
-		return () => vitals.stop();
+		const diagnostic = initVitalsDiagnostic({
+			dev,
+			env,
+			buildId: templateVersion,
+			update: 'unknown'
+		});
+		return () => {
+			diagnostic.stop();
+			vitals?.stop();
+		};
 	});
 	onMount(() => {
 		if (env.PUBLIC_WEBMCP_ENABLED !== 'true') return;
@@ -42,6 +56,7 @@
 	});
 	afterNavigate(({ to }) => {
 		if (to) capturePageview(env, to.url, to.route.id).catch(() => {});
+		if (vitals) vitals.flush().catch(() => undefined);
 	});
 	const pwaGuard = new PwaGuard();
 	setContext(PWA_GUARD_CONTEXT_KEY, pwaGuard);

@@ -1,14 +1,18 @@
-export type VitalName = 'LCP' | 'INP' | 'CLS';
-export type VitalRating = 'good' | 'needs-improvement' | 'poor';
-export type VitalNavigationType =
-	| 'navigate'
-	| 'reload'
-	| 'back-forward'
-	| 'back-forward-cache'
-	| 'prerender'
-	| 'restore'
-	| 'soft-navigation'
-	| 'unknown';
+export const VITAL_NAMES = ['LCP', 'INP', 'CLS'] as const;
+export type VitalName = (typeof VITAL_NAMES)[number];
+export const VITAL_RATINGS = ['good', 'needs-improvement', 'poor'] as const;
+export type VitalRating = (typeof VITAL_RATINGS)[number];
+export const VITAL_NAVIGATION_TYPES = [
+	'navigate',
+	'reload',
+	'back-forward',
+	'back-forward-cache',
+	'prerender',
+	'restore',
+	'soft-navigation',
+	'unknown'
+] as const;
+export type VitalNavigationType = (typeof VITAL_NAVIGATION_TYPES)[number];
 
 export interface SanitizedVital {
 	readonly name: VitalName;
@@ -54,25 +58,22 @@ export interface WebVitalsSession {
 
 export const PERF_VITALS_ENABLED_ENV = 'PUBLIC_PERF_VITALS_ENABLED';
 
-const DEFAULT_LOAD: WebVitalsLoader = () => import('web-vitals');
-const VITAL_NAMES: readonly VitalName[] = ['LCP', 'INP', 'CLS'];
-const RATINGS: readonly VitalRating[] = ['good', 'needs-improvement', 'poor'];
-const NAVIGATION_TYPES: readonly VitalNavigationType[] = [
-	'navigate',
-	'reload',
-	'back-forward',
-	'back-forward-cache',
-	'prerender',
-	'restore',
-	'soft-navigation',
-	'unknown'
-];
-const SAFE_ID = /^[A-Za-z0-9._:-]{1,64}$/;
-const GOOD_POOR_THRESHOLDS: Record<VitalName, readonly [number, number]> = {
+export const VITALS_UNMATCHED_ROUTE = '(unmatched)';
+export const MAX_VITALS_ROUTE_LENGTH = 128;
+export const VITAL_THRESHOLDS: Record<VitalName, readonly [number, number]> = {
 	LCP: [2500, 4000],
 	INP: [200, 500],
 	CLS: [0.1, 0.25]
 };
+/** Hard finite ranges accepted from untrusted metric input. */
+export const VITAL_VALUE_RANGES: Record<VitalName, readonly [number, number]> = {
+	LCP: [0, 600_000],
+	INP: [0, 600_000],
+	CLS: [0, 1_000]
+};
+const VITALS_ROUTE_PATTERN = /^(?:\/[A-Za-z0-9._~()[\]-]+)*\/?$/;
+const DEFAULT_LOAD: WebVitalsLoader = () => import('web-vitals');
+const SAFE_ID = /^[A-Za-z0-9._:-]{1,64}$/;
 
 let activeSession: WebVitalsSession | undefined;
 
@@ -84,11 +85,33 @@ function includes<T extends string>(values: readonly T[], value: unknown): value
 	return typeof value === 'string' && values.includes(value as T);
 }
 
-function deriveRating(name: VitalName, value: number): VitalRating {
-	const [good, poor] = GOOD_POOR_THRESHOLDS[name];
+export function rateVital(name: VitalName, value: number): VitalRating {
+	const [good, poor] = VITAL_THRESHOLDS[name];
 	if (value <= good) return 'good';
 	if (value <= poor) return 'needs-improvement';
 	return 'poor';
+}
+
+/** True for a bounded SvelteKit route ID pattern with no query, fragment or path escaping. */
+export function isAllowlistedVitalsRouteId(value: unknown): value is string {
+	if (
+		typeof value !== 'string' ||
+		value.length === 0 ||
+		value.length > MAX_VITALS_ROUTE_LENGTH ||
+		!VITALS_ROUTE_PATTERN.test(value)
+	)
+		return false;
+	return !value.split('/').some((segment) => segment === '.' || segment === '..');
+}
+
+/** Accept an allowlisted route pattern or the explicit unmatched sentinel. */
+export function isAcceptedVitalsRouteId(value: unknown): value is string {
+	return value === VITALS_UNMATCHED_ROUTE || isAllowlistedVitalsRouteId(value);
+}
+
+/** Replace anything that is not an allowlisted route ID with the unmatched sentinel. */
+export function normalizeVitalsRouteId(value: unknown): string {
+	return isAllowlistedVitalsRouteId(value) ? value : VITALS_UNMATCHED_ROUTE;
 }
 
 /**
@@ -101,11 +124,13 @@ export function sanitizeVital(raw: unknown): SanitizedVital | undefined {
 	const name = record.name;
 	if (!includes(VITAL_NAMES, name)) return undefined;
 	const value = record.value;
-	if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return undefined;
-	const rating = includes(RATINGS, record.rating) ? record.rating : deriveRating(name, value);
+	const [min, max] = VITAL_VALUE_RANGES[name];
+	if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max)
+		return undefined;
+	const rating = includes(VITAL_RATINGS, record.rating) ? record.rating : rateVital(name, value);
 	const rawId = record.id;
 	const id = typeof rawId === 'string' && SAFE_ID.test(rawId) ? rawId : 'unknown';
-	const navigationType = includes(NAVIGATION_TYPES, record.navigationType)
+	const navigationType = includes(VITAL_NAVIGATION_TYPES, record.navigationType)
 		? record.navigationType
 		: 'unknown';
 	return Object.freeze({ name, value, rating, id, navigationType });

@@ -164,6 +164,8 @@ Equivalent environment variables: `VISUAL_BASE_URL` (falls back to
 pixels) and `VISUAL_COLOR_THRESHOLD` (per-channel 0-255 tolerance, default `8`).
 `PLAYWRIGHT_BROWSERS_PATH` is honored by Playwright, and `PLAYWRIGHT_CHROME_PATH` is
 passed as Chromium's `executablePath`, matching `playwright.config.ts`.
+`--screens <comma-separated names>` limits a capture to listed harness screens; it is
+used by `scripts/visual-ci.mjs` when the base commit lacks an added route.
 
 The `package.json` convenience scripts are:
 
@@ -209,6 +211,106 @@ The `package.json` convenience scripts are:
   wait for readiness, run `node scripts/visual-check.mjs`, and upload
   `test-results/visual-check/`; the script itself performs a readiness check and fails
   with a clear message if the app is not reachable.
+
+### CI baseline comparison (`scripts/visual-ci.mjs`)
+
+For pull requests and pushes, compare the base commit (captured as before) against the
+head commit (after) without committing images. `scripts/visual-ci.mjs` never uses head
+captures as a baseline and never passes on a missing baseline.
+
+```sh
+# PR / push event payload (full CI run; requires bun + Playwright Chromium)
+node scripts/visual-ci.mjs \
+  --event "$GITHUB_EVENT_PATH" --event-name "$GITHUB_EVENT_NAME" \
+  --artifact-dir test-results/visual-ci
+
+# Explicit commits for local/manual runs
+node scripts/visual-ci.mjs --base <base-sha> --head <head-sha> \
+  --artifact-dir test-results/visual-ci
+
+# Compare existing before/after captures without git, builds or browsers
+node scripts/visual-ci.mjs compare --base <base-sha> --head <head-sha> \
+  --before-dir <before-dir> --after-dir <after-dir> \
+  --artifact-dir test-results/visual-ci
+```
+
+- Base/head resolution: `pull_request` uses `pull_request.base.sha` vs
+  `pull_request.head.sha`; `push` uses `event.before` vs `event.sha` (fallback
+  `event.after`). A missing or all-zero base is `missing-baseline` (exit 1);
+  `pull_request_target` is rejected. Manual runs need explicit full 40-character
+  `--base`/`--head`; equal SHAs are `same-version` (exit 1, never a self-compare pass).
+- Isolation: full mode exports both commits with `git archive` into a fresh `mkdtemp`
+  root under `os.tmpdir()` (or `--work-root`), installs each with
+  `bun install --frozen-lockfile` from its own `bun.lock`, builds and serves each on a
+  free loopback port. It does not modify the checkout, commit screenshots or read
+  `.env` files. Child build/preview/capture processes receive an allowlisted env plus
+  the clean-clone Playwright fixture values (`AUTH_ENABLED=false`, `AI_ENABLED=false`,
+  `MCP_*_ENABLED=false`, empty `PUBLIC_CONVEX_URL`/`RUST_API_URL`, synthetic
+  verification tokens); secrets, tokens and provider URLs are stripped.
+- One harness version: when the base commit has `scripts/visual-check.mjs` with the
+  same screen catalog as head, that trusted base harness is used to capture both base
+  and head (run with head's Playwright install in the temp root). When the base commit
+  has no harness (for example `8398505`) or its catalog differs, head's harness is used
+  as a single-version fallback for both sides and `harnessSource: head-fallback` plus a
+  warning is recorded in the summary/report. `visual-check.mjs --screens <names>` limits
+  the base capture to common screens when a route is absent at base.
+- Coverage: base route probing and the base harness catalog classify screens as
+  `common`, `added`, `removed` or `error`. Added routes (for example `/guide` when base
+  is `8398505`) are reported explicitly with no baseline; common routes are still
+  compared and any regression fails. Removed screens fail as coverage loss unless
+  explicitly approved. Result `pass-with-coverage-changes` (exit 0) is printed when
+  added routes exist; `--fail-on-added` makes added coverage a failure. Zero compared
+  screens is `unavailable` (exit 1), never a pass.
+- Thresholds: default and maximum are `0.001` (0.1% pixels) and `8/255` per-channel
+  tolerance. Larger `--threshold` / `--color-threshold` values (or
+  `VISUAL_CI_MAX_DIFF_RATIO` / `VISUAL_CI_COLOR_THRESHOLD`) are rejected, not clamped.
+  `--update`, `--auto-approve` and `--approve-all` are rejected; there is no automatic
+  rebaseline path.
+- Explicit approvals: pass `--approvals <file>` (or `VISUAL_CI_APPROVALS`) containing
+  JSON `{"schema":1,"approvals":[...]}`. A mismatch approval must match the resolved
+  base SHA, viewport, screen and exact `afterSha256` (and `diffSha256` if provided) of
+  the reviewed PNG; a removed-screen approval must use `kind:"removed"`, base SHA and
+  screen name. Approvals are narrow, hash-pinned and reviewed; wrong base/hash or
+  unlisted changes fail. Example:
+
+```json
+{
+	"schema": 1,
+	"approvals": [
+		{
+			"kind": "mismatch",
+			"base": "<base-sha>",
+			"viewport": "desktop",
+			"screen": "home",
+			"afterSha256": "<sha256-of-reviewed-after-png>",
+			"note": "reviewed intended visual change"
+		},
+		{ "kind": "removed", "base": "<base-sha>", "screen": "guide", "note": "route removed" }
+	]
+}
+```
+
+- Artifacts: `<artifact-dir>/run-<UTC timestamp>-<pid>/` contains
+  `before/<viewport>/<screen>.png`, `after/<viewport>/<screen>.png`,
+  `diff/<viewport>/<screen>.png` for non-zero diffs, `logs/`, `report.json` and
+  `summary.md`. Artifacts contain synthetic fixture captures only and should be uploaded
+  as short-lived CI artifacts (never committed).
+- CI wiring (`.github/workflows/ci.yml` `visual` job, pull_request/push only): a job
+  with `permissions: contents: read`, `actions/checkout` (`fetch-depth: 0`,
+  `persist-credentials: false`), Node/Bun setup, `bun install --frozen-lockfile` for the
+  harness/Playwright version, `bunx playwright install --with-deps chromium`, then
+  `bun run test:visual:ci -- --event "$GITHUB_EVENT_PATH" --event-name "$GITHUB_EVENT_NAME" --artifact-dir test-results/visual-ci`,
+  followed by `actions/upload-artifact` of `test-results/visual-ci/` with short
+  retention. The isolated base/head builds also write `perf-base.json` and
+  `perf-head.json` (via `perf-budget --json --root`) into the run artifact; the browser
+  job downloads that artifact and uses the actual base report as `--base-perf-json` for
+  JS per-route deltas. Do not use `pull_request_target`, do not expose secrets to the job
+  and do not pass `--update`.
+
+For the branch-final check from this template baseline, run:
+`node scripts/visual-ci.mjs --base 35604d7e92251a89672c5cb075daf8ece7abb949 --head $(git rev-parse HEAD) --artifact-dir test-results/visual-ci`
+and, for the early-main case, the same command with
+`--base 839850518031390ae74094e912f6bea3400370b5` to exercise added `/guide` coverage.
 
 ### Visual review checklist
 
