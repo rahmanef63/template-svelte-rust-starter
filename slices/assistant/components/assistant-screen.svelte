@@ -7,16 +7,10 @@
 	import {
 		failureMessage,
 		isNearBottom,
-		parseChatChunk,
+		readChatStream,
 		shouldSubmitOnEnter
 	} from '../chat-control';
-	import type {
-		AiProvider,
-		AssistantSettings,
-		ChatEvent,
-		ChatMessage,
-		ToolListing
-	} from '../contracts';
+	import type { AiProvider, AssistantSettings, ChatMessage, ToolListing } from '../contracts';
 
 	let generation = 0;
 	let ready = $state(false);
@@ -226,7 +220,6 @@
 		const controller = new AbortController();
 		chatController = controller;
 		let receivedText = false;
-		let complete = false;
 		let errorMessage = '';
 		const stoppedMessage = () =>
 			receivedText
@@ -234,28 +227,6 @@
 				: kind === 'new'
 					? 'Generation stopped. Your message is back in the composer.'
 					: 'Generation stopped. You can retry the message.';
-		const applyEvents = (events: ChatEvent[]) => {
-			for (const part of events) {
-				if (part.type === 'error') {
-					errorMessage =
-						'Generation failed or exceeded its limits. Check model access and your key.';
-					return false;
-				}
-				if (part.type === 'text') {
-					if (!part.text) continue;
-					const target = messages[index];
-					if (!target) {
-						errorMessage = 'The response could not be displayed.';
-						return false;
-					}
-					target.content += part.text;
-					receivedText = true;
-					if (chatStatus !== 'Receiving response') chatStatus = 'Receiving response';
-				}
-				if (part.type === 'done') complete = true;
-			}
-			return true;
-		};
 		try {
 			const response = await fetch('/api/ai/chat', {
 				method: 'POST',
@@ -273,56 +244,38 @@
 			} else if (!response.body) {
 				errorMessage = 'The response stream is unavailable.';
 			} else {
-				const reader = response.body.getReader();
-				const decoder = new TextDecoder();
-				let buffer = '';
-				try {
-					while (true) {
-						const { done, value } = await reader.read();
-						if (session !== generation) return;
-						if (controller.signal.aborted) {
-							errorMessage = stoppedMessage();
-							return;
-						}
-						if (done) break;
-						const textChunk = decoder.decode(value, { stream: true });
-						let parsed: { events: ChatEvent[]; rest: string };
-						try {
-							parsed = parseChatChunk(buffer, textChunk);
-						} catch {
-							errorMessage = 'The response stream could not be read.';
-							return;
-						}
-						buffer = parsed.rest;
-						if (!applyEvents(parsed.events)) return;
+				const outcome = await readChatStream(response.body, {
+					signal: controller.signal,
+					isStale: () => session !== generation,
+					onText: (text) => {
+						const target = messages[index];
+						if (!target) return false;
+						target.content += text;
+						receivedText = true;
+						if (chatStatus !== 'Receiving response') chatStatus = 'Receiving response';
+						return true;
 					}
-					const tail = decoder.decode();
-					if (tail || buffer) {
-						let parsed: { events: ChatEvent[]; rest: string };
-						try {
-							parsed = parseChatChunk(buffer, tail, true);
-						} catch {
-							errorMessage = 'The response stream could not be read.';
-							return;
-						}
-						buffer = parsed.rest;
-						if (!applyEvents(parsed.events)) return;
-					}
-					if (!complete) {
-						errorMessage = receivedText
-							? 'The response ended early. Your partial response is retained.'
-							: 'The response ended early.';
-					}
-				} finally {
-					await reader.cancel().catch(() => undefined);
-					reader.releaseLock();
-				}
+				});
+				receivedText = outcome.receivedText;
+				if (outcome.status === 'stale') return;
+				if (outcome.status === 'aborted') errorMessage = stoppedMessage();
+				else if (outcome.status === 'server-error')
+					errorMessage =
+						'Generation failed or exceeded its limits. Check model access and your key.';
+				else if (outcome.status === 'parse-error')
+					errorMessage = 'The response stream could not be read.';
+				else if (outcome.status === 'display-error')
+					errorMessage = 'The response could not be displayed.';
+				else if (outcome.status === 'ended-early')
+					errorMessage = receivedText
+						? 'The response ended early. Your partial response is retained.'
+						: 'The response ended early.';
 			}
 		} catch {
 			if (session !== generation) return;
 			if (controller.signal.aborted) {
 				errorMessage = stoppedMessage();
-			} else if (!errorMessage) {
+			} else {
 				const isOffline = offline || !navigator.onLine;
 				offline = isOffline;
 				errorMessage = isOffline

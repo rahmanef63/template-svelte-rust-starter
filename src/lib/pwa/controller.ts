@@ -27,8 +27,11 @@ import {
 import { createInitialPwaState, reducePwaState, type PwaEvent, type PwaState } from './state.ts';
 import type { PwaListenerTarget, PwaRuntime } from './runtime.ts';
 import type { PwaGuard } from './guard.ts';
+import { EditableDirtyTracker } from './editable-dirty.ts';
+import { PeerDirtyTracker } from './peer-dirty.ts';
 
-const PEER_DIRTY_TTL_MS = 90_000;
+export { isEditableFormTarget, isEditableChangeDirty } from './editable-dirty.ts';
+
 const PEER_DIRTY_HEARTBEAT_MS = 10_000;
 
 export interface InstallPromptEventLike {
@@ -56,142 +59,6 @@ export interface UnregisterOwnResult {
 	skipped: boolean;
 	matched: number;
 	unregistered: number;
-}
-
-export function isEditableFormTarget(target: unknown): boolean {
-	if (!target || typeof target !== 'object') return false;
-	const element = target as {
-		tagName?: unknown;
-		type?: unknown;
-		disabled?: unknown;
-		readOnly?: unknown;
-		isContentEditable?: unknown;
-	};
-	if (typeof element.tagName !== 'string') return false;
-	if (element.disabled === true || element.readOnly === true) return false;
-	const tag = element.tagName.toUpperCase();
-	if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
-	if (tag === 'INPUT') {
-		const inputType = typeof element.type === 'string' ? element.type.toLowerCase() : 'text';
-		return !['button', 'submit', 'reset', 'image', 'hidden'].includes(inputType);
-	}
-	return element.isContentEditable === true;
-}
-
-function isManagedEditableTarget(target: unknown): boolean {
-	if (!target || typeof target !== 'object') return false;
-	const element = target as {
-		closest?: (selector: string) => unknown;
-		hasAttribute?: (name: string) => boolean;
-	};
-	try {
-		if (typeof element.closest === 'function' && element.closest('[data-pwa-managed]')) return true;
-		if (typeof element.hasAttribute === 'function' && element.hasAttribute('data-pwa-managed')) {
-			return true;
-		}
-	} catch {
-		// Detached or synthetic targets fall through to normal tracking.
-	}
-	return false;
-}
-
-interface RadioGroupKey {
-	name: string;
-	scope: unknown;
-}
-
-function radioGroupKey(target: unknown): RadioGroupKey | null {
-	if (!target || typeof target !== 'object') return null;
-	const element = target as {
-		tagName?: unknown;
-		type?: unknown;
-		name?: unknown;
-		form?: unknown;
-		ownerDocument?: unknown;
-	};
-	if (typeof element.tagName !== 'string' || element.tagName.toUpperCase() !== 'INPUT') return null;
-	if (typeof element.type !== 'string' || element.type.toLowerCase() !== 'radio') return null;
-	if (typeof element.name !== 'string' || element.name.length === 0) return null;
-	return { name: element.name, scope: element.form ?? element.ownerDocument ?? null };
-}
-
-interface EditableControlLike {
-	tagName?: unknown;
-	type?: unknown;
-	value?: unknown;
-	textContent?: unknown;
-	innerText?: unknown;
-	checked?: unknown;
-	defaultChecked?: unknown;
-	defaultValue?: unknown;
-	selectedIndex?: unknown;
-	multiple?: unknown;
-	options?: unknown;
-}
-
-/**
- * Compares an editable control with its initial/default state so reverting a
- * checkbox, radio, select or input back to its default clears the dirty flag.
- */
-export function isEditableChangeDirty(target: unknown): boolean {
-	if (!isEditableFormTarget(target) || !target || typeof target !== 'object') return false;
-	const element = target as EditableControlLike;
-	const tag = (element.tagName as string).toUpperCase();
-	if (tag === 'INPUT') {
-		const inputType = typeof element.type === 'string' ? element.type.toLowerCase() : 'text';
-		if (inputType === 'checkbox' || inputType === 'radio') {
-			if (typeof element.checked === 'boolean') {
-				const defaultChecked =
-					typeof element.defaultChecked === 'boolean' ? element.defaultChecked : false;
-				return element.checked !== defaultChecked;
-			}
-			if (typeof element.value === 'string') return element.value.length > 0;
-			return true;
-		}
-		if (typeof element.value === 'string') {
-			if (typeof element.defaultValue === 'string') {
-				return element.value !== element.defaultValue;
-			}
-			return element.value.length > 0;
-		}
-		return true;
-	}
-	if (tag === 'TEXTAREA') {
-		if (typeof element.value === 'string') {
-			if (typeof element.defaultValue === 'string') {
-				return element.value !== element.defaultValue;
-			}
-			return element.value.length > 0;
-		}
-		return true;
-	}
-	if (tag === 'SELECT') {
-		const options = element.options;
-		if (
-			options &&
-			typeof options === 'object' &&
-			typeof (options as ArrayLike<unknown>).length === 'number' &&
-			typeof element.selectedIndex === 'number'
-		) {
-			const list = Array.from(
-				options as ArrayLike<{ defaultSelected?: unknown; selected?: unknown }>
-			);
-			if (element.multiple === true) {
-				return list.some(
-					(option) => Boolean(option?.selected) !== Boolean(option?.defaultSelected)
-				);
-			}
-			let defaultIndex = list.findIndex((option) => option?.defaultSelected === true);
-			if (defaultIndex === -1) defaultIndex = 0;
-			return element.selectedIndex !== defaultIndex;
-		}
-		if (typeof element.value === 'string') return element.value.length > 0;
-		return true;
-	}
-	if (typeof element.value === 'string') return element.value.length > 0;
-	if (typeof element.textContent === 'string') return element.textContent.length > 0;
-	if (typeof element.innerText === 'string') return element.innerText.length > 0;
-	return true;
 }
 
 function isInstallPromptEvent(value: unknown): value is InstallPromptEventLike {
@@ -232,10 +99,8 @@ export class PwaController {
 	private watchedWorkers = new WeakSet<object>();
 	private hasSeenController = false;
 	private readonly guard: PwaGuard | null;
-	private dirtyTargets = new Set<object>();
-	private composingTargets = new Set<object>();
-	private externalDirty = false;
-	private peerDirtyTabs = new Map<string, number>();
+	private readonly editableDirty = new EditableDirtyTracker();
+	private readonly peerDirty: PeerDirtyTracker;
 	private dirtyHeartbeat: ReturnType<typeof setInterval> | null = null;
 	private session = 0;
 	private cleanupFns: Array<() => void> = [];
@@ -244,6 +109,7 @@ export class PwaController {
 	constructor(options: PwaControllerOptions) {
 		this.runtime = options.runtime;
 		this.guard = options.guard ?? null;
+		this.peerDirty = new PeerDirtyTracker(() => this.runtime.now());
 		this.tabId = options.runtime.tabId || 'tab';
 		this.capabilities = detectPwaCapabilities({
 			enabled: options.enabled,
@@ -348,10 +214,8 @@ export class PwaController {
 		this.registration = null;
 		this.announcedWaiting = null;
 		this.watchedWorkers = new WeakSet<object>();
-		this.dirtyTargets.clear();
-		this.composingTargets.clear();
-		this.externalDirty = false;
-		this.peerDirtyTabs.clear();
+		this.editableDirty.clear();
+		this.peerDirty.clearAll();
 		// Teardown never unregisters workers. Rollback is explicit via unregisterOwnRegistration().
 	}
 
@@ -432,8 +296,7 @@ export class PwaController {
 			doc,
 			'reset',
 			() => {
-				this.dirtyTargets.clear();
-				this.composingTargets.clear();
+				this.editableDirty.reset();
 				this.syncDirty();
 			},
 			true
@@ -613,73 +476,22 @@ export class PwaController {
 	}
 
 	private handleFormInput(event: unknown): void {
-		const target = eventTarget(event);
-		if (
-			!isEditableFormTarget(target) ||
-			!target ||
-			typeof target !== 'object' ||
-			isManagedEditableTarget(target)
-		)
-			return;
-		this.applyEditableTarget(target);
-	}
-
-	private applyEditableTarget(target: object): void {
-		const group = radioGroupKey(target);
-		if (group) {
-			// A browser dispatches change on the newly checked radio; drop stale
-			// siblings in the same group before evaluating the new selection.
-			for (const tracked of [...this.dirtyTargets]) {
-				const trackedGroup = radioGroupKey(tracked);
-				if (
-					trackedGroup &&
-					trackedGroup.name === group.name &&
-					trackedGroup.scope === group.scope
-				) {
-					this.dirtyTargets.delete(tracked);
-				}
-			}
-		}
-		if (this.composingTargets.has(target) || isEditableChangeDirty(target)) {
-			this.dirtyTargets.add(target);
-		} else {
-			this.dirtyTargets.delete(target);
-		}
+		this.editableDirty.handleInput(eventTarget(event));
 		this.syncDirty();
 	}
 
 	private handleCompositionStart(event: unknown): void {
-		const target = eventTarget(event);
-		if (
-			!isEditableFormTarget(target) ||
-			!target ||
-			typeof target !== 'object' ||
-			isManagedEditableTarget(target)
-		)
-			return;
-		this.composingTargets.add(target);
-		this.dirtyTargets.add(target);
+		this.editableDirty.compositionStart(eventTarget(event));
 		this.syncDirty();
 	}
 
 	private handleCompositionEnd(event: unknown): void {
-		const target = eventTarget(event);
-		if (!target || typeof target !== 'object') return;
-		if (isManagedEditableTarget(target)) return;
-		this.composingTargets.delete(target);
-		if (!isEditableFormTarget(target)) {
-			this.syncDirty();
-			return;
-		}
-		this.applyEditableTarget(target);
-	}
-
-	private effectiveDirty(): boolean {
-		return this.externalDirty || this.dirtyTargets.size > 0 || this.composingTargets.size > 0;
+		this.editableDirty.compositionEnd(eventTarget(event));
+		this.syncDirty();
 	}
 
 	private syncDirty(): void {
-		this.applyDirty(this.effectiveDirty());
+		this.applyDirty(this.editableDirty.dirty);
 	}
 
 	private applyDirty(dirty: boolean): void {
@@ -719,16 +531,11 @@ export class PwaController {
 	}
 
 	setDirty(dirty: boolean): void {
-		if (!dirty) {
-			this.dirtyTargets.clear();
-			this.composingTargets.clear();
-		}
-		this.externalDirty = dirty === true;
-		this.applyDirty(this.externalDirty);
+		this.applyDirty(this.editableDirty.setDirty(dirty));
 	}
 
 	setExternalDirty(dirty: boolean): void {
-		this.externalDirty = dirty === true;
+		this.editableDirty.setExternalDirty(dirty);
 		this.syncDirty();
 	}
 
@@ -738,13 +545,13 @@ export class PwaController {
 		this.dispatch({ type: 'BUSY_CHANGED', busy: next });
 		if (
 			!next &&
-			this.peerDirtyTabs.size > 0 &&
+			this.peerDirty.size > 0 &&
 			!this.state.unsavedBlocked &&
 			!this.state.dirty &&
 			!this.state.activating
 		) {
 			this.prunePeerDirtyTabs();
-			if (this.peerDirtyTabs.size > 0) {
+			if (this.peerDirty.size > 0) {
 				this.dispatch({ type: 'ACTIVATE_BLOCKED_UNSAVED', preserveDismissal: true });
 			}
 		}
@@ -757,45 +564,17 @@ export class PwaController {
 	}
 
 	private pruneDirtyTargets(): void {
-		if (this.dirtyTargets.size === 0 && this.composingTargets.size === 0) return;
-		for (const target of [...this.dirtyTargets]) {
-			if (this.composingTargets.has(target)) continue;
-			const element = target as { isConnected?: unknown };
-			if (element.isConnected === false) {
-				this.dirtyTargets.delete(target);
-				this.composingTargets.delete(target);
-				continue;
-			}
-			if (!isEditableFormTarget(target) || !isEditableChangeDirty(target)) {
-				this.dirtyTargets.delete(target);
-			}
-		}
-		for (const target of [...this.composingTargets]) {
-			const element = target as { isConnected?: unknown };
-			if (element.isConnected === false) {
-				this.composingTargets.delete(target);
-				this.dirtyTargets.delete(target);
-			}
-		}
+		this.editableDirty.prune();
 		this.syncDirty();
 	}
 
 	private prunePeerDirtyTabs(): void {
-		if (this.peerDirtyTabs.size === 0) return;
-		const now = this.runtime.now();
-		let removed = false;
-		for (const [tabId, seenAt] of [...this.peerDirtyTabs]) {
-			if (now - seenAt > PEER_DIRTY_TTL_MS) {
-				this.peerDirtyTabs.delete(tabId);
-				removed = true;
-			}
-		}
-		if (removed) this.clearPeerDirtyBlock();
+		if (this.peerDirty.prune()) this.clearPeerDirtyBlock();
 	}
 
 	private clearPeerDirtyBlock(): void {
 		if (
-			this.peerDirtyTabs.size === 0 &&
+			this.peerDirty.size === 0 &&
 			!this.state.dirty &&
 			!this.state.busy &&
 			this.state.unsavedBlocked &&
@@ -872,7 +651,7 @@ export class PwaController {
 		this.pruneDirtyTargets();
 		this.prunePeerDirtyTabs();
 		if (this.state.activating) return 'pending';
-		if (this.state.dirty || this.state.busy || this.peerDirtyTabs.size > 0) {
+		if (this.state.dirty || this.state.busy || this.peerDirty.size > 0) {
 			this.dispatch({ type: 'ACTIVATE_BLOCKED_UNSAVED' });
 			this.broadcast({ type: 'activation-blocked' });
 			return 'blocked-unsaved';
@@ -993,9 +772,9 @@ export class PwaController {
 				return;
 			case 'dirty-state':
 				if (message.dirty) {
-					this.peerDirtyTabs.set(message.tabId, this.runtime.now());
+					this.peerDirty.mark(message.tabId);
 				} else {
-					this.peerDirtyTabs.delete(message.tabId);
+					this.peerDirty.clear(message.tabId);
 					this.clearPeerDirtyBlock();
 				}
 				return;
@@ -1011,7 +790,7 @@ export class PwaController {
 		this.pruneDirtyTargets();
 		this.prunePeerDirtyTabs();
 		if (this.state.activating) return;
-		if (this.state.dirty || this.state.busy || this.peerDirtyTabs.size > 0) {
+		if (this.state.dirty || this.state.busy || this.peerDirty.size > 0) {
 			this.dispatch({ type: 'ACTIVATE_BLOCKED_UNSAVED' });
 			this.broadcast({ type: 'activation-blocked' });
 			return;

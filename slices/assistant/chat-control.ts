@@ -67,3 +67,91 @@ export function isNearBottom(
 ): boolean {
 	return scrollHeight - scrollTop - clientHeight <= threshold;
 }
+
+export type ChatStreamStatus =
+	| 'stale'
+	| 'aborted'
+	| 'complete'
+	| 'ended-early'
+	| 'server-error'
+	| 'parse-error'
+	| 'display-error';
+
+export interface ChatStreamResult {
+	status: ChatStreamStatus;
+	receivedText: boolean;
+}
+
+export interface ChatStreamCallbacks {
+	signal: AbortSignal;
+	isStale: () => boolean;
+	/** Appends one text event to the transcript; false stops on a display failure. */
+	onText: (text: string) => boolean;
+}
+
+/**
+ * Consumes an NDJSON chat response with split UTF-8/newline safety and always
+ * cancels/releases the reader. Callers own transcript state and final copy.
+ */
+export async function readChatStream(
+	body: ReadableStream<Uint8Array>,
+	callbacks: ChatStreamCallbacks
+): Promise<ChatStreamResult> {
+	const reader = body.getReader();
+	const decoder = new TextDecoder();
+	let buffer = '';
+	let receivedText = false;
+	let done = false;
+	const check = (): 'stale' | 'aborted' | null => {
+		if (callbacks.isStale()) return 'stale';
+		if (callbacks.signal.aborted) return 'aborted';
+		return null;
+	};
+	const apply = (events: ChatEvent[]): 'ok' | 'server-error' | 'display-error' => {
+		for (const part of events) {
+			if (part.type === 'error') return 'server-error';
+			if (part.type === 'done') {
+				done = true;
+				continue;
+			}
+			if (!part.text) continue;
+			if (!callbacks.onText(part.text)) return 'display-error';
+			receivedText = true;
+		}
+		return 'ok';
+	};
+	try {
+		while (true) {
+			const { done: streamDone, value } = await reader.read();
+			const state = check();
+			if (state) return { status: state, receivedText };
+			if (streamDone) break;
+			const textChunk = decoder.decode(value, { stream: true });
+			let parsed: { events: ChatEvent[]; rest: string };
+			try {
+				parsed = parseChatChunk(buffer, textChunk);
+			} catch {
+				return { status: 'parse-error', receivedText };
+			}
+			buffer = parsed.rest;
+			const applied = apply(parsed.events);
+			if (applied !== 'ok') return { status: applied, receivedText };
+		}
+		const tail = decoder.decode();
+		if (tail || buffer) {
+			let parsed: { events: ChatEvent[]; rest: string };
+			try {
+				parsed = parseChatChunk(buffer, tail, true);
+			} catch {
+				return { status: 'parse-error', receivedText };
+			}
+			buffer = parsed.rest;
+			const applied = apply(parsed.events);
+			if (applied !== 'ok') return { status: applied, receivedText };
+		}
+		return { status: done ? 'complete' : 'ended-early', receivedText };
+	} finally {
+		await reader.cancel().catch(() => undefined);
+		reader.releaseLock();
+	}
+}
