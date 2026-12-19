@@ -101,7 +101,7 @@ try {
 		body: '{}'
 	});
 	assert.equal(token.status, 200);
-	assert.deepEqual(await token.json(), { idToken: null });
+	assert.deepEqual(await token.json(), { idToken: null, tokenIdentifier: null });
 	const ai = await request('/api/ai/config');
 	assert.deepEqual(await ai.json(), {
 		ai: { enabled: false, providers: [] },
