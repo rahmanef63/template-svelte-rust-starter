@@ -6,6 +6,7 @@
 	import type { Id } from '../../../src/convex/_generated/dataModel';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
+	import { getPwaGuard } from '#lib/pwa/context.ts';
 	import { NOTE_UNSAVED_WARNING, createNotesFlow, initialNotesState } from '../notes-flow';
 
 	const client = useConvexClient();
@@ -22,7 +23,12 @@
 		confirmDelete: () => window.confirm('Delete this note? This cannot be undone.')
 	});
 	let editor = $state<HTMLTextAreaElement>();
+	const pwaGuard = getPwaGuard();
+	const dirtyHold = pwaGuard?.hold('dirty') ?? null;
 
+	$effect(() => {
+		dirtyHold?.set(flow.shouldWarnBeforeLeave());
+	});
 	$effect(() => {
 		if (!auth.isLoading && !auth.isAuthenticated) flow.invalidate();
 	});
@@ -38,7 +44,10 @@
 		window.addEventListener('beforeunload', warn);
 		return () => window.removeEventListener('beforeunload', warn);
 	});
-	onDestroy(() => flow.dispose());
+	onDestroy(() => {
+		dirtyHold?.release();
+		flow.dispose();
+	});
 
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
@@ -48,8 +57,13 @@
 		await flow.remove(id);
 	}
 	function edit(note: { _id: Id<'notes'>; body: string }) {
-		flow.startEdit(note._id, note.body);
-		editor?.focus();
+		if (
+			flow.isDirty() &&
+			(noteState.editing !== note._id || noteState.body !== note.body) &&
+			!window.confirm(NOTE_UNSAVED_WARNING)
+		)
+			return;
+		if (flow.startEdit(note._id, note.body)) editor?.focus();
 	}
 </script>
 
@@ -79,6 +93,7 @@
 					rows="5"
 					maxlength="2000"
 					required
+					data-pwa-managed
 					disabled={noteState.pending}
 					class="control-text w-full rounded-lg border bg-background px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
 				></textarea>

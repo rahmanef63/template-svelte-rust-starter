@@ -1,8 +1,9 @@
 # Agent entry point
 
 Fast lookup: [code map](docs/code-map.md) maps each change area to entrypoints, owners,
-minimal tests and pitfalls (source checkout and `demo` profile only; reduced generated
-profiles do not copy `docs/`).
+minimal tests and pitfalls. Reduced generated profiles receive their own generated
+`AGENTS.md` and `docs/code-map.md` plus `README.md`; they do not copy the full demo
+`docs/`.
 
 Every new session reads [CONTRACT.md](CONTRACT.md) first, then the current task and
 only its relevant guides. Resume from the repository and accepted requirements;

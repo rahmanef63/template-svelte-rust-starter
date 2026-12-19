@@ -2,10 +2,10 @@
 
 Use this with [AGENTS.md](../AGENTS.md) and [CONTRACT.md](../CONTRACT.md). Use the
 [code map](code-map.md) for fast discovery of change areas, entrypoints and nearest
-tests (source checkout and `demo` profile only; reduced generated profiles receive a
-generated `README.md` instead). These are practical Ponytail and Caveman conventions, not
-required plugins or copied skill packages. The user's request and authorized scope
-determine the work.
+tests. Reduced generated profiles receive their own generated `AGENTS.md`,
+`docs/code-map.md` and `README.md` (they do not copy the full demo `docs/`). These are
+practical Ponytail and Caveman conventions, not required plugins or copied skill
+packages. The user's request and authorized scope determine the work.
 
 ## Resume from current evidence
 

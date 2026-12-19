@@ -1,4 +1,6 @@
 export { default as PwaControls } from './PwaControls.svelte';
+export { PwaGuard, type PwaGuardHandle, type PwaGuardKind } from './guard.ts';
+export { PWA_GUARD_CONTEXT_KEY, getPwaGuard } from './context.ts';
 export { PwaController, isEditableChangeDirty, isEditableFormTarget } from './controller.ts';
 export {
 	ACTIVATE_UPDATE_MESSAGE,

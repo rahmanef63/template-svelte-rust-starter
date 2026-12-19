@@ -55,7 +55,7 @@ a fresh clone typecheck without linking a backend.
 
 `starter.status` returns public version metadata. The `notes` table stores bounded private
 notes; every query/mutation checks the verified identity and indexed ownership. Google OIDC
-is optional; its server session passes only an ID token through `/auth/token` to Convex,
+is optional; its server session passes a bound `{ idToken, tokenIdentifier }` snapshot through `/auth/token` to Convex,
 which verifies its configured issuer/audience independently. Safe session metadata in the
 root loader contains no tokens. [Auth setup and limits](auth.md) are part of this boundary.
 Workspace switching and settings remain local examples, not a tenancy system.

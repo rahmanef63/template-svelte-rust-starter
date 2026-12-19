@@ -27,6 +27,7 @@ import {
 	type StorageLike
 } from '../src/lib/pwa/environment';
 import { createBrowserRuntime, createNullRuntime, type PwaRuntime } from '../src/lib/pwa/runtime';
+import { PwaGuard } from '../src/lib/pwa/guard';
 import {
 	createInitialPwaState,
 	reducePwaState,
@@ -209,6 +210,7 @@ function createFakeServiceWorker(
 interface ChannelBus {
 	createChannel(name: string): ChannelLike | null;
 	createdCount(): number;
+	sent: unknown[];
 }
 
 function createChannelBus(): ChannelBus {
@@ -217,8 +219,10 @@ function createChannelBus(): ChannelBus {
 		Set<{ deliver(event: { data: unknown }): void; channel: ChannelLike }>
 	>();
 	let created = 0;
+	const sent: unknown[] = [];
 	return {
 		createdCount: () => created,
+		sent,
 		createChannel(name) {
 			created += 1;
 			const listeners = new Set<(event: { data: unknown }) => void>();
@@ -232,6 +236,7 @@ function createChannelBus(): ChannelBus {
 			};
 			entry.channel = {
 				postMessage(message) {
+					sent.push(message);
 					for (const peer of channels.get(name) ?? new Set()) {
 						if (peer === entry) continue;
 						peer.deliver({ data: message });
@@ -332,6 +337,8 @@ interface HarnessOptions {
 	tabId?: string;
 	bus?: ChannelBus;
 	storage?: FakeStorage;
+	now?: () => number;
+	guard?: PwaGuard;
 }
 
 function createHarness(options: HarnessOptions = {}) {
@@ -371,12 +378,12 @@ function createHarness(options: HarnessOptions = {}) {
 		},
 		createChannel: (name) => bus.createChannel(name),
 		storage,
-		now: () => 1700000000000 + reloadCalls.length,
+		now: options.now ?? (() => 1700000000000 + reloadCalls.length),
 		tabId: options.tabId ?? `tab-${Math.random().toString(36).slice(2, 10)}`,
 		secureContext:
 			options.secureContext ?? (origin.startsWith('https://') || origin.includes('localhost'))
 	};
-	const controller = new PwaController({ enabled, runtime });
+	const controller = new PwaController({ enabled, runtime, guard: options.guard ?? null });
 	return {
 		controller,
 		runtime,
@@ -964,6 +971,7 @@ test('checkbox, radio, select, input and contenteditable clear dirty when revert
 	const radioDefault = {
 		tagName: 'INPUT',
 		type: 'radio',
+		name: 'choice',
 		value: 'a',
 		checked: true,
 		defaultChecked: true
@@ -971,6 +979,7 @@ test('checkbox, radio, select, input and contenteditable clear dirty when revert
 	const radioOther = {
 		tagName: 'INPUT',
 		type: 'radio',
+		name: 'choice',
 		value: 'b',
 		checked: false,
 		defaultChecked: false
@@ -979,7 +988,7 @@ test('checkbox, radio, select, input and contenteditable clear dirty when revert
 	expect(harness.controller.getState().dirty).toBe(false);
 	radioDefault.checked = false;
 	radioOther.checked = true;
-	harness.documentTarget.dispatch('change', { target: radioDefault });
+	harness.documentTarget.dispatch('change', { target: radioOther });
 	expect(harness.controller.getState().dirty).toBe(true);
 	radioDefault.checked = true;
 	radioOther.checked = false;
@@ -1326,4 +1335,178 @@ test('reducer state machine keeps waiting state after Later and blocks dirty act
 	});
 	expect(activatedThenClean.unsavedBlocked).toBe(false);
 	expect(selectUpdateToast(activatedThenClean)?.kind).toBe('reload-ready');
+});
+
+test('detached or programmatically cleared fields stop blocking activation and external managed fields are ignored', async () => {
+	const waiting = createFakeWorker();
+	const harness = createHarness({ registration: createFakeRegistration({ waiting }) });
+	harness.controller.start();
+	await flush();
+	const field = {
+		tagName: 'INPUT',
+		type: 'text',
+		value: 'draft',
+		defaultValue: '',
+		isConnected: true
+	};
+	harness.documentTarget.dispatch('input', { target: field });
+	expect(harness.controller.getState().dirty).toBe(true);
+	field.isConnected = false;
+	expect(harness.controller.activateUpdate()).toBe('sent');
+	expect(waiting.posted).toHaveLength(1);
+
+	field.isConnected = true;
+	harness.documentTarget.dispatch('input', { target: field });
+	expect(harness.controller.getState().dirty).toBe(true);
+	field.value = '';
+	expect(harness.controller.getState().dirty).toBe(true);
+	harness.serviceWorker.emitMessage({ type: UPDATE_ACTIVATED_MESSAGE, version: 'build-2' });
+	expect(harness.controller.requestReload()).toBe(true);
+	expect(harness.reloadCalls).toHaveLength(1);
+
+	const managed = {
+		tagName: 'TEXTAREA',
+		value: 'managed draft',
+		defaultValue: '',
+		closest: (selector: string) => (selector === '[data-pwa-managed]' ? {} : null)
+	};
+	const managedHarness = createHarness();
+	managedHarness.controller.start();
+	await flush();
+	managedHarness.documentTarget.dispatch('input', { target: managed });
+	expect(managedHarness.controller.getState().dirty).toBe(false);
+});
+
+test('external dirty and busy guard holds block updates and release cleanly', async () => {
+	const bus = createChannelBus();
+	const waiting = createFakeWorker();
+	const guard = new PwaGuard();
+	const tabA = createHarness({
+		registration: createFakeRegistration({ waiting }),
+		bus,
+		tabId: 'tab-a',
+		guard
+	});
+	const tabB = createHarness({
+		registration: createFakeRegistration({ waiting }),
+		bus,
+		tabId: 'tab-b'
+	});
+	tabA.controller.start();
+	tabB.controller.start();
+	await flush();
+
+	const notesDirty = guard.hold('dirty');
+	notesDirty.set(true);
+	expect(tabA.controller.getState().dirty).toBe(true);
+	expect(tabB.controller.activateUpdate()).toBe('blocked-unsaved');
+	expect(waiting.posted).toHaveLength(0);
+	notesDirty.release();
+	expect(tabA.controller.getState().dirty).toBe(false);
+	await flush();
+	expect(tabB.controller.getState().unsavedBlocked).toBe(false);
+	expect(tabB.controller.activateUpdate()).toBe('sent');
+	expect(waiting.posted).toEqual([{ type: ACTIVATE_UPDATE_MESSAGE }]);
+
+	tabA.serviceWorker.emitMessage({ type: UPDATE_ACTIVATED_MESSAGE, version: 'build-2' });
+	const busy = guard.hold('busy');
+	busy.set(true);
+	expect(tabA.controller.getState().busy).toBe(true);
+	expect(tabA.controller.requestReload()).toBe(false);
+	expect(tabA.reloadCalls).toHaveLength(0);
+	expect(selectUpdateToast(tabA.controller.getState())).toMatchObject({
+		kind: 'busy',
+		message: 'An operation is still running. Wait for it to finish before reloading.',
+		canReload: false
+	});
+	busy.set(false);
+	expect(tabA.controller.getState().unsavedBlocked).toBe(false);
+	expect(selectUpdateToast(tabA.controller.getState())?.kind).toBe('reload-ready');
+	expect(tabA.controller.requestReload()).toBe(true);
+	expect(tabA.reloadCalls).toHaveLength(1);
+});
+
+test('stale peer dirty entries expire and resume resynchronises dirty state', async () => {
+	let now = 1700000000000;
+	const bus = createChannelBus();
+	const waiting = createFakeWorker();
+	const tabB = createHarness({
+		registration: createFakeRegistration({ waiting }),
+		bus,
+		tabId: 'tab-b',
+		now: () => now
+	});
+	tabB.controller.start();
+	await flush();
+	tabB.controller.handleChannelMessage({
+		type: 'dirty-state',
+		tabId: 'tab-crashed',
+		at: now,
+		dirty: true
+	});
+	expect(tabB.controller.activateUpdate()).toBe('blocked-unsaved');
+	now += 30_001;
+	bus.sent.length = 0;
+	tabB.documentTarget.dispatch('visibilitychange', { target: { visibilityState: 'visible' } });
+	expect(
+		bus.sent.some(
+			(message) =>
+				typeof message === 'object' &&
+				message !== null &&
+				(message as { type?: string }).type === 'dirty-query'
+		)
+	).toBe(true);
+	expect(tabB.controller.activateUpdate()).toBe('sent');
+	expect(waiting.posted).toEqual([{ type: ACTIVATE_UPDATE_MESSAGE }]);
+
+	const dirtyResume = createHarness({
+		registration: createFakeRegistration({ waiting }),
+		bus,
+		tabId: 'tab-dirty',
+		now: () => now
+	});
+	dirtyResume.controller.start();
+	await flush();
+	dirtyResume.documentTarget.dispatch('input', {
+		target: { tagName: 'TEXTAREA', value: 'resumed draft', defaultValue: '' }
+	});
+	bus.sent.length = 0;
+	dirtyResume.windowTarget.dispatch('pageshow', { persisted: true });
+	expect(
+		bus.sent.some(
+			(message) =>
+				typeof message === 'object' &&
+				message !== null &&
+				(message as { type?: string; dirty?: boolean }).type === 'dirty-state' &&
+				(message as { dirty?: boolean }).dirty === true
+		)
+	).toBe(true);
+});
+
+test('guard handles are owner-scoped, idempotent and release on unmount cleanup', async () => {
+	const guard = new PwaGuard();
+	let notifications = 0;
+	const unsubscribe = guard.subscribe(() => {
+		notifications += 1;
+	});
+	const first = guard.hold('dirty');
+	const second = guard.hold('dirty');
+	const busy = guard.hold('busy');
+	first.set(true);
+	first.set(true);
+	second.set(true);
+	busy.set(true);
+	expect(guard.isDirty()).toBe(true);
+	expect(guard.isBusy()).toBe(true);
+	first.release();
+	first.release();
+	expect(guard.isDirty()).toBe(true);
+	second.set(false);
+	expect(guard.isDirty()).toBe(false);
+	busy.release();
+	expect(guard.isBusy()).toBe(false);
+	const beforeRelease = notifications;
+	first.release();
+	expect(notifications).toBe(beforeRelease);
+	unsubscribe();
 });

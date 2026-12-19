@@ -167,6 +167,10 @@ async function readRecord(
 	return record;
 }
 
+function tokenIdentifierFor(config: AuthConfig, subject: string): string {
+	return `${config.provider === 'workos' ? issuerFor(config.clientId) : GOOGLE_ISSUER}|${subject}`;
+}
+
 export async function readSession(event: AuthEvent): Promise<Session | null> {
 	const config = authConfiguration();
 	if (config.enabled && config.profile === 'better-auth') {
@@ -177,7 +181,7 @@ export async function readSession(event: AuthEvent): Promise<Session | null> {
 	if (!record || !config.enabled) return null;
 	return {
 		subject: record.subject,
-		tokenIdentifier: `${config.provider === 'workos' ? issuerFor(config.clientId) : GOOGLE_ISSUER}|${record.subject}`,
+		tokenIdentifier: tokenIdentifierFor(config, record.subject),
 		...(record.email ? { email: record.email } : {}),
 		expiresAt: record.expiresAt * 1000
 	};
@@ -189,14 +193,41 @@ export async function requireSession(event: AuthEvent): Promise<Session> {
 	return session;
 }
 
+export interface ConvexAuthSnapshot {
+	idToken: string;
+	tokenIdentifier: string;
+}
+
+/**
+ * Returns the ID token and its verified session identity from one server-side
+ * snapshot so callers can bind them without a second cookie read.
+ */
+export async function getConvexAuthSnapshot(
+	event: AuthEvent,
+	options: { forceRefreshToken?: boolean } = {}
+): Promise<ConvexAuthSnapshot | null> {
+	const config = authConfiguration();
+	if (!config.enabled) return null;
+	if (config.profile === 'better-auth') {
+		const { readBetterAuth } = await import('./better-auth');
+		const current = await readBetterAuth(config, event.request);
+		if (!current) return null;
+		return {
+			idToken: current.idToken,
+			tokenIdentifier: current.session.tokenIdentifier
+		};
+	}
+	const record = await readRecord(event, options.forceRefreshToken);
+	if (!record) return null;
+	return {
+		idToken: record.idToken,
+		tokenIdentifier: tokenIdentifierFor(config, record.subject)
+	};
+}
+
 export async function getConvexToken(
 	event: AuthEvent,
 	options: { forceRefreshToken?: boolean } = {}
 ): Promise<string | null> {
-	const config = authConfiguration();
-	if (config.enabled && config.profile === 'better-auth') {
-		const { readBetterAuth } = await import('./better-auth');
-		return (await readBetterAuth(config, event.request))?.idToken ?? null;
-	}
-	return (await readRecord(event, options.forceRefreshToken))?.idToken ?? null;
+	return (await getConvexAuthSnapshot(event, options))?.idToken ?? null;
 }

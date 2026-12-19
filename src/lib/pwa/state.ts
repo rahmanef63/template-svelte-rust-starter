@@ -13,6 +13,7 @@ export interface PwaState {
 	needsReload: boolean;
 	reloading: boolean;
 	dirty: boolean;
+	busy: boolean;
 	unsavedBlocked: boolean;
 	online: boolean;
 	reconnected: boolean;
@@ -50,6 +51,7 @@ export function createInitialPwaState(init: PwaStateInit): PwaState {
 		needsReload: false,
 		reloading: false,
 		dirty: false,
+		busy: false,
 		unsavedBlocked: false,
 		online: init.online !== false,
 		reconnected: false,
@@ -77,6 +79,7 @@ export type PwaEvent =
 	| { type: 'RELOAD_REQUESTED' }
 	| { type: 'RELOAD_BLOCKED_UNSAVED' }
 	| { type: 'DIRTY_CHANGED'; dirty: boolean }
+	| { type: 'BUSY_CHANGED'; busy: boolean }
 	| { type: 'ONLINE_CHANGED'; online: boolean }
 	| { type: 'CONNECTIVITY_NOTICE_DISMISSED' }
 	| { type: 'STANDALONE_CHANGED'; standalone: boolean }
@@ -129,7 +132,7 @@ export function reducePwaState(state: PwaState, event: PwaEvent): PwaState {
 			if (!state.updateAvailable || state.activating || state.needsReload || state.reloading) {
 				return state;
 			}
-			if (state.dirty) {
+			if (state.dirty || state.busy) {
 				return { ...state, activating: false, unsavedBlocked: true, updateDismissed: false };
 			}
 			return { ...state, activating: true, unsavedBlocked: false, updateDismissed: false };
@@ -159,19 +162,19 @@ export function reducePwaState(state: PwaState, event: PwaEvent): PwaState {
 				updateActivated: true,
 				activatedVersion: version ?? state.activatedVersion,
 				needsReload: true,
-				unsavedBlocked: state.dirty,
+				unsavedBlocked: state.dirty || state.busy,
 				reloading: false
 			};
 		}
 		case 'RELOAD_REQUESTED':
-			if (state.dirty) return { ...state, unsavedBlocked: true, activating: false };
+			if (state.dirty || state.busy) return { ...state, unsavedBlocked: true, activating: false };
 			if (!state.needsReload || state.reloading) return state;
 			return { ...state, reloading: true };
 		case 'RELOAD_BLOCKED_UNSAVED':
 			return { ...state, unsavedBlocked: true };
 		case 'DIRTY_CHANGED':
 			if (state.dirty === event.dirty) {
-				if (!event.dirty && state.unsavedBlocked && !state.activating) {
+				if (!event.dirty && !state.busy && state.unsavedBlocked && !state.activating) {
 					return { ...state, unsavedBlocked: false };
 				}
 				return state;
@@ -179,7 +182,20 @@ export function reducePwaState(state: PwaState, event: PwaEvent): PwaState {
 			return {
 				...state,
 				dirty: event.dirty,
-				unsavedBlocked: event.dirty ? state.unsavedBlocked || state.needsReload : false
+				unsavedBlocked:
+					event.dirty || state.busy ? state.unsavedBlocked || state.needsReload : false
+			};
+		case 'BUSY_CHANGED':
+			if (state.busy === event.busy) return state;
+			return {
+				...state,
+				busy: event.busy,
+				unsavedBlocked:
+					state.unsavedBlocked && (event.busy || state.dirty) && !state.activating
+						? true
+						: !event.busy && !state.dirty && !state.activating
+							? false
+							: state.unsavedBlocked
 			};
 		case 'ONLINE_CHANGED':
 			if (state.online === event.online) return state;
@@ -250,6 +266,7 @@ export const PWA_COPY = {
 	updateAvailable: 'A new version is available. Reload to use it.',
 	updateActivating: 'Updating the app...',
 	updateUnsaved: 'You have unsaved changes. Save or discard them before reloading.',
+	updateBusy: 'An operation is still running. Wait for it to finish before reloading.',
 	updateReloadReady: 'Update ready. Reload to finish.',
 	reloadLabel: 'Reload',
 	laterLabel: 'Later',
@@ -265,7 +282,7 @@ export const PWA_COPY = {
 	iosDismissLabel: 'Dismiss'
 } as const;
 
-export type UpdateToastKind = 'available' | 'activating' | 'unsaved' | 'reload-ready';
+export type UpdateToastKind = 'available' | 'activating' | 'unsaved' | 'busy' | 'reload-ready';
 
 export interface UpdateToast {
 	kind: UpdateToastKind;
@@ -283,9 +300,10 @@ export function selectUpdateToast(state: PwaState): UpdateToast | null {
 	if (!hasUpdate) return null;
 
 	if (state.unsavedBlocked) {
+		const busyOnly = state.busy && !state.dirty;
 		return {
-			kind: 'unsaved',
-			message: PWA_COPY.updateUnsaved,
+			kind: busyOnly ? 'busy' : 'unsaved',
+			message: busyOnly ? PWA_COPY.updateBusy : PWA_COPY.updateUnsaved,
 			version: state.activatedVersion,
 			canReload: false,
 			canDismiss: !state.activating && !state.reloading,

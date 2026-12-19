@@ -8,8 +8,11 @@
 	import { page } from '$app/state';
 	import * as env from '$app/env/public';
 	import { setupConvex, setupAuth } from 'convex-svelte';
+	import { createConvexTokenFetcher } from '#lib/auth-token.ts';
+	import { PwaGuard } from '#lib/pwa/guard.ts';
+	import { PWA_GUARD_CONTEXT_KEY } from '#lib/pwa/context.ts';
 	import { PwaControls } from '#lib/pwa/index.ts';
-	import { onMount } from 'svelte';
+	import { onMount, setContext } from 'svelte';
 	import { templateVersion } from '#lib/version.ts';
 	import { registerStarterWebMcp } from '../../tooling/agents/webmcp-starter.ts';
 	import { initWebVitalsFromEnv } from '#lib/performance/index.ts';
@@ -40,33 +43,18 @@
 	afterNavigate(({ to }) => {
 		if (to) capturePageview(env, to.url, to.route.id).catch(() => {});
 	});
+	const pwaGuard = new PwaGuard();
+	setContext(PWA_GUARD_CONTEXT_KEY, pwaGuard);
+	const fetchAccessToken = createConvexTokenFetcher({
+		getExpectedTokenIdentifier: () => data.auth.session?.tokenIdentifier ?? null
+	});
 	const convexUrl = env.PUBLIC_CONVEX_URL;
 	if (convexUrl) {
 		setupConvex(convexUrl);
 		setupAuth(() => ({
 			isLoading: false,
 			isAuthenticated: Boolean(data.auth.session),
-			fetchAccessToken: async ({ forceRefreshToken }) => {
-				if (!data.auth.session) return null;
-				try {
-					const response = await fetch('/auth/token', {
-						method: 'POST',
-						headers: { 'content-type': 'application/json' },
-						body: JSON.stringify({ forceRefreshToken }),
-						signal: AbortSignal.timeout(15_000)
-					});
-					if (!response.ok) return null;
-					const result: unknown = await response.json();
-					return result &&
-						typeof result === 'object' &&
-						'idToken' in result &&
-						typeof result.idToken === 'string'
-						? result.idToken
-						: null;
-				} catch {
-					return null;
-				}
-			}
+			fetchAccessToken
 		}));
 	}
 	const seo = seoSettings(env);
@@ -110,5 +98,5 @@
 </svelte:head>
 {@render children()}
 {#key data.auth.session?.tokenIdentifier}
-	<PwaControls enabled={env.PUBLIC_PWA_ENABLED === 'true'} />
+	<PwaControls enabled={env.PUBLIC_PWA_ENABLED === 'true'} guard={pwaGuard} />
 {/key}

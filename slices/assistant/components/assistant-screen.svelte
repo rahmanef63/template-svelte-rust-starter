@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { SignalBanner } from '#lib/components/app-ui/index.ts';
+	import { getPwaGuard } from '#lib/pwa/context.ts';
 	import {
 		failureMessage,
 		isNearBottom,
@@ -51,6 +52,8 @@
 	let chatController: AbortController | undefined;
 	let mcpController: AbortController | undefined;
 	let setupController: AbortController | undefined;
+	const pwaGuard = getPwaGuard();
+	const busyHold = pwaGuard?.hold('busy') ?? null;
 	const availableModels = $derived(
 		settings?.ai.providers.find((item) => item.id === provider)?.models ?? []
 	);
@@ -62,6 +65,9 @@
 	const inputClass =
 		'control-text min-h-11 w-full rounded-lg border border-input bg-background px-3 py-2 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50';
 
+	$effect(() => {
+		busyHold?.set(busy);
+	});
 	$effect(() => {
 		const visibleLength = transcriptLength;
 		const messageCount = messages.length;
@@ -534,6 +540,9 @@
 			mcpController?.abort();
 			setupController?.abort();
 		};
+	});
+	onDestroy(() => {
+		busyHold?.release();
 	});
 </script>
 

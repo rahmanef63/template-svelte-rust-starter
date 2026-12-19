@@ -900,6 +900,57 @@ export async function runEnabledPwaSmoke(options: EnabledPwaSmokeOptions): Promi
 		await step(
 			log,
 			passed,
+			'a clean second tab cannot force a pending update while another tab is dirty',
+			async () => {
+				const firstInput = page.getByLabel('Workspace name');
+				await firstInput.waitFor({ state: 'visible', timeout: 5000 });
+				await firstInput.fill('Draft in the first tab');
+				await tab2.waitForTimeout(400);
+				const navBefore = tab2Navigations;
+				await tab2Reload.click();
+				try {
+					await tab2
+						.locator('[data-testid="pwa-update-toast"][data-state="unsaved"]')
+						.waitFor({ state: 'visible', timeout: 5000 });
+				} catch (error) {
+					throw new Error(
+						`dirty peer tab did not block clean tab activation: ${error instanceof Error ? error.message : String(error)}\n  diagnostics: ${await diagnostics(tab2, tab2Errors)}`,
+						{ cause: error }
+					);
+				}
+				assert.ok(
+					(await tab2Toast.innerText()).replace(/\s+/g, ' ').includes(UNSAVED_TEXT),
+					`peer dirty message missing: ${await tab2Toast.innerText()}`
+				);
+				assert.equal(await tab2Reload.isDisabled(), true);
+				assert.equal(
+					await readWindowMarker(tab2, '__pwaSmokeTab2Marker'),
+					tab2Marker,
+					'clean tab must not reload while peer tab is dirty'
+				);
+				assert.equal(tab2Navigations, navBefore);
+				const worker = await readRegistrationState(tab2);
+				assert.equal(worker.waiting, 'installed', 'waiting worker must remain while peer is dirty');
+				assert.equal(
+					(await readSwEvents(tab2)).some((event) => event.type === 'controllerchange'),
+					false,
+					'no controllerchange while peer tab is dirty'
+				);
+				await firstInput.fill('');
+				await tab2
+					.locator('[data-testid="pwa-update-toast"][data-state="available"]')
+					.waitFor({ state: 'visible', timeout: 5000 });
+				assert.equal(
+					await tab2Reload.isEnabled(),
+					true,
+					'clearing the peer dirty tab must allow activation again'
+				);
+			}
+		);
+
+		await step(
+			log,
+			passed,
 			'unsaved form input guards Reload with unsaved message and disabled action',
 			async () => {
 				const input = tab2.getByLabel('Workspace name');

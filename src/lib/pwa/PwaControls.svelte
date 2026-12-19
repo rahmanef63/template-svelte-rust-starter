@@ -2,6 +2,7 @@
 	import { browser } from '$app/env';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { PwaController } from './controller.ts';
+	import type { PwaGuard } from './guard.ts';
 	import { createBrowserRuntime } from './runtime.ts';
 	import {
 		selectConnectivityNotice,
@@ -10,7 +11,7 @@
 		type PwaState
 	} from './state.ts';
 
-	let { enabled = false }: { enabled: boolean } = $props();
+	let { enabled = false, guard = null }: { enabled: boolean; guard?: PwaGuard | null } = $props();
 
 	let snapshot = $state<PwaState | null>(null);
 	let controller: PwaController | null = null;
@@ -34,7 +35,7 @@
 			controller = null;
 			return;
 		}
-		const nextController = new PwaController({ enabled: true, runtime });
+		const nextController = new PwaController({ enabled: true, runtime, guard });
 		controller = nextController;
 		snapshot = nextController.getState();
 		const unsubscribe = nextController.subscribe((state) => {

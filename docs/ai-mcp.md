@@ -19,7 +19,11 @@ clearing the page or navigating away removes them. The starter does not write th
 values to cookies, browser storage, Convex, analytics or logs. Requests pass through the
 application server to the selected service. Use a trusted HTTPS deployment and disable
 request-body/authorization-header logging in hosting, proxies and observability tools.
-The remote provider's own retention and billing policies still apply.
+The remote provider's own retention and billing policies still apply. While setup,
+AI streaming or an MCP request is active, the Assistant holds a PWA busy guard so the
+update toast cannot activate or reload over the running operation; the guard releases on
+completion, stop, clear, unmount and identity changes. Only activity state is shared with
+the PWA controller, never prompt text, history, keys, tokens or MCP payloads.
 
 POST routes compare `Origin` against configuration, not an incoming `Host` header.
 The shared guard accepts no anonymous fallback and applies 20 requests per minute per

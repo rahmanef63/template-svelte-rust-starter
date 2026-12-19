@@ -69,13 +69,14 @@ export function createNotesFlow({
 		invalidate();
 	}
 
-	function startEdit(id: NoteId, body: string) {
-		if (disposed || state.pending) return;
+	function startEdit(id: NoteId, body: string): boolean {
+		if (disposed || state.pending) return false;
 		state.editing = id;
 		state.body = body;
 		state.failure = '';
 		state.message = '';
 		baseline = body;
+		return true;
 	}
 
 	function cancelEdit() {
@@ -84,7 +85,7 @@ export function createNotesFlow({
 	}
 
 	function isDirty() {
-		return state.body.trim() !== baseline.trim();
+		return state.body !== baseline;
 	}
 
 	function shouldWarnBeforeLeave() {

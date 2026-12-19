@@ -122,7 +122,7 @@ describe('notes save flow', () => {
 		state.body = 'Changed';
 		const saving = flow.save();
 		flow.cancelEdit();
-		flow.startEdit('note-b', 'Other');
+		expect(flow.startEdit('note-b', 'Other')).toBe(false);
 		expect(state).toMatchObject({
 			editing: 'note-a',
 			body: 'Changed',
@@ -157,6 +157,23 @@ describe('notes identity, sign-out and late responses', () => {
 		expect(await flow.save()).toBe('saved');
 		expect(create).toHaveBeenCalledTimes(2);
 		expect(create).toHaveBeenLastCalledWith('New identity draft');
+	});
+
+	it('does not let a late result from account A clear account B draft after switch', async () => {
+		const { state, create, flow } = setup();
+		const pending = deferred<string>();
+		create.mockImplementationOnce(() => pending.promise);
+
+		state.body = 'Alice private draft';
+		const aliceSave = flow.save();
+		flow.invalidate();
+		expect(state).toEqual(initialNotesState());
+		state.body = 'Bob private draft';
+		expect(flow.shouldWarnBeforeLeave()).toBe(true);
+		pending.resolve('alice-note');
+		expect(await aliceSave).toBe('stale');
+		expect(state.body).toBe('Bob private draft');
+		expect(flow.isDirty()).toBe(true);
 	});
 
 	it('ignores a delayed failure after sign-out without showing old errors', async () => {
@@ -217,7 +234,7 @@ describe('notes unsaved changes and failed deletes', () => {
 	it('tracks unsaved edits across edit, cancel and successful save', async () => {
 		const { state, flow } = setup();
 
-		flow.startEdit('note-a', 'Hello');
+		expect(flow.startEdit('note-a', 'Hello')).toBe(true);
 		expect(flow.isDirty()).toBe(false);
 		expect(flow.shouldWarnBeforeLeave()).toBe(false);
 
@@ -232,6 +249,8 @@ describe('notes unsaved changes and failed deletes', () => {
 		state.body = '  draft with spaces  ';
 		expect(flow.shouldWarnBeforeLeave()).toBe(true);
 		state.body = '   ';
+		expect(flow.shouldWarnBeforeLeave()).toBe(true);
+		state.body = '';
 		expect(flow.shouldWarnBeforeLeave()).toBe(false);
 	});
 
