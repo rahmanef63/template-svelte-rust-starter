@@ -212,7 +212,7 @@ const FIXTURE_FILES: Record<string, string> = {
 	'src/env.ts': SRC_ENV,
 	'.env.example': BASE_EXAMPLE,
 	'.env.vercel.example': BASE_EXAMPLE,
-	'.env.staging.example': STAGING_EXAMPLE,
+	'.env.live-qa.example': STAGING_EXAMPLE,
 	'.env.device.example': DEVICE_EXAMPLE,
 	'.dev.vars.example': DEV_VARS_EXAMPLE
 };
@@ -262,7 +262,7 @@ describe('environment example contract', () => {
 			'.dev.vars.example',
 			'.env.device.example',
 			'.env.example',
-			'.env.staging.example',
+			'.env.live-qa.example',
 			'.env.vercel.example'
 		]);
 		expect(result.files).not.toContain('.env');
@@ -552,7 +552,7 @@ CLOUDFLARE_EMAIL_TOKEN=`
 		const stagingOptIn = createFixture((dir) => {
 			replaceInFile(
 				dir,
-				'.env.staging.example',
+				'.env.live-qa.example',
 				'\nSTAGING_ENABLE_LIVE_AI=false\n',
 				'\nSTAGING_ENABLE_LIVE_AI=true\n'
 			);

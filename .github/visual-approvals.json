@@ -3,7 +3,7 @@
 	"approvals": [
 		{
 			"kind": "mismatch",
-			"base": "839850518031390ae74094e912f6bea3400370b5",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
 			"viewport": "narrow",
 			"screen": "home",
 			"afterSha256": "b6c30cfa5a0f8e8460b56f5b9dad3d399d9b3eaef399b8a2b1a1f08dc4dbf285",
@@ -11,7 +11,7 @@
 		},
 		{
 			"kind": "mismatch",
-			"base": "839850518031390ae74094e912f6bea3400370b5",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
 			"viewport": "narrow",
 			"screen": "apps-dashboard",
 			"afterSha256": "4b866ad860e1a693a2aca2a9eba032200109319f2832d724a32cbd3555f500b6",
@@ -20,7 +20,7 @@
 		},
 		{
 			"kind": "mismatch",
-			"base": "839850518031390ae74094e912f6bea3400370b5",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
 			"viewport": "narrow",
 			"screen": "apps-notes",
 			"afterSha256": "b4e8c3018eb7a227eac2e52eda5c50fd070a8a0fd525362b4b9352e250cea2fa",
@@ -29,7 +29,7 @@
 		},
 		{
 			"kind": "mismatch",
-			"base": "839850518031390ae74094e912f6bea3400370b5",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
 			"viewport": "narrow",
 			"screen": "apps-settings",
 			"afterSha256": "be02aea2cf3df106833da959df752a83941aff50a5fbe50f19a75cb1f0165086",
@@ -38,7 +38,7 @@
 		},
 		{
 			"kind": "mismatch",
-			"base": "839850518031390ae74094e912f6bea3400370b5",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
 			"viewport": "narrow",
 			"screen": "apps-dashboard-interaction",
 			"afterSha256": "397867dda5217acfbd195394c0ee6b759408a1f112f37c0f981ced0af0ab5e0e",
@@ -47,7 +47,7 @@
 		},
 		{
 			"kind": "mismatch",
-			"base": "839850518031390ae74094e912f6bea3400370b5",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
 			"viewport": "narrow",
 			"screen": "apps-settings-disclosure",
 			"afterSha256": "47db0cc0986d7667aa9ff6d23c4f083139b660787eb07026cbb8b91797bdbace",
@@ -56,7 +56,7 @@
 		},
 		{
 			"kind": "mismatch",
-			"base": "839850518031390ae74094e912f6bea3400370b5",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
 			"viewport": "narrow",
 			"screen": "apps-dashboard-workspace-menu",
 			"afterSha256": "894c3b5894b6357b7fdc5a4b7b085334075a4739c49a2c2a37940e2e94b1d1f8",
@@ -65,7 +65,7 @@
 		},
 		{
 			"kind": "mismatch",
-			"base": "839850518031390ae74094e912f6bea3400370b5",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
 			"viewport": "mobile",
 			"screen": "home",
 			"afterSha256": "1a09569513571fde5d159142913c88b4ef4db3fcaabe7bce8be2ecdbb81dadf1",
@@ -73,7 +73,7 @@
 		},
 		{
 			"kind": "mismatch",
-			"base": "839850518031390ae74094e912f6bea3400370b5",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
 			"viewport": "mobile",
 			"screen": "apps-dashboard",
 			"afterSha256": "c9699f31edee2f7cf9774ed666e97b4770b092bb963263dee685318cd15df74a",
@@ -82,7 +82,7 @@
 		},
 		{
 			"kind": "mismatch",
-			"base": "839850518031390ae74094e912f6bea3400370b5",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
 			"viewport": "mobile",
 			"screen": "apps-dashboard-interaction",
 			"afterSha256": "2c7760d49c9aa1ed4d14146948e79306d49ed18694df42960e19a45313569e7c",
@@ -91,7 +91,7 @@
 		},
 		{
 			"kind": "mismatch",
-			"base": "839850518031390ae74094e912f6bea3400370b5",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
 			"viewport": "mobile",
 			"screen": "apps-dashboard-workspace-menu",
 			"afterSha256": "86a603d35ce27d833fca84478ac586912608ab5447a9cfd8dc42f2a75ef08be6",
@@ -100,7 +100,7 @@
 		},
 		{
 			"kind": "mismatch",
-			"base": "839850518031390ae74094e912f6bea3400370b5",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
 			"viewport": "desktop",
 			"screen": "home",
 			"afterSha256": "09f24a80cd305aeb752b56d383fa71c5ee421e1ea45cb9a5825da17cda6d46ac",
@@ -108,7 +108,7 @@
 		},
 		{
 			"kind": "mismatch",
-			"base": "839850518031390ae74094e912f6bea3400370b5",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
 			"viewport": "desktop",
 			"screen": "apps-dashboard",
 			"afterSha256": "51ddb102912470244017c3116b1bf1b8584432d67d8b95c35a421b83ab672c87",
@@ -117,7 +117,7 @@
 		},
 		{
 			"kind": "mismatch",
-			"base": "839850518031390ae74094e912f6bea3400370b5",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
 			"viewport": "desktop",
 			"screen": "apps-dashboard-interaction",
 			"afterSha256": "c84f2d6fa119a602546090611f2c8ca532b8e6571174be9c033da2c6e02aa7a3",
@@ -126,7 +126,7 @@
 		},
 		{
 			"kind": "mismatch",
-			"base": "839850518031390ae74094e912f6bea3400370b5",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
 			"viewport": "desktop",
 			"screen": "apps-dashboard-workspace-menu",
 			"afterSha256": "a28210ed36eb3933912e3db685b3ae59705fa13e00464b195aacacc7c786b4d9",

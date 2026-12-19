@@ -13,6 +13,10 @@ are either overlays on those bases or references for separate runtimes and tools
 of these example filenames is loaded automatically by SvelteKit, Vite, Node, Convex or
 Cloudflare.
 
+Use one build-only reference for [Vercel Preview](../.env.preview.example),
+[dedicated staging](../.env.staging.example) or [Cloudflare production](../.env.production.example).
+Keep the separate [live QA credentials](../.env.live-qa.example) out of these builds.
+
 ## Target matrix
 
 | Target / platform                                       | Example file                                                                                   | Base or override                                                          | Read by                                                                                                                                                                                                                       | Deploy / test notes                                                                                                                                                                                                                                                                           |
@@ -25,7 +29,7 @@ Cloudflare.
 | Cloudflare local Worker dev / smoke                     | [.dev.vars.example](../.dev.vars.example)                                                      | Local Worker reference                                                    | Local Cloudflare tooling may load `.dev.vars*`; `scripts/smoke-cloudflare.mjs` writes and deletes `.dev.vars.starter-smoke`                                                                                                   | Populated `.dev.vars*` files are never read by a deployed production Worker and are ignored by Git (only `.dev.vars.example` is tracked). Use synthetic values only; never copy production credentials here.                                                                                  |
 | Rust / Axum service                                     | [.env.rust.example](../.env.rust.example)                                                      | Separate service reference                                                | `backend/src/main.rs` reads `RUST_BIND`; `src/lib/server/backend/client.ts` reads `RUST_API_URL`                                                                                                                              | Run the Rust process separately from the frontend and Convex. `RUST_API_URL` is server-only (HTTPS hosted or loopback HTTP) and an empty value returns 503. `RUST_BIND` defaults to `127.0.0.1:8788`.                                                                                         |
 | CI / GitHub Actions                                     | [.env.ci.example](../.env.ci.example)                                                          | Opt-in tool reference                                                     | `.github/workflows/ci.yml` (`vars.RUN_STAGING_ACCEPTANCE`, `vars.RUN_DEVICE_ACCEPTANCE`), workflow job env for adapters, and optional local script overrides                                                                  | Not application runtime. Set repository/environment variables and secrets in GitHub. Manual acceptance jobs run only on `workflow_dispatch` on the default branch when their repository variable is `true`; no production credentials belong in CI.                                           |
-| Staging live acceptance                                 | [.env.staging.example](../.env.staging.example)                                                | Opt-in runner reference                                                   | `scripts/staging-run.mjs` and `scripts/staging-core.mjs` read `STAGING_*`, plus existing `CAPABILITY_ACCESS_TOKEN` and `MCP_SERVER_TOKEN`                                                                                     | Not application runtime. Live runs need an exact allowlisted HTTPS staging origin; `--fixture` ignores staging env and uses synthetic loopback fixtures. Secrets are read only from the process environment, never CLI flags, and are redacted.                                               |
+| Staging live acceptance                                 | [.env.live-qa.example](../.env.live-qa.example)                                                | Opt-in runner reference                                                   | `scripts/staging-run.mjs` and `scripts/staging-core.mjs` read `STAGING_*`, plus existing `CAPABILITY_ACCESS_TOKEN` and `MCP_SERVER_TOKEN`                                                                                     | Not application runtime. Live runs need an exact allowlisted HTTPS staging origin; `--fixture` ignores staging env and uses synthetic loopback fixtures. Secrets are read only from the process environment, never CLI flags, and are redacted.                                               |
 | Device acceptance                                       | [.env.device.example](../.env.device.example)                                                  | Opt-in runner reference                                                   | `scripts/device-acceptance.mjs` reads `DEVICE_ACCEPTANCE_*`; `probe` reports names only for farm variables present in the shell                                                                                               | Not application runtime. Uses a loopback WebDriver/Appium endpoint and a dedicated test-tagged physical device; missing hardware exits UNTESTED. Device-farm variables are never used to connect or run tests.                                                                                |
 | Shared store (Redis/Valkey REST)                        | [.env.shared-store.example](../.env.shared-store.example)                                      | Overlay on `.env.example` or hosted web base                              | `src/hooks.server.ts` → `src/lib/server/shared-store/`; `CAPABILITY_QUOTA_MODE=shared`, `MCP_RUNTIME_MODE=shared`; test fixture uses `SHARED_STORE_REDIS_URL`, `REDIS_URL`, `BRIDGE_*`                                        | Not loaded automatically from the example filename. Shared mode fails closed without a valid binding; no local fallback. Requires a durable Redis/Valkey HTTP REST `EVAL` endpoint with `noeviction`. Test bridge variables are local tests only.                                             |
 | GCP / Cloud Run recipe                                  | [.env.node.example](../.env.node.example) plus recipe flags in [.env.example](../.env.example) | Node overlay on base web                                                  | `src/lib/server/integrations/config.ts` currently rejects `GCP_ENABLED=true`; `GCP_PROJECT_ID`, `GCP_LOCATION`, `GCP_STORAGE_BUCKET` are recipe-only identifiers; `GOOGLE_APPLICATION_CREDENTIALS` is optional local ADC path | Cloud Run uses the Node container image; Convex remains the system of record. Use an attached service identity on Cloud Run, not a service-account JSON key or `GOOGLE_APPLICATION_CREDENTIALS`. Flags alone do not install a GCP integration.                                                |
@@ -120,7 +124,7 @@ points to the environment-scoped job credentials:
   `false`). The workflow checks `vars.*` in `if:` conditions for manual
   `workflow_dispatch` jobs on the default branch.
 - Environment `staging-acceptance`: `STAGING_*` variables/secrets documented in
-  [.env.staging.example](../.env.staging.example), plus environment secrets
+  [.env.live-qa.example](../.env.live-qa.example), plus environment secrets
   `CAPABILITY_ACCESS_TOKEN` and `MCP_SERVER_TOKEN`.
 - Environment `device-acceptance`: `DEVICE_ACCEPTANCE_*` variables documented in
   [.env.device.example](../.env.device.example); the workflow supplies the build SHA and
@@ -137,7 +141,7 @@ and [GitHub environments](https://docs.github.com/en/actions/how-tos/deploy/conf
 
 ## Staging live acceptance
 
-[.env.staging.example](../.env.staging.example) contains only variables read by
+[.env.live-qa.example](../.env.live-qa.example) contains only variables read by
 `scripts/staging-run.mjs` / `scripts/staging-core.mjs` (and the two reused secret names).
 It is not application runtime configuration and is not loaded automatically.
 
@@ -298,7 +302,7 @@ prefixes at runtime and never accepts a prefix as proof of authorization.
   use the `PUBLIC_` prefix.
 - Platform files that are not loaded automatically (`.env.node.example`,
   `.env.cloudflare.example`, `.env.rust.example`, `.env.ci.example`,
-  `.env.staging.example`, `.env.device.example`, `.env.shared-store.example` and
+  `.env.live-qa.example`, `.env.device.example`, `.env.shared-store.example` and
   `.dev.vars.example`) are references only; supply values through the executing runtime,
   hosting dashboard, secret store or CI environment.
 

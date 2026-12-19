@@ -10,10 +10,15 @@ environment settings read by the app, hooks, platform tooling and verification s
 | [`.env.vercel.example`](../.env.vercel.example) | [Vercel dashboard](https://vercel.com/dashboard) → Project → Settings → Environment Variables. Choose Preview, Staging-project Production or Production per row.    |
 | [`.env.convex.example`](../.env.convex.example) | [Convex dashboard](https://dashboard.convex.dev/) → select the deployment → Settings → Environment Variables.                                                       |
 
+For a linked build, choose one build-only reference from [Preview](../.env.preview.example),
+[staging](../.env.staging.example) or [production](../.env.production.example).
+Keep deployment keys out of web and Worker runtimes. The [live QA runner](../.env.live-qa.example)
+uses a separate file and an isolated test account.
+
 Platform-target overlays and references are mapped in [platform environments](platform-environments.md):
 [.env.node.example](../.env.node.example), [.env.cloudflare.example](../.env.cloudflare.example),
 [.dev.vars.example](../.dev.vars.example), [.env.rust.example](../.env.rust.example),
-[.env.ci.example](../.env.ci.example), [.env.staging.example](../.env.staging.example),
+[.env.ci.example](../.env.ci.example), [.env.live-qa.example](../.env.live-qa.example),
 [.env.device.example](../.env.device.example) and [.env.shared-store.example](../.env.shared-store.example).
 These files are references/overlays, not automatically loaded configuration; supply values through the
 executing runtime, hosting dashboard, secret store or CI environment.

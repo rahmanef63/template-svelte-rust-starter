@@ -149,7 +149,7 @@ target to its example or override: [Node/container](../.env.node.example),
 [Cloudflare Workers](../.env.cloudflare.example),
 [local Worker dev](../.dev.vars.example), [Rust](../.env.rust.example),
 [shared store](../.env.shared-store.example), [CI](../.env.ci.example),
-[staging acceptance](../.env.staging.example) and
+[staging acceptance](../.env.live-qa.example) and
 [device acceptance](../.env.device.example). These files are references or opt-in
 runner/tool configuration; they are not loaded automatically by the application. Keep
 resolved private config out of page data, logs and public endpoints.

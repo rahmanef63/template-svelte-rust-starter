@@ -2,10 +2,12 @@
 // Mirrors scripts/scaffold.ts and scripts/profile-templates.ts conceptually without
 // importing them or running generator side effects.
 
+import { exampleEnvs } from './example-envs.mjs';
+
 export const PROFILES = ['site', 'data', 'rust', 'demo'];
 
 export function isExampleEnvName(name) {
-	return name.endsWith('.example') && (name.startsWith('.env.') || name === '.dev.vars.example');
+	return exampleEnvs.has(name);
 }
 
 // Files scaffold.ts copies for every non-demo profile.
@@ -94,7 +96,7 @@ export function isExcludedPath(path) {
 	)
 		return true;
 	const name = segments[segments.length - 1];
-	if (isExampleEnvName(name)) return false;
+	if (isExampleEnvName(path)) return false;
 	if (name.startsWith('.dev.vars')) return true;
 	return name.startsWith('.env');
 }

@@ -18,6 +18,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { exampleEnvs } from './example-envs.mjs';
 
 const repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const root = mkdtempSync(join(tmpdir(), 'starter-'));
@@ -29,6 +30,9 @@ const profileCapabilities = {
 	demo: { convex: true, storage: false, analytics: true, rust: true, demo: true }
 };
 const syntheticPrivate = [
+	'.env.local.example',
+	'nested/.env.example',
+	'nested/.dev.vars.example',
 	'.env',
 	'.env.local',
 	'.env.production',
@@ -601,11 +605,7 @@ try {
 		assert.deepEqual(listFiles(first), paths);
 		assert.ok(paths.includes('.env.example'), `${profile} missed .env.example`);
 		if (profile === 'demo') {
-			const trackedExamples = readdirSync(repoRoot).filter(
-				(name) =>
-					name.endsWith('.example') && (name.startsWith('.env.') || name === '.dev.vars.example')
-			);
-			for (const path of trackedExamples)
+			for (const path of exampleEnvs)
 				assert.ok(paths.includes(path), `demo preview missed ${path}`);
 		}
 		assert.deepEqual(

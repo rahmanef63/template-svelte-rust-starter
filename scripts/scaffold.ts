@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
+import { exampleEnvs } from './example-envs.mjs';
 import { createBlueprint } from './project-blueprint';
 import { profileCi } from './profile-ci';
 import { addProfileTemplates } from './profile-templates';
@@ -18,6 +19,7 @@ const repoGit = (...args: string[]) => git('-C', repoRoot, ...args);
 const source = repoGit('rev-parse', 'HEAD').toString().trim();
 const generatorInputs = [
 	'scripts/scaffold.ts',
+	'scripts/example-envs.mjs',
 	'scripts/project-blueprint.ts',
 	'scripts/profile-ci.ts',
 	'scripts/profile-templates.ts',
@@ -48,9 +50,6 @@ const paths = repoGit('ls-tree', '-rz', '--name-only', source)
 	.toString()
 	.split('\0')
 	.filter(Boolean);
-function isExampleEnvName(name: string) {
-	return name.endsWith('.example') && (name.startsWith('.env.') || name === '.dev.vars.example');
-}
 function excludedPath(path: string) {
 	const segments = path.split('/');
 	if (segments[0] === '.github') return true;
@@ -62,7 +61,7 @@ function excludedPath(path: string) {
 	)
 		return true;
 	const name = segments[segments.length - 1];
-	if (isExampleEnvName(name)) return false;
+	if (exampleEnvs.has(path)) return false;
 	if (name.startsWith('.dev.vars')) return true;
 	return name.startsWith('.env');
 }
