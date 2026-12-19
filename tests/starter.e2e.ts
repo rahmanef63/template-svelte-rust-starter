@@ -46,7 +46,7 @@ test('navigation loads feature code on demand and announces the pending screen',
 	try {
 		const navigation = nav.getByRole('link', { name: 'Assistant', exact: true }).click();
 		await expect(page.getByRole('status')).toContainText('Loading Assistant');
-		await expect.poll(() => requested).toBeGreaterThan(0);
+		await expect.poll(() => requested, { timeout: 5000 }).toBeGreaterThan(0);
 		release();
 		await navigation;
 		await expect(page.getByRole('heading', { name: 'Assistant', exact: true })).toBeVisible();
@@ -63,8 +63,14 @@ test('branding, sharing metadata and asset files agree across navigation', async
 	await page.goto('/');
 	await expect(page.locator('html')).toHaveAttribute('lang', appConfig.locale);
 	await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'index,follow');
+	await expect(page.locator('link[rel="canonical"]')).toHaveCount(1);
 	await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
 		'href',
+		'https://starter.example/'
+	);
+	await expect(page.locator('meta[property="og:url"]')).toHaveCount(1);
+	await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
+		'content',
 		'https://starter.example/'
 	);
 	await expect(page.locator('link[rel="icon"]')).toHaveAttribute(
@@ -107,11 +113,28 @@ test('branding, sharing metadata and asset files agree across navigation', async
 		'content',
 		`Dashboard · ${appConfig.name}`
 	);
+	await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex,nofollow');
+	await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+	await expect(page.locator('meta[property="og:url"]')).toHaveCount(0);
+
+	await page.goto('/guide');
+	await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'index,follow');
+	await expect(page.locator('link[rel="canonical"]')).toHaveCount(1);
 	await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
 		'href',
-		'https://starter.example/apps/dashboard'
+		'https://starter.example/guide'
 	);
+	await expect(page.locator('meta[property="og:url"]')).toHaveCount(1);
+	await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
+		'content',
+		'https://starter.example/guide'
+	);
+
+	const missing = await page.goto('/missing-route?utm_source=test#section');
+	expect(missing?.status()).toBe(404);
 	await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex,nofollow');
+	await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+	await expect(page.locator('meta[property="og:url"]')).toHaveCount(0);
 });
 
 test('fresh clone boots, opens live-data and preserves keyboard navigation', async ({

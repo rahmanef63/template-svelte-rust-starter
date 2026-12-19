@@ -48,6 +48,10 @@ The included [Dockerfile](../Dockerfile) builds the Node target, installs the ex
 version from `packageManager`, and copies only build output and production dependencies
 into a non-root Node runtime. `.dockerignore` excludes local environments and build
 artifacts. No service credentials or public production origin are baked into the image.
+[The Node example](../.env.node.example) lists the build/runtime overrides
+(`DEPLOY_TARGET`, `HOST`, `PORT`, `ORIGIN`, `SHUTDOWN_TIMEOUT`, `RUST_API_URL`) on top of
+[the web base example](../.env.example); see
+[platform environments](platform-environments.md#node-container-and-cloud-run-overrides).
 
 ```sh
 docker build --pull -t svelte-rust-starter:local .
@@ -57,7 +61,7 @@ docker run --rm --name svelte-rust-starter-local \
   svelte-rust-starter:local
 ```
 
-The default base tracks the supported Node 22 image. For reproducible production
+The default base tracks the supported Node 26 image. For reproducible production
 images, pass `--build-arg NODE_IMAGE=<reviewed-node-image@sha256:digest>` and deliberately
 update that digest for runtime security patches. Build on the target architecture or
 use the host's supported multi-platform builder.
@@ -107,7 +111,7 @@ node scripts/smoke-cloudflare.mjs
 DEPLOY_TARGET=cloudflare bun run cf deploy --dry-run
 ```
 
-Only the local starter-smoke mode declares fixture bindings. Never deploy that mode. Declare the selected production bindings in cloudflare.config.ts before release. Use text bindings for public settings and secret references for credentials. Keep local fixture files out of version control.
+Only the local starter-smoke mode declares fixture bindings. Never deploy that mode. Declare the selected production bindings in cloudflare.config.ts before release. Use text bindings for public settings and secret references for credentials. Keep local fixture files out of version control. See [the Cloudflare reference](../.env.cloudflare.example) for release/build inputs and the production binding map, and [the local Worker reference](../.dev.vars.example) for local-only `.dev.vars` values; a deployed Worker never reads `.dev.vars*`. See [platform environments](platform-environments.md#cloudflare-workers-bindings).
 
 Use the [environment mapping](project-blueprint.md) to
 select the frontend and Convex deployments that belong together. Verify the enabled
@@ -140,13 +144,23 @@ keys, provider keys and private data out of untrusted preview environments.
 Set frontend variables on the web host. Set backend variables on the intended Convex
 deployment using [the Convex environment example](../.env.convex.example). Consult the
 [environment reference](environment.md) and [integration guide](integrations.md) for
-activation requirements. Keep resolved private config out of page data, logs and public endpoints.
+activation requirements. [Platform environments](platform-environments.md) maps every
+target to its example or override: [Node/container](../.env.node.example),
+[Cloudflare Workers](../.env.cloudflare.example),
+[local Worker dev](../.dev.vars.example), [Rust](../.env.rust.example),
+[shared store](../.env.shared-store.example), [CI](../.env.ci.example),
+[staging acceptance](../.env.live-qa.example) and
+[device acceptance](../.env.device.example). These files are references or opt-in
+runner/tool configuration; they are not loaded automatically by the application. Keep
+resolved private config out of page data, logs and public endpoints.
 
 `PUBLIC_SITE_URL` is a public HTTP(S) origin without path, query, fragment or credentials;
-production uses HTTPS. It supplies canonical and absolute social-image URLs. Leave it
-unset on previews to omit canonical tags. `PUBLIC_SEO_INDEXABLE` defaults false; enable
-it only when the public production site should be indexed. Demo `/apps/*` routes remain
-noindex. These directives do not provide access control.
+production uses HTTPS. It supplies canonical/`og:url` and absolute social-image URLs.
+Leave it unset on previews to omit absolute social URLs; canonical and `og:url` are
+omitted on previews, 404 responses and non-public routes regardless. `PUBLIC_SEO_INDEXABLE`
+defaults false; enable it only when the public production site should be indexed. Demo
+`/apps/*` routes remain noindex without canonical/`og:url`. These directives do not
+provide access control.
 
 Optional credentials and features remain disabled until configured. Test the enabled
 authentication, private-data, AI/MCP and provider flows in their real environment.
@@ -165,6 +179,9 @@ RUST_BIND=127.0.0.1:8788 backend/target/release/starter-api
 
 Set `RUST_API_URL` on the SvelteKit runtime. For hosted frontends, expose the
 Rust process through an HTTPS origin and use a separate origin for staging.
+[The Rust example](../.env.rust.example) documents `RUST_BIND` for the Rust process and
+`RUST_API_URL` for the SvelteKit server. See
+[platform environments](platform-environments.md#rust-service).
 The sample runs without a database. Convex remains the source of truth for
 notes and subscriptions. Validate Axum's `/health` and the SvelteKit live-data
 screen after deploying.

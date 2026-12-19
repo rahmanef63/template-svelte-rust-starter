@@ -32,22 +32,37 @@ const chatSchema = z
 	})
 	.strict();
 
+export const AI_SETUP_MESSAGE =
+	'Assistant setup is incomplete. Check the private server configuration.';
+
+export class AiConfigError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = 'AiConfigError';
+	}
+}
+
 export function flag(value: string | undefined, name: string) {
 	if (!value || value === 'false') return false;
 	if (value === 'true') return true;
-	throw new Error(`${name} must be true or false`);
+	throw new AiConfigError(`${name} must be true or false`);
 }
 
 export function aiSettings(env: IntegrationEnv) {
 	if (!flag(env.AI_ENABLED, 'AI_ENABLED')) return { enabled: false, providers: [] };
 	if (!env.AI_MODELS_JSON || env.AI_MODELS_JSON.length > 16000)
-		throw new Error('Configure AI_MODELS_JSON');
-	const models = modelsSchema.parse(JSON.parse(env.AI_MODELS_JSON));
+		throw new AiConfigError('Configure AI_MODELS_JSON');
+	let models: z.infer<typeof modelsSchema>;
+	try {
+		models = modelsSchema.parse(JSON.parse(env.AI_MODELS_JSON));
+	} catch {
+		throw new AiConfigError('Configure a valid AI_MODELS_JSON allowlist');
+	}
 	const labels = { openai: 'OpenAI', anthropic: 'Anthropic', google: 'Google' };
 	const providers = (Object.keys(labels) as AiProvider[])
 		.filter((id) => models[id].length)
 		.map((id) => ({ id, label: labels[id], models: [...new Set(models[id])] }));
-	if (!providers.length) throw new Error('Configure at least one approved AI model');
+	if (!providers.length) throw new AiConfigError('Configure at least one approved AI model');
 	return { enabled: true, providers };
 }
 

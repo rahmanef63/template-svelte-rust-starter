@@ -100,7 +100,60 @@
 	}
 }
 
+/* Editable control type scale. Lives in the components layer so explicit
+   utility/custom sizes on a control still win; mobile and coarse-pointer
+   viewports keep at least 16px to avoid browser focus zoom. */
 @layer components {
+	.control-text {
+		font-size: 1rem;
+	}
+	@media (min-width: 48rem) and (pointer: fine) {
+		.control-text {
+			font-size: 0.875rem;
+		}
+	}
+	@media (max-width: 47.999rem), (pointer: coarse) {
+		.control-text {
+			font-size: max(16px, 1rem);
+		}
+	}
+}
+
+@layer components {
+	.app-shell {
+		overscroll-behavior: none;
+	}
+
+	.app-skip-link {
+		position: fixed;
+		top: calc(env(safe-area-inset-top, 0px) + 0.5rem);
+		left: max(0.5rem, env(safe-area-inset-left, 0px));
+		z-index: 60;
+		display: inline-flex;
+		min-height: var(--app-touch-target);
+		align-items: center;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-lg);
+		background: var(--card);
+		padding-inline: 1rem;
+		color: var(--foreground);
+		font-size: 0.875rem;
+		font-weight: 600;
+		box-shadow: 0 8px 24px color-mix(in oklab, var(--foreground) 16%, transparent);
+		transform: translateY(calc(-100% - 1.5rem));
+	}
+
+	.app-skip-link:focus {
+		transform: translateY(0);
+		outline: 2px solid var(--ring);
+		outline-offset: 2px;
+	}
+
+	.app-sidebar {
+		padding: max(1rem, env(safe-area-inset-top, 0px)) max(1rem, env(safe-area-inset-right, 0px))
+			max(1rem, env(safe-area-inset-bottom, 0px)) max(1rem, env(safe-area-inset-left, 0px));
+	}
+
 	.app-topbar {
 		position: sticky;
 		top: 0;
@@ -112,7 +165,8 @@
 		gap: 0.5rem;
 		border-bottom: 1px solid var(--border);
 		background: color-mix(in oklab, var(--background) 94%, transparent);
-		padding: env(safe-area-inset-top, 0px) 1rem 0;
+		padding: env(safe-area-inset-top, 0px) max(1rem, env(safe-area-inset-right, 0px)) 0
+			max(1rem, env(safe-area-inset-left, 0px));
 		backdrop-filter: blur(12px);
 	}
 
@@ -132,16 +186,25 @@
 	.app-breadcrumb li {
 		min-width: 0;
 	}
+	.app-breadcrumb-workspace {
+		flex: 0 1000 auto;
+	}
+	.app-breadcrumb-current {
+		flex: 0 1 auto;
+	}
 	.app-breadcrumb [aria-current='page'] {
 		font-weight: 600;
 		color: var(--foreground);
 	}
 
 	.app-workspace-trigger {
+		flex-shrink: 0;
 		display: inline-flex;
 		min-height: var(--app-touch-target);
+		min-width: var(--app-touch-target);
 		max-width: 11rem;
 		align-items: center;
+		justify-content: center;
 		gap: 0.5rem;
 		border-radius: var(--radius-lg);
 		padding-inline: 0.625rem;
@@ -153,6 +216,11 @@
 		color: var(--foreground);
 	}
 
+	.app-workspace-trigger:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: 2px;
+	}
+
 	.app-content-scroll {
 		width: 100%;
 		min-width: 0;
@@ -160,11 +228,18 @@
 		flex: 1;
 		overflow-x: hidden;
 		overflow-y: auto;
-		overscroll-behavior-y: contain;
+		overscroll-behavior: contain;
 		scroll-snap-type: y proximity;
+		scroll-padding-bottom: var(--app-mobile-dock-clearance);
 		-webkit-overflow-scrolling: touch;
-		padding: 1rem 1rem var(--app-mobile-dock-clearance);
+		padding: 1rem max(1rem, env(safe-area-inset-right, 0px)) var(--app-mobile-dock-clearance)
+			max(1rem, env(safe-area-inset-left, 0px));
 		scrollbar-width: none;
+	}
+
+	.app-content-scroll:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: -2px;
 	}
 
 	.app-content-scroll::-webkit-scrollbar,
@@ -187,6 +262,11 @@
 	}
 	.app-feature-grid[data-density='wide'] {
 		--app-feature-grid-min: var(--app-feature-grid-wide-min);
+	}
+
+	.app-horizontal-rail:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: 2px;
 	}
 
 	.app-horizontal-rail {
@@ -286,10 +366,11 @@
 		grid-auto-columns: minmax(min(4.75rem, (100vw - 1rem) / 5), 1fr);
 		height: calc(var(--app-mobile-dock-height) + env(safe-area-inset-bottom, 0px));
 		overflow-x: auto;
-		overscroll-behavior-x: contain;
+		overscroll-behavior: contain;
 		scroll-snap-type: x proximity;
 		scrollbar-width: none;
-		padding: 0.25rem 0.5rem env(safe-area-inset-bottom, 0px);
+		padding: 0.25rem max(0.5rem, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px)
+			max(0.5rem, env(safe-area-inset-left, 0px));
 	}
 
 	.app-mobile-dock > * {
@@ -309,14 +390,31 @@
 	}
 	.app-horizontal-rail[data-desktop-grid='true'] > * {
 		min-width: 0;
+		scroll-snap-align: none;
 	}
 }
 
 @media (min-width: 64rem) {
 	.app-topbar {
-		padding-inline: 1.75rem;
+		padding-right: max(1.75rem, env(safe-area-inset-right, 0px));
+		padding-left: max(1.75rem, env(safe-area-inset-left, 0px));
 	}
 	.app-content-scroll {
-		padding: 1.5rem 1.75rem 2rem;
+		padding: 1.5rem max(1.75rem, env(safe-area-inset-right, 0px)) 2rem
+			max(1.75rem, env(safe-area-inset-left, 0px));
+		scroll-padding-bottom: 1rem;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.app-shell *,
+	.app-shell *::before,
+	.app-shell *::after,
+	[data-slot='dropdown-menu-content'],
+	[data-slot='dropdown-menu-content'] * {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
 	}
 }

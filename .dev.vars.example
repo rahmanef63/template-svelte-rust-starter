@@ -1,14 +1,57 @@
-# Local Worker development only. Copy selected values to an ignored .dev.vars
-# after declaring matching development bindings in cloudflare.config.ts.
-# The stock config declares bindings only for starter-smoke. The smoke script
-# creates and removes .dev.vars.starter-smoke itself. Leave that file alone.
-# Match the origin to your actual local port. Keep external services disabled.
-PUBLIC_SITE_URL=http://localhost:5173
+# Local Cloudflare Worker development/smoke reference only (dotenv syntax).
+# NOT loaded in production: a deployed Worker receives bindings declared in
+# cloudflare.config.ts via bindings.text(...) for non-secret settings and
+# bindings.secret()/Worker secrets for credentials.
+# Docs: https://developers.cloudflare.com/workers/configuration/secrets/#local-development-with-secrets
+#       https://developers.cloudflare.com/cf/projects/cloudflare-config/
+# Local tooling may load .dev.vars or .dev.vars.<mode>; scripts/smoke-cloudflare.mjs writes a
+# temporary .dev.vars.starter-smoke with synthetic fixture values and deletes it on exit.
+# Copy to .dev.vars only for local work. Never commit real credentials; .dev.vars* is ignored.
+# Base app settings and optional integrations are documented in .env.example.
+
+# Public site origin for local Worker runs (synthetic local example: http://localhost:4201).
+PUBLIC_SITE_URL=
+# Indexing stays off locally. See https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag
 PUBLIC_SEO_INDEXABLE=false
+# Optional browser-visible Convex deployment URL. Leave empty for an unlinked Worker.
 PUBLIC_CONVEX_URL=
+
+# Authentication stays off by default. Enable only for local Worker auth testing.
 AUTH_ENABLED=false
+# google or workos. For WorkOS also set AUTH_PROFILE=workos.
+AUTH_PROVIDER=google
+# google-oidc, better-auth or workos. See docs/auth.md for callback routes.
+AUTH_PROFILE=google-oidc
+
+# OAuth client identifier (not a secret): Google web client ID or WorkOS client_ ID.
+# Google format: <project-number>-<suffix>.apps.googleusercontent.com
+# Synthetic invalid example: 123456789012-example.apps.googleusercontent.com
+# Obtain from https://console.cloud.google.com/auth/clients > your Web application client.
+# WorkOS format: client_<opaque-id>; synthetic invalid example: client_exampleinvalid0000
+# Obtain from https://workos.com/docs/authkit.
+# Scope: public OAuth client identifier; environment: local .dev.vars only.
+AUTH_CLIENT_ID=
+
+# Private OAuth client secret. Leave empty while AUTH_ENABLED=false.
+# Google format: GOCSPX-<opaque-secret>; synthetic invalid example: GOCSPX-example-only
+# Obtain from https://console.cloud.google.com/auth/clients > your Web application client.
+# WorkOS: opaque API key, no fixed prefix; synthetic invalid example:
+# synthetic-invalid-workos-api-key
+# Obtain from https://workos.com/docs/authkit.
+# Scope: confidential code exchange on the local Worker server; environment: local dev only.
+# Never store it on Convex or commit it.
+AUTH_CLIENT_SECRET=
+
+# Private cookie encryption key: 32 random bytes encoded as 43 base64url characters.
+# Synthetic invalid example (repeated character; never use):
+# AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+# Generate: node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+# See https://nodejs.org/api/crypto.html#cryptorandombytessize-callback
+# Scope: encrypts HttpOnly session/transaction cookies; environment: local dev only.
+AUTH_SESSION_SECRET=
+
+# Optional capabilities stay off locally.
+# AI/MCP guide: docs/ai-mcp.md
 AI_ENABLED=false
 MCP_CLIENT_ENABLED=false
 MCP_SERVER_ENABLED=false
-# Use .env.example for additional web settings only after declaring bindings.
-# Keep production credentials and deploy keys out of local Worker files.

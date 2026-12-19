@@ -4,9 +4,12 @@ Edit `src/lib/config/app.ts` for public app identity, landing copy and browser t
 Edit `src/routes/layout.css` for UI design tokens; the browser theme color is browser chrome,
 not a replacement for accessible light/dark UI tokens. Set `PUBLIC_SITE_URL` to your HTTPS
 origin when deploying. Titles and descriptions combine this identity with the page registry.
-Without an origin, canonical tags are omitted and indexing is disabled. App examples remain
-noindex. Public production indexing also requires `PUBLIC_SEO_INDEXABLE=true`; previews
-keep it false even when they have an origin. See [environment settings](environment.md).
+Without an origin, canonical/`og:url` tags are omitted and indexing is disabled. Only
+public pages listed in `PUBLIC_PAGES` on production responses with
+`PUBLIC_SEO_INDEXABLE=true` emit exactly one canonical and `og:url` (built from the
+explicit origin and normalized pathname, without query/hash). App examples remain noindex
+without canonical/`og:url`; previews and 404 responses omit both even when they have an
+origin. See [environment settings](environment.md).
 Never put secrets, user records or provider credentials in public configuration.
 
 `assets.config.ts` owns asset paths, dimensions, placeholder/custom status and prompt briefs.

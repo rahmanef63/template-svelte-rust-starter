@@ -84,11 +84,42 @@ There is no long-lived refresh-token database.
 - `getConvexToken(event, { forceRefreshToken? })`: an ID token or `null`, for the Convex
   client/server connection. Do not log it or serialize it into layout/page data.
 
-`POST /auth/token` accepts `{}` or `{ "forceRefreshToken": true }` from the configured
-origin and returns an uncached `{ idToken }` response. The browser passes that token to
-the Convex auth client in memory. The refresh token remains in the encrypted HttpOnly
+`getConvexAuthSnapshot(event, { forceRefreshToken? })` returns `{ idToken, tokenIdentifier }`
+from one server-side session snapshot (including Better Auth profile); `getConvexToken`
+remains a thin wrapper returning only the token. Better Auth maps Google's verified
+`sub` into a server-side `googleSubject` user field through the official
+`mapProfileToUser`/`user.additionalFields` options; `/auth/token` compares that session
+identity from `getSession` before calling `getAccessToken`, so an A→B cookie swap is
+rejected before provider token refresh. Older Better Auth cookies without that field
+fail closed through the post-snapshot identity check.
+
+The Better Auth public surface is deliberately limited to `GET /api/auth/callback/google`
+plus the starter's own `/auth/login`, `/auth/logout` and `/auth/token` routes; the generic
+Better Auth catch-all, `update-user` and `get-access-token` endpoints are not mounted.
+`googleSubject` uses `input: true` because the installed SDK's
+`parseAdditionalUserInputFromProviderProfile` drops fields marked `input: false` (Better
+Auth's normal guidance for non-user fields) before `mapProfileToUser` reaches the user
+record. `readBetterAuth` verifies the Google ID token signature, issuer, audience, expiry
+and requires the verified `sub` claim to match `session.user.googleSubject`; identity
+never comes from a user-supplied field in the mounted routes. Hazard: mounting a generic
+Better Auth handler/`update-user` path would let a signed-in user try to submit
+`googleSubject` (with `input: true`); adding such a handler requires a new trusted
+server-only field strategy and must close that route first. `POST /auth/token` accepts optional
+`forceRefreshToken` and `expectedTokenIdentifier` values from the configured origin and
+returns an uncached `{ idToken, tokenIdentifier }` response (both `null` when signed out
+or expired). If `expectedTokenIdentifier` does not match the snapshot identity, the route
+returns 409 `{ "error": "session-mismatch" }` without an ID token. The browser helper
+`createConvexTokenFetcher` sends the tab session's expected identity with the request and
+requires a matching response identity at resolution time; mismatches, late responses for
+an old identity, malformed/expired responses, logout and disabled auth return `null`
+before a token reaches Convex. The expected identifier is only a client-side binding
+check: authorization remains the server session snapshot and Convex JWT verification, and
+the client never asserts an identity to gain access. The browser passes the accepted token
+to the Convex auth client in memory. The refresh token remains in the encrypted HttpOnly
 cookie. `POST /auth/logout` requires the same origin and clears the cookies. There is
-no GET logout endpoint.
+no GET logout endpoint. The layout keys account-scoped UI and PWA controls by
+`tokenIdentifier`, so an A→B switch remounts app screens, releases notes drafts/guards and
+cannot apply one account's token or draft to the other.
 
 ## Private Convex example
 
@@ -115,9 +146,11 @@ Stateless sign-out clears this browser's session; it does not revoke Google's co
 log out other devices or invalidate previously copied cookies. A copied Google ID token
 remains acceptable to Convex until its own expiry, which can outlast the application
 session after renewal. Rotating `AUTH_SESSION_SECRET` invalidates application cookies,
-not already-issued Google tokens. A product needing immediate global logout, account
-suspension or device revocation needs a revocable server session/authorization design
-and corresponding backend checks before launch.
+not already-issued Google tokens. Clearing local state or rejecting late/mismatched
+responses cannot revoke a token that was already issued or cancel a mutation already sent
+in flight; that mutation may still commit server-side. A product needing immediate global
+logout, account suspension or device revocation needs a revocable server session or
+authorization design and corresponding backend checks before launch.
 
 Sources: [Google OIDC](https://developers.google.com/identity/openid-connect/openid-connect),
 [openid-client](https://github.com/panva/openid-client),

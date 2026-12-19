@@ -92,6 +92,17 @@ try {
 	assert.match(login.headers.get('set-cookie') ?? '', /HttpOnly/i);
 	assert.equal((await request('/auth/callback')).status, 404);
 	assert.equal((await request('/api/auth/get-access-token')).status, 404);
+	assert.equal((await request('/api/auth/update-user')).status, 404);
+	assert.equal(
+		(
+			await request('/api/auth/update-user', {
+				method: 'POST',
+				headers: { origin, 'content-type': 'application/json' },
+				body: '{}'
+			})
+		).status,
+		404
+	);
 	const callback = await request('/api/auth/callback/google?code=fixture&state=invalid');
 	assert.equal(callback.status, 302);
 	assert.match(callback.headers.get('location') ?? '', /error=/);
@@ -101,7 +112,7 @@ try {
 		body: '{}'
 	});
 	assert.equal(token.status, 200);
-	assert.deepEqual(await token.json(), { idToken: null });
+	assert.deepEqual(await token.json(), { idToken: null, tokenIdentifier: null });
 	const ai = await request('/api/ai/config');
 	assert.deepEqual(await ai.json(), {
 		ai: { enabled: false, providers: [] },

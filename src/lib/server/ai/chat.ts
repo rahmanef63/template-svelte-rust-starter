@@ -19,9 +19,36 @@ export function providerFetch(
 	};
 }
 
-export function chatResponse(input: ReturnType<typeof parseChat>, requestSignal: AbortSignal) {
+export const CHAT_TIMEOUT_MS = 60_000;
+const OUTPUT_CHARACTER_LIMIT = 32_000;
+const REDACTED = '[redacted]';
+
+function redactionMarker(secret: string) {
+	return REDACTED.includes(secret) ? '*' : REDACTED;
+}
+
+function redact(text: string, secret: string, marker: string) {
+	let result = text;
+	for (let pass = 0; pass < 8 && result.includes(secret); pass += 1)
+		result = result.split(secret).join(marker);
+	// Marker text must not create a new occurrence of the credential.
+	return result.includes(secret) ? result.split(secret).join('') : result;
+}
+
+function safePartialTail(pending: string, secret: string) {
+	const max = Math.min(pending.length, secret.length - 1);
+	for (let length = max; length > 0; length -= 1)
+		if (pending.endsWith(secret.slice(0, length))) return pending.slice(0, pending.length - length);
+	return pending;
+}
+
+export function chatResponse(
+	input: ReturnType<typeof parseChat>,
+	requestSignal: AbortSignal,
+	timeoutMs = CHAT_TIMEOUT_MS
+) {
 	const stop = new AbortController();
-	const signal = AbortSignal.any([requestSignal, stop.signal, AbortSignal.timeout(60_000)]);
+	const signal = AbortSignal.any([requestSignal, stop.signal, AbortSignal.timeout(timeoutMs)]);
 	const providers = {
 		openai: () =>
 			createOpenAI({
@@ -43,13 +70,32 @@ export function chatResponse(input: ReturnType<typeof parseChat>, requestSignal:
 			})(input.model)
 	};
 	let cancelled = false;
+	let closed = false;
+	const marker = redactionMarker(input.apiKey);
 	const encoder = new TextEncoder();
 	const body = new ReadableStream<Uint8Array>({
 		async start(controller) {
-			const send = (event: ChatEvent) => {
-				if (!cancelled) controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+			const close = () => {
+				if (closed || cancelled) return;
+				closed = true;
+				try {
+					controller.close();
+				} catch {
+					// The stream was already closed or cancelled.
+				}
 			};
+			const send = (event: ChatEvent) => {
+				if (cancelled || closed) return;
+				try {
+					controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+				} catch {
+					cancelled = true;
+					stop.abort();
+				}
+			};
+			let pending = '';
 			try {
+				if (signal.aborted) throw new Error('Generation stopped');
 				const result = streamText({
 					model: providers[input.provider](),
 					messages: input.messages,
@@ -58,17 +104,17 @@ export function chatResponse(input: ReturnType<typeof parseChat>, requestSignal:
 					abortSignal: signal,
 					telemetry: { isEnabled: false },
 					providerOptions: { openai: { store: false } },
-					// Errors are represented by the safe stream event below, never logged with request data.
-					onError: () => {}
+					// Errors and warnings are represented by the safe stream event below, never logged with request data.
+					onError: () => {},
+					onWarning: () => {}
 				});
 				let length = 0;
-				let pending = '';
 				for await (const part of result.fullStream) {
 					if (part.type === 'error' || part.type === 'abort') throw new Error('Generation ended');
 					if (part.type !== 'text-delta') continue;
 					length += part.text.length;
-					if (length > 32000) throw new Error('Output limit');
-					pending = (pending + part.text).split(input.apiKey).join('[redacted]');
+					if (length > OUTPUT_CHARACTER_LIMIT) throw new Error('Output limit');
+					pending = redact(pending + part.text, input.apiKey, marker);
 					const safeLength = Math.max(0, pending.length - input.apiKey.length + 1);
 					if (safeLength) send({ type: 'text', text: pending.slice(0, safeLength) });
 					pending = pending.slice(safeLength);
@@ -77,6 +123,8 @@ export function chatResponse(input: ReturnType<typeof parseChat>, requestSignal:
 				if (pending) send({ type: 'text', text: pending });
 				send({ type: 'done' });
 			} catch {
+				const tail = pending ? safePartialTail(pending, input.apiKey) : '';
+				if (tail) send({ type: 'text', text: tail });
 				send({
 					type: 'error',
 					message:
@@ -84,7 +132,7 @@ export function chatResponse(input: ReturnType<typeof parseChat>, requestSignal:
 				});
 			} finally {
 				stop.abort();
-				if (!cancelled) controller.close();
+				close();
 			}
 		},
 		cancel() {

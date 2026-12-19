@@ -7,6 +7,7 @@ import {
 	clearSession,
 	consumeTransaction,
 	establishSession,
+	getConvexAuthSnapshot,
 	getConvexToken,
 	readSession,
 	requireSession,
@@ -149,4 +150,37 @@ test('large refresh credentials are omitted and expired nonrenewable sessions re
 	expect(refreshIdentity).not.toHaveBeenCalled();
 	vi.setSystemTime(Date.now() + 121_000);
 	expect(await readSession(current)).toBeNull();
+});
+
+test('Convex auth snapshot binds the token and identity from one server record', async () => {
+	const current = event();
+	await establishSession(current, config(), tokens());
+	expect(await getConvexAuthSnapshot(current)).toEqual({
+		idToken: 'test-id-token',
+		tokenIdentifier: 'https://accounts.google.com|member-1'
+	});
+	vi.mocked(refreshIdentity).mockResolvedValue({
+		...tokens(),
+		idToken: 'refreshed-id-token'
+	});
+	const refreshed = await getConvexAuthSnapshot(current, { forceRefreshToken: true });
+	expect(refreshed).toEqual({
+		idToken: 'refreshed-id-token',
+		tokenIdentifier: 'https://accounts.google.com|member-1'
+	});
+	privateEnv.AUTH_ENABLED = 'false';
+	expect(await getConvexAuthSnapshot(current)).toBeNull();
+});
+
+test('expired sessions never yield a Convex auth snapshot', async () => {
+	vi.useFakeTimers();
+	const current = event();
+	await establishSession(current, config(), {
+		...tokens(),
+		idTokenExpiresAt: Math.floor(Date.now() / 1000) + 120,
+		refreshToken: undefined
+	});
+	vi.setSystemTime(Date.now() + 121_000);
+	expect(await getConvexAuthSnapshot(current)).toBeNull();
+	expect(await getConvexAuthSnapshot(current, { forceRefreshToken: true })).toBeNull();
 });

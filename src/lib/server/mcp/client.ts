@@ -3,6 +3,23 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import packageJson from '../../../../package.json';
 import type { McpConnection } from './config';
+import {
+	McpExecutionConflictError,
+	McpPermissionDeniedError,
+	McpRuntimeUnavailableError,
+	type McpAuditEventSink,
+	type McpAuditOutcome,
+	type McpExecutionConflictCode,
+	type McpExecutionKey,
+	type McpExecutionLedger,
+	type McpPermissionPolicy,
+	type McpPrincipal,
+	type McpToolAccess
+} from './contracts';
+import { createMcpAuditEvent, recordMcpAudit } from './audit';
+import { createMcpPrincipal } from './identity';
+import { createExecutionKey, validateMcpArguments } from './ledger';
+import { LEGACY_DIRECT_POLICY, checkMcpPermission } from './policy';
 
 export function redact(value: unknown, secrets: string[]): unknown {
 	if (typeof value === 'string')
@@ -15,6 +32,31 @@ export function redact(value: unknown, secrets: string[]): unknown {
 			Object.entries(value).map(([key, item]) => [redact(key, secrets), redact(item, secrets)])
 		);
 	return value;
+}
+
+export type McpPermissionContext = {
+	readonly principal: McpPrincipal;
+	readonly policy: McpPermissionPolicy;
+};
+
+export type McpCallContext = McpPermissionContext & {
+	readonly audit: McpAuditEventSink;
+	readonly ledger: McpExecutionLedger;
+	/** Clock in Unix milliseconds; injectable for deterministic tests. */
+	readonly now?: () => number;
+};
+
+const LEGACY_PRINCIPAL = createMcpPrincipal('service', 'internal-direct-call');
+const MAX_RESULT_CHARS = 64_000;
+
+function conflictMessage(code: McpExecutionConflictCode): string {
+	if (code === 'duplicate')
+		return 'This exact MCP tool call was already executed; inspect its state instead of repeating it.';
+	if (code === 'conflict')
+		return 'An identical MCP tool call is already in progress; wait for its result.';
+	if (code === 'uncertain')
+		return 'An earlier identical MCP tool call may have completed remotely; inspect its state before retrying.';
+	return 'The MCP request was aborted before submission; nothing was sent.';
 }
 
 async function withClient<T>(
@@ -99,11 +141,102 @@ async function discover(client: Client, connection: McpConnection, signal: Abort
 export async function listRemoteTools(
 	connection: McpConnection,
 	token: string,
-	signal: AbortSignal
+	signal: AbortSignal,
+	context?: McpPermissionContext
 ) {
+	if (context) {
+		const decision = await checkMcpPermission(context.policy, {
+			principal: context.principal,
+			connection: connection.alias,
+			operation: 'list'
+		});
+		if (!decision.allowed) throw new McpPermissionDeniedError(decision.code, decision.reason);
+	}
 	return withClient(connection, token, signal, async (client, deadline) =>
 		redact(await discover(client, connection, deadline), [token, connection.url])
 	);
+}
+
+function makeAudit(
+	context: McpCallContext,
+	connection: McpConnection,
+	tool: string,
+	access: McpToolAccess
+) {
+	const startedAt = (context.now ?? Date.now)();
+	return (
+		outcome: McpAuditOutcome,
+		extra?: {
+			reasonCode?: string;
+			executionRef?: string;
+		}
+	) => {
+		const now = (context.now ?? Date.now)();
+		return createMcpAuditEvent(
+			{
+				principal: context.principal,
+				connection: connection.alias,
+				tool,
+				operation: 'execute',
+				access,
+				outcome,
+				...(extra?.reasonCode ? { reasonCode: extra.reasonCode } : {}),
+				...(extra?.executionRef ? { executionRef: extra.executionRef } : {}),
+				durationMs: Math.max(0, now - startedAt)
+			},
+			now
+		);
+	};
+}
+
+type LeaseAwareLedger = McpExecutionLedger & {
+	complete(key: McpExecutionKey, options?: { leaseToken: string }): Promise<void>;
+	markUncertain(
+		key: McpExecutionKey,
+		reasonCode: string,
+		options?: { leaseToken: string }
+	): Promise<void>;
+	cancel(key: McpExecutionKey, options?: { leaseToken: string }): Promise<void>;
+};
+
+function finishOptions(leaseToken: string | undefined): { leaseToken: string } | undefined {
+	return leaseToken ? { leaseToken } : undefined;
+}
+
+async function completeLedger(
+	ledger: McpExecutionLedger,
+	key: McpExecutionKey,
+	leaseToken: string | undefined
+): Promise<void> {
+	const options = finishOptions(leaseToken);
+	await (options ? (ledger as LeaseAwareLedger).complete(key, options) : ledger.complete(key));
+}
+
+async function cancelLedger(
+	ledger: McpExecutionLedger,
+	key: McpExecutionKey,
+	leaseToken: string | undefined
+): Promise<void> {
+	const options = finishOptions(leaseToken);
+	await (options ? (ledger as LeaseAwareLedger).cancel(key, options) : ledger.cancel(key));
+}
+
+async function markUncertain(
+	context: McpCallContext,
+	key: McpExecutionKey,
+	reasonCode: string,
+	leaseToken?: string
+): Promise<void> {
+	try {
+		const options = finishOptions(leaseToken);
+		await (options
+			? (context.ledger as LeaseAwareLedger).markUncertain(key, reasonCode, options)
+			: context.ledger.markUncertain(key, reasonCode));
+	} catch {
+		throw new McpRuntimeUnavailableError(
+			'MCP execution ledger could not record an uncertain outcome; inspect remote state before retrying.'
+		);
+	}
 }
 
 export async function executeRemoteTool(
@@ -112,26 +245,212 @@ export async function executeRemoteTool(
 	tool: string,
 	args: Record<string, unknown>,
 	confirmed: boolean,
-	signal: AbortSignal
+	signal: AbortSignal,
+	context?: McpCallContext
 ) {
 	if (!confirmed || !connection.tools.includes(tool))
 		throw new Error('Tool is not approved for this call');
-	if (JSON.stringify(args).length > 16000) throw new Error('Tool arguments exceed the limit');
-	return withClient(connection, token, signal, async (client, deadline) => {
-		const tools = await discover(client, connection, deadline);
-		if (!tools.some((item) => item.name === tool))
-			throw new Error('Tool is not currently advertised');
-		const result = await client.callTool({ name: tool, arguments: args }, CallToolResultSchema, {
-			signal: deadline,
-			timeout: 15_000
+	validateMcpArguments(args);
+	const permissionRequest = {
+		principal: context ? context.principal : LEGACY_PRINCIPAL,
+		connection: connection.alias,
+		operation: 'execute' as const,
+		tool
+	};
+	const decision = await checkMcpPermission(
+		context ? context.policy : LEGACY_DIRECT_POLICY,
+		permissionRequest
+	);
+	if (!decision.allowed) {
+		if (context) {
+			await recordMcpAudit(
+				context.audit,
+				makeAudit(context, connection, tool, 'write')('denied', { reasonCode: decision.code })
+			);
+		}
+		throw new McpPermissionDeniedError(decision.code, decision.reason);
+	}
+	const access: McpToolAccess = decision.access;
+	const executionKey: McpExecutionKey | undefined =
+		context && access === 'write'
+			? createExecutionKey(context.principal.id, connection.alias, tool, args)
+			: undefined;
+	const audit = context ? makeAudit(context, connection, tool, access) : undefined;
+	let executionRef: string | undefined;
+	let leaseToken: string | undefined;
+	let ledgerClaimed = false;
+	let callSubmitted = false;
+
+	// Claim writes before any remote connection so duplicate or uncertain calls never
+	// depend on remote availability and parallel identical calls do not both discover.
+	if (context && executionKey) {
+		let begun;
+		try {
+			begun = await context.ledger.begin({
+				key: executionKey,
+				principalId: context.principal.id,
+				connection: connection.alias,
+				tool
+			});
+		} catch {
+			throw new McpRuntimeUnavailableError('MCP execution ledger is unavailable.');
+		}
+		if (begun.status !== 'started') {
+			await recordMcpAudit(
+				context.audit,
+				audit!(begun.status, {
+					reasonCode: begun.status,
+					executionRef: begun.executionRef
+				})
+			);
+			throw new McpExecutionConflictError(begun.status, conflictMessage(begun.status));
+		}
+		executionRef = begun.executionRef;
+		leaseToken = begun.leaseToken;
+		ledgerClaimed = true;
+	}
+
+	try {
+		return await withClient(connection, token, signal, async (client, deadline) => {
+			const tools = await discover(client, connection, deadline);
+			if (!tools.some((item) => item.name === tool))
+				throw new Error('Tool is not currently advertised');
+			if (!context) {
+				callSubmitted = true;
+				const result = await client.callTool(
+					{ name: tool, arguments: args },
+					CallToolResultSchema,
+					{
+						signal: deadline,
+						timeout: 15_000
+					}
+				);
+				if (result.isError) throw new Error('Remote tool failed');
+				const output = redact(
+					{ content: result.content, structuredContent: result.structuredContent },
+					[token, connection.url]
+				);
+				if (JSON.stringify(output).length > MAX_RESULT_CHARS)
+					throw new Error('Tool result exceeds the display limit');
+				return output;
+			}
+			if (executionKey) {
+				try {
+					await recordMcpAudit(
+						context.audit,
+						audit!('submitted', { executionRef, reasonCode: 'submitted' })
+					);
+				} catch (cause) {
+					try {
+						await cancelLedger(context.ledger, executionKey, leaseToken);
+						ledgerClaimed = false;
+					} catch {
+						/* Leaving a submitted record blocks retries, which is the safer failure. */
+					}
+					throw cause;
+				}
+			} else {
+				await recordMcpAudit(context.audit, audit!('submitted', { reasonCode: 'submitted' }));
+			}
+			if (signal.aborted || deadline.aborted) {
+				if (executionKey) {
+					try {
+						await cancelLedger(context.ledger, executionKey, leaseToken);
+						ledgerClaimed = false;
+					} catch {
+						/* A stuck submitted record still fails closed for later retries. */
+					}
+				}
+				await recordMcpAudit(
+					context.audit,
+					audit!('aborted', { reasonCode: 'aborted-before-submission', executionRef })
+				);
+				throw new McpExecutionConflictError('aborted', conflictMessage('aborted'));
+			}
+			callSubmitted = true;
+			const call = await client
+				.callTool({ name: tool, arguments: args }, CallToolResultSchema, {
+					signal: deadline,
+					timeout: 15_000
+				})
+				.then(
+					(result) => ({ ok: true as const, result }),
+					(cause: unknown) => ({ ok: false as const, cause })
+				);
+			if (!call.ok) {
+				const aborted = signal.aborted || deadline.aborted;
+				if (executionKey) {
+					const reasonCode = aborted ? 'aborted' : 'call-failed';
+					await markUncertain(context, executionKey, reasonCode, leaseToken);
+					await recordMcpAudit(context.audit, audit!('uncertain', { reasonCode, executionRef }));
+					throw new McpExecutionConflictError(
+						'uncertain',
+						'The remote tool request failed or was aborted after submission and may have completed; inspect its state before retrying.'
+					);
+				}
+				await recordMcpAudit(
+					context.audit,
+					audit!(aborted ? 'aborted' : 'failed', {
+						reasonCode: aborted ? 'aborted' : 'call-failed',
+						executionRef
+					})
+				);
+				throw call.cause instanceof Error
+					? call.cause
+					: new Error('The remote tool request failed.');
+			}
+			const result = call.result;
+			if (result.isError) {
+				if (executionKey) {
+					await markUncertain(context, executionKey, 'remote-tool-error', leaseToken);
+					await recordMcpAudit(
+						context.audit,
+						audit!('uncertain', { reasonCode: 'remote-tool-error', executionRef })
+					);
+					throw new McpExecutionConflictError(
+						'uncertain',
+						'The remote tool reported an error after submission and may have partially completed; inspect its state before retrying.'
+					);
+				}
+				await recordMcpAudit(
+					context.audit,
+					audit!('failed', { reasonCode: 'remote-tool-error', executionRef })
+				);
+				throw new Error('Remote tool failed');
+			}
+			if (executionKey) {
+				try {
+					await completeLedger(context.ledger, executionKey, leaseToken);
+				} catch {
+					await recordMcpAudit(
+						context.audit,
+						audit!('uncertain', { reasonCode: 'ledger-complete-failed', executionRef })
+					);
+					throw new McpRuntimeUnavailableError(
+						'MCP execution ledger could not record a completed call; inspect remote state before retrying.'
+					);
+				}
+			}
+			const output = redact(
+				{ content: result.content, structuredContent: result.structuredContent },
+				[token, connection.url]
+			);
+			await recordMcpAudit(
+				context.audit,
+				audit!('succeeded', { reasonCode: 'succeeded', executionRef })
+			);
+			if (JSON.stringify(output).length > MAX_RESULT_CHARS)
+				throw new Error('Tool result exceeds the display limit');
+			return output;
 		});
-		if (result.isError) throw new Error('Remote tool failed');
-		const output = redact(
-			{ content: result.content, structuredContent: result.structuredContent },
-			[token, connection.url]
-		);
-		if (JSON.stringify(output).length > 64000)
-			throw new Error('Tool result exceeds the display limit');
-		return output;
-	});
+	} catch (cause) {
+		if (ledgerClaimed && !callSubmitted) {
+			try {
+				await cancelLedger(context!.ledger, executionKey!, leaseToken);
+			} catch {
+				/* Leaving a submitted record blocks retries, which is the safer failure. */
+			}
+		}
+		throw cause;
+	}
 }

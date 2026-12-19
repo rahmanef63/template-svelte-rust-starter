@@ -18,6 +18,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { exampleEnvs } from './example-envs.mjs';
 
 const repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const root = mkdtempSync(join(tmpdir(), 'starter-'));
@@ -28,19 +29,6 @@ const profileCapabilities = {
 	rust: { convex: false, storage: false, analytics: false, rust: true, demo: false },
 	demo: { convex: true, storage: false, analytics: true, rust: true, demo: true }
 };
-const demoExamples = [
-	'.env.example',
-	'.env.vercel.example',
-	'.env.convex.example',
-	'.env.node.example',
-	'.env.rust.example',
-	'.env.cloudflare.example',
-	'.dev.vars.example',
-	'.env.ci.example',
-	'.env.preview.example',
-	'.env.staging.example',
-	'.env.production.example'
-];
 const syntheticPrivate = [
 	'.env.local.example',
 	'nested/.env.example',
@@ -177,7 +165,9 @@ function testGeneratorFixture() {
 	for (const path of syntheticPrivate)
 		assert.ok(!demoPreview.includes(path), `demo preview included ${path}`);
 	for (const path of [
-		...demoExamples,
+		'.env.example',
+		'.env.vercel.example',
+		'.env.convex.example',
 		'src/env.ts',
 		'package.json',
 		'bun.lock',
@@ -185,7 +175,10 @@ function testGeneratorFixture() {
 		'slices/app-shell/index.ts'
 	])
 		assert.ok(demoPreview.includes(path), `demo preview missed ${path}`);
-	assert.ok(!demoPreview.some((path) => path.startsWith('.github/')), 'demo included .github');
+	assert.deepEqual(
+		demoPreview.filter((path) => path.startsWith('.github/')),
+		['.github/workflows/ci.yml']
+	);
 	const demoWriteDir = join(root, 'fixture-demo-write');
 	const demoWrite = previewPaths(runScaffold(fixture, 'demo', 'fixture', demoWriteDir, '--write'));
 	assert.deepEqual(demoWrite, demoPreview);
@@ -222,7 +215,7 @@ function testGeneratorFixture() {
 	const rustOrigin = JSON.parse(readFileSync(join(rustApp, 'starter-origin.json'), 'utf8'));
 	assert.equal(rustOrigin.source, source);
 	assert.equal(rustOrigin.profile, 'rust');
-	assert.equal(rustOrigin.generator, 2);
+	assert.equal(rustOrigin.generator, 3);
 
 	const dataApp = join(root, 'fixture data app');
 	const dataPreview = previewPaths(runScaffold(fixture, 'data', 'fixture', dataApp));
@@ -285,6 +278,24 @@ function testGeneratorFixture() {
 		'--worktree',
 		'scripts/project-blueprint.ts'
 	);
+
+	for (const modulePath of [
+		'scripts/profile-templates.ts',
+		'scripts/profile-ci.ts',
+		'scripts/profile-smoke.mjs'
+	]) {
+		const moduleFile = join(fixture, modulePath);
+		const moduleOriginal = readFileSync(moduleFile);
+		writeFileSync(
+			moduleFile,
+			Buffer.concat([moduleOriginal, Buffer.from('\n// fixture module guard\n')])
+		);
+		const moduleError = expectScaffoldFailure(fixture, ['site', 'fixture', rejectedDir]);
+		assert.match(moduleError, /Generator inputs differ from HEAD/);
+		assert.ok(moduleError.includes(modulePath), moduleError);
+		assert(!existsSync(rejectedDir));
+		writeFileSync(moduleFile, moduleOriginal);
+	}
 
 	const readmeFile = join(fixture, 'README.md');
 	const readmeOriginal = readFileSync(readmeFile);
@@ -592,6 +603,25 @@ try {
 		assert.deepEqual(generate(first), preview);
 		const paths = previewPaths(preview);
 		assert.deepEqual(listFiles(first), paths);
+		assert.ok(paths.includes('.env.example'), `${profile} missed .env.example`);
+		if (profile === 'demo') {
+			for (const path of exampleEnvs)
+				assert.ok(paths.includes(path), `demo preview missed ${path}`);
+		}
+		assert.deepEqual(
+			paths.filter((path) => path.startsWith('.github/')),
+			['.github/workflows/ci.yml'],
+			`${profile} must receive exactly the generated workflow`
+		);
+		const generatedWorkflow = readFileSync(join(first, '.github/workflows/ci.yml'), 'utf8');
+		assert.match(generatedWorkflow, /^name: CI$/m);
+		assert.match(generatedWorkflow, /permissions:\n {2}contents: read/);
+		assert.ok(!/secrets\.|deploy|release-review|gitleaks/.test(generatedWorkflow));
+		const workflowRunCommands = [...generatedWorkflow.matchAll(/^\s+- run: (.+)$/gm)].map((match) =>
+			match[1].trim()
+		);
+		assert.ok(workflowRunCommands.includes('bun install --frozen-lockfile'));
+		assert.ok(workflowRunCommands.includes('bun run verify'));
 		const origin = JSON.parse(readFileSync(join(first, 'starter-origin.json'), 'utf8'));
 		assert.deepEqual(Object.keys(origin).sort(), [
 			'generator',
@@ -605,7 +635,7 @@ try {
 		assert.deepEqual(origin, {
 			source,
 			starterVersion: pkg.version,
-			generator: 2,
+			generator: 3,
 			profile,
 			slug: 'fixture',
 			installed: profileCapabilities[profile],
@@ -653,32 +683,88 @@ try {
 				pkg.version
 			);
 			assert.match(readFileSync(join(first, 'backend/Cargo.toml'), 'utf8'), /version = "1\.0\.0"/);
-			for (const path of demoExamples) assert.ok(paths.includes(path), `demo missed ${path}`);
+			for (const path of ['.env.example', '.env.vercel.example', '.env.convex.example'])
+				assert.ok(paths.includes(path), `demo missed ${path}`);
+			for (const command of [
+				'cargo fmt --check --manifest-path backend/Cargo.toml',
+				'bun run test:api',
+				'bun run verify',
+				'bun run test:e2e',
+				'bun run test:dev'
+			])
+				assert.ok(workflowRunCommands.includes(command), `demo workflow missed ${command}`);
+			assert.ok(!workflowRunCommands.includes('bun run test:smoke'));
 		} else {
 			assert(!existsSync(join(first, 'src/routes/apps')));
 			assert.equal(existsSync(join(first, 'backend')), profile === 'rust');
 			assert.equal(existsSync(join(first, 'src/convex')), profile === 'data');
-			const example = readFileSync(join(first, '.env.example'), 'utf8');
-			const keys = [...example.matchAll(/^([A-Z_]+)=/gm)].map((match) => match[1]);
-			const expected = { site: [], data: ['PUBLIC_CONVEX_URL'], rust: ['RUST_API_URL'] };
-			assert.deepEqual(keys, expected[profile]);
 			const reducedPkg = JSON.parse(readFileSync(join(first, 'package.json'), 'utf8'));
 			assert.equal(reducedPkg.name, 'fixture');
 			assert.equal(reducedPkg.version, '0.1.0');
+			assert.equal(reducedPkg.scripts.verify, 'bun run check && bun run build');
+			assert.equal(
+				reducedPkg.scripts['test:smoke'],
+				'DEPLOY_TARGET=node bun run build && node scripts/profile-smoke.mjs'
+			);
+			assert.ok(!reducedPkg.scripts['test:e2e'] && !reducedPkg.scripts['test:dev']);
 			if (profile === 'site') assert.deepEqual(reducedPkg.dependencies, {});
+			if (profile === 'data') assert.deepEqual(Object.keys(reducedPkg.dependencies), ['convex']);
+			if (profile === 'rust') assert.deepEqual(Object.keys(reducedPkg.dependencies), ['zod']);
+			assert.equal(reducedPkg.devDependencies['@playwright/test'], undefined);
+			assert.equal(reducedPkg.devDependencies['vitest'], undefined);
+			assert.equal(reducedPkg.devDependencies['web-vitals'], undefined);
 			if (profile === 'rust')
 				assert.match(
 					readFileSync(join(first, 'backend/Cargo.toml'), 'utf8'),
 					/version = "1\.0\.0"/
 				);
+			const expectedWorkflowCommands =
+				profile === 'rust'
+					? [
+							'bun install --frozen-lockfile',
+							'cargo fmt --check --manifest-path backend/Cargo.toml',
+							'cargo clippy --locked --manifest-path backend/Cargo.toml --all-targets -- -D warnings',
+							'bun run test:api',
+							'bun run verify',
+							'bun run test:smoke'
+						]
+					: ['bun install --frozen-lockfile', 'bun run verify', 'bun run test:smoke'];
+			assert.deepEqual(workflowRunCommands, expectedWorkflowCommands);
+			assert.match(
+				readFileSync(join(first, 'src/lib/config/public-pages.ts'), 'utf8'),
+				/export const PUBLIC_PAGES/
+			);
+			assert.ok(existsSync(join(first, 'scripts/profile-smoke.mjs')));
 			const run = (...args) => execFileSync('bun', args, { cwd: first, stdio: 'inherit' });
 			run('install', '--lockfile-only', '--ignore-scripts');
 		}
 		const run = (...args) => execFileSync('bun', args, { cwd: first, stdio: 'inherit' });
 		run('install', '--frozen-lockfile', '--linker', 'isolated');
-		run('run', 'check');
-		run('run', 'build');
-		if (profile === 'data') await testDataRuntime(first);
+		if (profile === 'demo') {
+			run('run', 'check');
+			run('run', 'build');
+			const nodeBuildEnv = { ...process.env, DEPLOY_TARGET: 'node' };
+			execFileSync('bun', ['run', 'build'], { cwd: first, stdio: 'inherit', env: nodeBuildEnv });
+			execFileSync('node', ['scripts/smoke-node.mjs'], { cwd: first, stdio: 'inherit' });
+		} else {
+			run('run', 'verify');
+			run('run', 'test:smoke');
+			if (profile === 'data') await testDataRuntime(first);
+			if (profile === 'site') {
+				const appFile = join(first, 'src/lib/config/app.ts');
+				const originalApp = readFileSync(appFile);
+				writeFileSync(appFile, 'export const appConfig = { broken syntax');
+				let failure;
+				try {
+					run('run', 'verify');
+				} catch (error) {
+					failure = error;
+				}
+				assert.ok(failure, 'Broken fixture must make the workflow verify command fail');
+				assert.notEqual(failure.status, 0);
+				writeFileSync(appFile, originalApp);
+			}
+		}
 	}
 } finally {
 	rmSync(root, { force: true, recursive: true });

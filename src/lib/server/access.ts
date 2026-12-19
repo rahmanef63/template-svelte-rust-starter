@@ -4,6 +4,14 @@ import { siteOrigin } from '#lib/config/metadata.ts';
 import * as env from '$app/env/private';
 import * as publicEnv from '$app/env/public';
 import { readSession } from '#lib/server/auth/session.ts';
+import {
+	DEFAULT_QUOTA_LIMIT,
+	DEFAULT_QUOTA_WINDOW_MS,
+	QuotaUnavailableError,
+	hashQuotaKey,
+	type QuotaDecision
+} from '#lib/server/limits/quota.ts';
+import { resolveQuotaAdapter } from '#lib/server/limits/registry.ts';
 
 export function matchesSecret(actual: string, expected: string): boolean {
 	if (!actual || !expected) return false;
@@ -40,6 +48,51 @@ export function consumeBurst(key: string, now = Date.now()): void {
 	}
 }
 
+export type RequestLimitScope = 'operator' | 'session' | 'mcp-server';
+
+function requestedQuotaMode(): string | undefined {
+	return (env as unknown as Record<string, string | undefined>).CAPABILITY_QUOTA_MODE;
+}
+
+/**
+ * Consume one unit from the configured quota adapter using a scoped, hashed key.
+ * Denial is returned as a decision; unavailable or invalid limiter setup throws
+ * QuotaUnavailableError so callers can fail closed with 503 instead of falling back.
+ */
+export async function consumeRequestLimit(
+	scope: RequestLimitScope,
+	principal: string
+): Promise<QuotaDecision> {
+	const key = hashQuotaKey(scope, principal);
+	try {
+		const adapter = await resolveQuotaAdapter(requestedQuotaMode());
+		return await adapter.consume({
+			key,
+			limit: DEFAULT_QUOTA_LIMIT,
+			windowMs: DEFAULT_QUOTA_WINDOW_MS
+		});
+	} catch (cause) {
+		if (cause instanceof QuotaUnavailableError) throw cause;
+		if (isHttpError(cause)) throw cause;
+		throw new QuotaUnavailableError();
+	}
+}
+
+/** Consume one unit per scoped principal; throws 429 when limited and 503 when unavailable. */
+export async function requireRequestLimit(
+	scope: RequestLimitScope,
+	principal: string
+): Promise<QuotaDecision> {
+	let decision: QuotaDecision;
+	try {
+		decision = await consumeRequestLimit(scope, principal);
+	} catch {
+		error(503, 'The rate limiter is unavailable. Try again shortly.');
+	}
+	if (!decision.allowed) error(429, 'Too many requests. Try again in a minute.');
+	return decision;
+}
+
 export async function requireCapabilityAccess(event: RequestEvent): Promise<void> {
 	if (event.request.method !== 'GET') requireAppOrigin(event.request, publicEnv.PUBLIC_SITE_URL);
 	const authorization = event.request.headers.get('authorization') ?? '';
@@ -49,12 +102,12 @@ export async function requireCapabilityAccess(event: RequestEvent): Promise<void
 		configured.length >= 32 &&
 		matchesSecret(authorization, `Bearer ${configured}`)
 	) {
-		consumeBurst(`operator:${configured}`);
+		await requireRequestLimit('operator', configured);
 		return;
 	}
 	const session = await readSession(event);
 	if (!session) error(401, 'Sign in or provide the application access token.');
-	consumeBurst(`session:${session.tokenIdentifier}`);
+	await requireRequestLimit('session', session.tokenIdentifier);
 }
 
 export async function readJsonBody(request: Request, maxBytes = 65_536): Promise<unknown> {

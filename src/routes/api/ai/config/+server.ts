@@ -1,7 +1,7 @@
 import * as env from '$app/env/private';
 import { error } from '@sveltejs/kit';
 import { requireCapabilityAccess } from '#lib/server/access.ts';
-import { aiSettings } from '#lib/server/ai/config.ts';
+import { AI_SETUP_MESSAGE, aiSettings } from '#lib/server/ai/config.ts';
 import { mcpConnections } from '#lib/server/mcp/config.ts';
 import type { RequestHandler } from './$types';
 
@@ -20,6 +20,6 @@ export const GET: RequestHandler = async (event) => {
 			{ headers: { 'Cache-Control': 'no-store' } }
 		);
 	} catch {
-		error(503, 'Assistant setup is incomplete. Check the private server configuration.');
+		error(503, AI_SETUP_MESSAGE);
 	}
 };

@@ -1,0 +1,209 @@
+{
+	"schema": 1,
+	"approvals": [
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "narrow",
+			"screen": "home",
+			"afterSha256": "b6c30cfa5a0f8e8460b56f5b9dad3d399d9b3eaef399b8a2b1a1f08dc4dbf285",
+			"note": "Reviewed r3 landing redesign: intentional layout and page-height change from main baseline; desktop/narrow/mobile capture reviewed."
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "narrow",
+			"screen": "apps-dashboard",
+			"afterSha256": "4b866ad860e1a693a2aca2a9eba032200109319f2832d724a32cbd3555f500b6",
+			"note": "Reviewed dependency version text and responsive shell/input drift plus desktop fresh-load snap correction (scrollTop 54 -> 0, first card visible below header).",
+			"diffSha256": "63fd25e7603722551620306615ca2ef3eaf2b19ca005891a955a0c7f6a68d655"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "narrow",
+			"screen": "apps-notes",
+			"afterSha256": "b4e8c3018eb7a227eac2e52eda5c50fd070a8a0fd525362b4b9352e250cea2fa",
+			"note": "Reviewed active breadcrumb title priority at 320px: full Private notes title with safe 44x44 workspace trigger; secondary workspace label truncates first.",
+			"diffSha256": "658c1c399373f4a1e24d98cce5f2e2bc2300c64d2e3ad95d2a347a85d7a2dd0a"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "narrow",
+			"screen": "apps-settings",
+			"afterSha256": "be02aea2cf3df106833da959df752a83941aff50a5fbe50f19a75cb1f0165086",
+			"note": "Reviewed dependency version text (Bun version display) and responsive shell/control styling drift from main baseline.",
+			"diffSha256": "6318498d896eb66dd89ec6a2f0983dc904237e4a13a23c394fa6b05a1d2daff4"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "narrow",
+			"screen": "apps-dashboard-interaction",
+			"afterSha256": "397867dda5217acfbd195394c0ee6b759408a1f112f37c0f981ced0af0ab5e0e",
+			"note": "Reviewed dependency version text and responsive shell/input drift plus desktop fresh-load snap correction (scrollTop 54 -> 0) in interaction-kit mode.",
+			"diffSha256": "0722fcff0d729b7f70515a57058c443706f4d149c7dad4422a2625441cd14a13"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "narrow",
+			"screen": "apps-settings-disclosure",
+			"afterSha256": "47db0cc0986d7667aa9ff6d23c4f083139b660787eb07026cbb8b91797bdbace",
+			"note": "Reviewed dependency version text (Bun version display) and responsive shell/control styling drift in disclosure-open state.",
+			"diffSha256": "484630fb172ccaa4fc414119af3fd9a8b78071a9665785b3cfb18eff3bf43d30"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "narrow",
+			"screen": "apps-dashboard-workspace-menu",
+			"afterSha256": "894c3b5894b6357b7fdc5a4b7b085334075a4739c49a2c2a37940e2e94b1d1f8",
+			"note": "Reviewed dependency version text and responsive shell/input drift plus desktop fresh-load snap correction (scrollTop 54 -> 0) with workspace menu open.",
+			"diffSha256": "46c1cdf9897c6e321c64bc4eba0d95efc4e08a72ae6184bc2b5c943a9af390eb"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "mobile",
+			"screen": "home",
+			"afterSha256": "1a09569513571fde5d159142913c88b4ef4db3fcaabe7bce8be2ecdbb81dadf1",
+			"note": "Reviewed r3 landing redesign: intentional layout and page-height change from main baseline; desktop/narrow/mobile capture reviewed."
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "mobile",
+			"screen": "apps-dashboard",
+			"afterSha256": "c9699f31edee2f7cf9774ed666e97b4770b092bb963263dee685318cd15df74a",
+			"note": "Reviewed dependency version text and responsive shell/input drift plus desktop fresh-load snap correction (scrollTop 54 -> 0, first card visible below header).",
+			"diffSha256": "a80e7607c696ff894e2a93f2826f74fb9693d731a10196c68ceba01a4191d259"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "mobile",
+			"screen": "apps-dashboard-interaction",
+			"afterSha256": "2c7760d49c9aa1ed4d14146948e79306d49ed18694df42960e19a45313569e7c",
+			"note": "Reviewed dependency version text and responsive shell/input drift plus desktop fresh-load snap correction (scrollTop 54 -> 0) in interaction-kit mode.",
+			"diffSha256": "8e2c2686a0d4a4da9e75a6db46d2eb2af6c52605b8add514f2372807d46cc071"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "mobile",
+			"screen": "apps-dashboard-workspace-menu",
+			"afterSha256": "86a603d35ce27d833fca84478ac586912608ab5447a9cfd8dc42f2a75ef08be6",
+			"note": "Reviewed dependency version text and responsive shell/input drift plus desktop fresh-load snap correction (scrollTop 54 -> 0) with workspace menu open.",
+			"diffSha256": "695ac42fa84f5c794704f21ff525d3f7fd57c110ef4456a5db0aca096795e4a7"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "desktop",
+			"screen": "home",
+			"afterSha256": "09f24a80cd305aeb752b56d383fa71c5ee421e1ea45cb9a5825da17cda6d46ac",
+			"note": "Reviewed r3 landing redesign: intentional layout and page-height change from main baseline; desktop/narrow/mobile capture reviewed."
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "desktop",
+			"screen": "apps-dashboard",
+			"afterSha256": "51ddb102912470244017c3116b1bf1b8584432d67d8b95c35a421b83ab672c87",
+			"note": "Reviewed dependency version text and responsive shell/input drift plus desktop fresh-load snap correction (scrollTop 54 -> 0, first card visible below header).",
+			"diffSha256": "563230d8a75181965222ffa6d30ecfedd68c35eaf8c68a6d94db64fe143509ac"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "desktop",
+			"screen": "apps-dashboard-interaction",
+			"afterSha256": "c84f2d6fa119a602546090611f2c8ca532b8e6571174be9c033da2c6e02aa7a3",
+			"note": "Reviewed dependency version text and responsive shell/input drift plus desktop fresh-load snap correction (scrollTop 54 -> 0) in interaction-kit mode.",
+			"diffSha256": "888f12d60686398d81e397ce0476d468ef4bbce51c3b4036879928c90140a3d5"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "desktop",
+			"screen": "apps-dashboard-workspace-menu",
+			"afterSha256": "a28210ed36eb3933912e3db685b3ae59705fa13e00464b195aacacc7c786b4d9",
+			"note": "Reviewed dependency version text and responsive shell/input drift plus desktop fresh-load snap correction (scrollTop 54 -> 0) with workspace menu open.",
+			"diffSha256": "3066bb11fde08aeaf011c5180d0faeeb2aed88cc859bf3026b1ce48bc7b9ea7f"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "narrow",
+			"screen": "apps-settings",
+			"afterSha256": "026641ce37fe7fac9e424352a2d9ee3ba154eca5e20a6498d3033af997e65824",
+			"note": "Reviewed CI capture of the Bun version and workspace trigger. Field, labels and bottom navigation remain visible.",
+			"diffSha256": "06c0f8b47b68c897193b97118213102df1af32a0a45dedf312e7ef302e3d3dd2"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "narrow",
+			"screen": "apps-settings-disclosure",
+			"afterSha256": "c2bba7edc355cd65a1d7423738fa4b221769426c3c39b6ef252aff08ddc25831",
+			"note": "Reviewed CI capture of the Bun version and workspace trigger. Field, labels and bottom navigation remain visible.",
+			"diffSha256": "7c1b4f0da4f724955f4ef2ae448addcc7f0e71c3c993a2e7a2f0be4e09d744f4"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "mobile",
+			"screen": "apps-dashboard",
+			"afterSha256": "a5839f81f81af98b827e1cdc5329519ed160217e747d46edf859796de8cd24f5",
+			"note": "Reviewed CI capture of updated versions and workspace trigger. The card rail remains horizontally scrollable.",
+			"diffSha256": "fc2cce8231e6472ea390876aeba7b59cba45a4bb1cd18b339e7e55a14cbc8148"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "mobile",
+			"screen": "apps-settings",
+			"afterSha256": "f6e8b435de7e110a69c633d7a48795cafe5e6451f3f32a089bcf36fea485186b",
+			"note": "Reviewed CI capture of the Bun version and workspace trigger. Field, labels and bottom navigation remain visible.",
+			"diffSha256": "787bb951d66469e6d4e2270adc6efcc5549f9ca078026825eaf8661867f03526"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "mobile",
+			"screen": "apps-settings-disclosure",
+			"afterSha256": "b60cf04f2ef1fb76a4a3ff51249eff06ba60b4e676b8a2d4169f3be289eed8f1",
+			"note": "Reviewed CI capture of the Bun version and workspace trigger. Field, labels and bottom navigation remain visible.",
+			"diffSha256": "d7d78e50672487ed2f90293a30eea58425f028d03ac8aa056f4ced1e8a2adecc"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "mobile",
+			"screen": "apps-dashboard-workspace-menu",
+			"afterSha256": "a4106b6b66bcd999cde1c1063275bebc93a4fe5c450d5d0879b54537bc2a9678",
+			"note": "Reviewed CI capture of updated versions and workspace trigger. The card rail remains horizontally scrollable.",
+			"diffSha256": "7d995773593cce6a03ad7e8466dbdc10a3140d86dfa999757ffe72d93a1828aa"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "desktop",
+			"screen": "apps-dashboard",
+			"afterSha256": "8bc36979aedcf912f473664bb0754d91c0c3ba7904cfff645612c3f1dda0c8e4",
+			"note": "Reviewed CI dashboard with updated stack versions and scroll origin. The first card is fully visible below the header.",
+			"diffSha256": "857694eef0003877fcdcdc4e97235dcc83876231cf7029b98643920a3777c19e"
+		},
+		{
+			"kind": "mismatch",
+			"base": "dd38bc15810145ea0555c7ea8bd62f36d1f7230c",
+			"viewport": "desktop",
+			"screen": "apps-dashboard-workspace-menu",
+			"afterSha256": "803b1e2940707d19027b81f4491eda1ecf2169ac771bac05b3a2a6f1fc3e18f8",
+			"note": "Reviewed CI dashboard with updated stack versions and scroll origin. The first card is fully visible below the header.",
+			"diffSha256": "78d371b907685690a5d0bce791c1ebe883710318a00d6a4e2af27df269f8cbdf"
+		}
+	]
+}

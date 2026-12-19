@@ -64,6 +64,24 @@ export default defineConfig(
 		}
 	},
 	{
+		files: ['src/service-worker.ts', 'src/service-worker/**/*.ts'],
+		languageOptions: {
+			parserOptions: {
+				projectService: false,
+				project: ['./src/service-worker/tsconfig.json'],
+				tsconfigRootDir: import.meta.dirname
+			}
+		},
+		rules: {
+			'@typescript-eslint/await-thenable': 'error',
+			'@typescript-eslint/no-floating-promises': ['error', { ignoreVoid: false }],
+			'@typescript-eslint/no-misused-promises': 'error',
+			'@typescript-eslint/only-throw-error': 'error',
+			'@typescript-eslint/prefer-promise-reject-errors': 'error',
+			'@typescript-eslint/switch-exhaustiveness-check': 'error'
+		}
+	},
+	{
 		files: ['src/convex/**/*.ts'],
 		ignores: ['**/*.{test,spec}.ts', '**/*.d.ts'],
 		plugins: { '@convex-dev': convex },

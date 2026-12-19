@@ -29,7 +29,13 @@ jobs:
           echo "Non-GitHub commit addresses by category (counts only)"
           git log --all --format='%ae%n%ce' | sort -u | awk '/@users.noreply.github.com$|@github.com$/ {next} /@(example\.(com|org|net)|localhost|.*\.invalid)$/ {example++;next} /@(gmail.com|outlook.com|yahoo.com|hotmail.com|proton.me)$/ {personal++;next} {other++} END {print "Example",example+0,"Personal provider",personal+0,"Other",other+0}'
           git grep -IlE '(@(gmail|outlook|hotmail|yahoo)\.com|[A-Za-z0-9-]+\.convex\.cloud)' -- ':!bun.lock' || test "$?" = 1
-          docker run --rm -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo -v "$PWD:/repo:ro" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb git --redact --log-opts=--all .
+          report="$(mktemp -d "$RUNNER_TEMP/credential-report.XXXXXX")"
+          status=0
+          docker run --rm -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo -v "$PWD:/repo:ro" -v "$report:/report:rw" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb git --redact --report-format=json --report-path=/report/redacted.json --log-opts=--all . || status=$?
+          if [ "$status" -ne 0 ] && [ -s "$report/redacted.json" ]; then
+            jq -r '.[] | [.Commit, .File, .RuleID, .StartLine] | @tsv' "$report/redacted.json"
+          fi
+          exit "$status"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
@@ -45,10 +51,13 @@ jobs:
       - run: cargo fmt --check --manifest-path backend/Cargo.toml
       - run: cargo clippy --locked --manifest-path backend/Cargo.toml --all-targets -- -D warnings
       - run: bun run test:api
+      - run: bun run check:env
       - run: bun run verify
       - run: git diff --exit-code -- src/convex/_generated
       - run: bun audit
   browser:
+    needs: visual
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -63,14 +72,156 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium firefox webkit
-      - run: bun run test:e2e
+      - name: Prepare persistent QA report directory
+        run: mkdir -p qa-artifacts
+      - run: bun run test:e2e -- --reporter=line,json
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: qa-artifacts/playwright-report.json
       - run: bun run test:dev
+      - run: bun run test:pwa
+      - name: Download visual baseline artifacts
+        id: visual-artifacts
+        continue-on-error: true
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: visual-ci
+          path: qa-artifacts/visual-ci
+      - run: DEPLOY_TARGET=node bun run build && node scripts/perf-budget.mjs --json > qa-artifacts/perf-budget-current.json
+        env:
+          DEPLOY_TARGET: node
+      - name: Build quality report with actual base JS baseline when available
+        run: |
+          set -euo pipefail
+          args=(
+            --playwright-json qa-artifacts/playwright-report.json
+            --perf-json qa-artifacts/perf-budget-current.json
+            --artifact-dir qa-artifacts/quality-report
+          )
+          visual_report="$(find qa-artifacts/visual-ci -type f -name report.json -print -quit 2>/dev/null || true)"
+          if [ -n "$visual_report" ]; then
+            args+=(--visual-ci-json "$visual_report")
+          fi
+          base_perf="$(find qa-artifacts/visual-ci -type f -name perf-base.json -print -quit 2>/dev/null || true)"
+          if [ -n "$base_perf" ]; then
+            args+=(--base-perf-json "$base_perf")
+            echo "Using actual base perf report: $base_perf"
+          else
+            echo "Visual baseline artifacts unavailable; JS baseline is reported as UNKNOWN."
+          fi
+          bun run quality:report -- "${args[@]}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: playwright-failure
-          path: test-results/
+          path: |
+            test-results/
+            qa-artifacts/playwright-report.json
+            qa-artifacts/perf-budget-current.json
           retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: quality-report
+          path: qa-artifacts/quality-report/
+          retention-days: 7
+
+  visual:
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      - run: bun run test:visual:ci -- --event "$GITHUB_EVENT_PATH" --event-name "$GITHUB_EVENT_NAME" --artifact-dir test-results/visual-ci --approvals .github/visual-approvals.json
+        env:
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: visual-ci
+          path: test-results/visual-ci/
+          retention-days: 7
+
+  staging-acceptance:
+    # Manual opt-in only on the trusted default branch; skipped unless repository variable RUN_STAGING_ACCEPTANCE=true.
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && vars.RUN_STAGING_ACCEPTANCE == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    environment: staging-acceptance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run test:staging -- --build "$GITHUB_SHA"
+        env:
+          GITHUB_SHA: ${{ github.sha }}
+          STAGING_BASE_URL: ${{ vars.STAGING_BASE_URL }}
+          STAGING_ALLOWED_ORIGINS: ${{ vars.STAGING_ALLOWED_ORIGINS }}
+          STAGING_CONVEX_URL: ${{ vars.STAGING_CONVEX_URL }}
+          STAGING_AUTH_PROFILE: ${{ vars.STAGING_AUTH_PROFILE }}
+          STAGING_AUTH_COOKIE_A: ${{ secrets.STAGING_AUTH_COOKIE_A }}
+          STAGING_AUTH_COOKIE_B: ${{ secrets.STAGING_AUTH_COOKIE_B }}
+          STAGING_NOTES_MARKER_A: ${{ secrets.STAGING_NOTES_MARKER_A }}
+          STAGING_NOTES_MARKER_B: ${{ secrets.STAGING_NOTES_MARKER_B }}
+          STAGING_AI_API_KEY: ${{ secrets.STAGING_AI_API_KEY }}
+          STAGING_ENABLE_LIVE_AI: ${{ vars.STAGING_ENABLE_LIVE_AI }}
+          STAGING_MCP_REMOTE_TOKEN: ${{ secrets.STAGING_MCP_REMOTE_TOKEN }}
+          STAGING_MCP_ALIAS: ${{ vars.STAGING_MCP_ALIAS }}
+          STAGING_MCP_SAFE_TOOL: ${{ vars.STAGING_MCP_SAFE_TOOL }}
+          STAGING_ENABLE_LIVE_MCP_READ: ${{ vars.STAGING_ENABLE_LIVE_MCP_READ }}
+          CAPABILITY_ACCESS_TOKEN: ${{ secrets.CAPABILITY_ACCESS_TOKEN }}
+          MCP_SERVER_TOKEN: ${{ secrets.MCP_SERVER_TOKEN }}
+
+  device-acceptance:
+    # Manual opt-in only on the trusted default branch; requires the dedicated runner label and tagged physical device.
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && vars.RUN_DEVICE_ACCEPTANCE == 'true'
+    runs-on: [self-hosted, starter-device]
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    environment: device-acceptance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run test:device
+        env:
+          DEVICE_ACCEPTANCE_ENDPOINT: ${{ vars.DEVICE_ACCEPTANCE_ENDPOINT }}
+          DEVICE_ACCEPTANCE_STAGING_URL: ${{ vars.DEVICE_ACCEPTANCE_STAGING_URL }}
+          DEVICE_ACCEPTANCE_ALLOWED_ORIGINS: ${{ vars.DEVICE_ACCEPTANCE_ALLOWED_ORIGINS }}
+          DEVICE_ACCEPTANCE_DEVICE_TAG: ${{ vars.DEVICE_ACCEPTANCE_DEVICE_TAG }}
+          DEVICE_ACCEPTANCE_PLATFORM: ${{ vars.DEVICE_ACCEPTANCE_PLATFORM }}
+          DEVICE_ACCEPTANCE_BUILD: ${{ github.sha }}
+          DEVICE_ACCEPTANCE_EVIDENCE_DIR: ${{ runner.temp }}/device-acceptance-evidence
 
   adapters:
     runs-on: ubuntu-latest
@@ -104,7 +255,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24.24.0'
+          node-version-file: .node-version
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
@@ -117,21 +268,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
         with:
           tool: cargo-audit@0.23.0
-      - name: Audit Rust dependencies with bounded network retries
+      - name: Audit Rust dependencies with bounded advisory-db network retry
         shell: bash
         run: |
-          set -o pipefail
-          for delay in 0 5 15; do
-            sleep "$delay"
-            if cargo audit --file backend/Cargo.lock 2>&1 | tee "$RUNNER_TEMP/audit.log"; then
+          set -euo pipefail
+          log="$RUNNER_TEMP/cargo-audit.log"
+          for attempt in 1 2 3; do
+            set +e
+            cargo audit --file backend/Cargo.lock 2>&1 | tee "$log"
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ "$status" -eq 0 ]; then
               exit 0
             fi
-            grep -Eqi 'connection refused|timed out|failed to fetch|could not resolve host' "$RUNNER_TEMP/audit.log" || exit 1
+            if [ "$attempt" -eq 3 ] || ! grep -Eiq 'failed to (fetch|update)|connection refused|timed out|could not resolve|network is unreachable|temporary failure in name resolution|error sending request' "$log"; then
+              exit "$status"
+            fi
+            echo "cargo audit advisory database network fetch failed (attempt ${attempt}/3); retrying"
+            sleep $((attempt * 2))
           done
-          exit 1
   container:
     runs-on: ubuntu-latest
     timeout-minutes: 15

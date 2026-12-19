@@ -17,13 +17,28 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { APP_REGISTRY, getApp, type AppSlug } from '../registry';
 	import type { FeatureIcon } from '../types';
+	import { observeShellViewport } from '../viewport';
 
 	let { activeSlug, screen: Screen }: { activeSlug: AppSlug; screen: Component } = $props();
 	let ready = $state(false);
+	let scrollRegion = $state<HTMLElement | null>(null);
+	let shellHeight = $state<number | null>(null);
+	let shellOffsetTop = $state(0);
 	onMount(() => {
 		ready = true;
+		return observeShellViewport(window, (viewport) => {
+			shellHeight = viewport.height;
+			shellOffsetTop = viewport.offsetTop;
+		});
 	});
 	const activeApp = $derived(getApp(activeSlug) ?? APP_REGISTRY[0]);
+	const scrollRouteKey = $derived(`${activeSlug}:${navigating.to?.url.pathname ?? ''}`);
+	let lastScrollRouteKey = '';
+	$effect(() => {
+		if (!scrollRegion || lastScrollRouteKey === scrollRouteKey) return;
+		lastScrollRouteKey = scrollRouteKey;
+		scrollRegion.scrollTop = 0;
+	});
 	const icons = {
 		dashboard: LayoutDashboard,
 		activity: Activity,
@@ -44,15 +59,23 @@
 	function iconFor(icon: FeatureIcon) {
 		return icons[icon];
 	}
+
+	function focusContent(event: MouseEvent) {
+		if (!scrollRegion) return;
+		event.preventDefault();
+		scrollRegion.focus();
+		scrollRegion.scrollTop = 0;
+	}
 </script>
 
-<div class="flex h-dvh w-full overflow-hidden bg-background">
-	<aside class="hidden w-64 shrink-0 flex-col border-r bg-card/70 p-4 lg:flex">
-		<a
-			href={resolve('/')}
-			class="flex min-h-12 items-center gap-3 rounded-xl px-2"
-			aria-label={`${appConfig.name} home`}
-		>
+<div
+	class="app-shell relative flex h-dvh w-full overflow-hidden bg-background"
+	style:height={shellHeight === null ? undefined : `${shellHeight}px`}
+	style:transform={shellOffsetTop > 0 ? `translate3d(0, ${shellOffsetTop}px, 0)` : undefined}
+>
+	<a href="#app-content" class="app-skip-link" onclick={focusContent}>Skip to content</a>
+	<aside class="app-sidebar hidden w-64 shrink-0 flex-col border-r bg-card/70 lg:flex">
+		<a href={resolve('/')} class="flex min-h-12 items-center gap-3 rounded-xl px-2">
 			<img src={assets.logo.path} alt="" width="36" height="36" class="size-9 rounded-xl" />
 			<span class="min-w-0">
 				<strong class="block truncate text-sm">{appConfig.shortName}</strong><span
@@ -61,6 +84,7 @@
 					{appConfig.tagline}
 				</span>
 			</span>
+			<span class="sr-only">home</span>
 		</a>
 		<div class="mt-4 rounded-xl border bg-muted/30 px-3 py-3">
 			<p class="text-xs font-semibold">{workspace.label}</p>
@@ -84,15 +108,19 @@
 		</div>
 	</aside>
 
-	<main class="flex min-w-0 flex-1 flex-col overflow-hidden">
+	<main class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
 		<header class="app-topbar">
 			<nav aria-label="Feature breadcrumb" class="app-breadcrumb">
 				<ol>
-					<li class="max-w-28 truncate text-muted-foreground sm:max-w-44">{workspace.label}</li>
+					<li class="app-breadcrumb-workspace max-w-28 truncate text-muted-foreground sm:max-w-44">
+						{workspace.label}
+					</li>
 					<li aria-hidden="true" class="shrink-0 text-muted-foreground">
 						<ChevronRight class="size-3.5" />
 					</li>
-					<li aria-current="page" class="min-w-0"><h1 class="truncate">{activeApp.label}</h1></li>
+					<li aria-current="page" class="app-breadcrumb-current min-w-0">
+						<h1 class="truncate">{activeApp.label}</h1>
+					</li>
 				</ol>
 			</nav>
 
@@ -105,11 +133,14 @@
 					<span class="hidden max-w-28 truncate sm:block">{workspace.label}</span>
 					<ChevronsUpDown class="size-4 shrink-0" />
 				</DropdownMenu.Trigger>
-				<DropdownMenu.Content align="end" class="min-w-52">
+				<DropdownMenu.Content
+					align="end"
+					class="max-h-[var(--bits-dropdown-menu-content-available-height,calc(100dvh-1rem))] max-w-[calc(100vw-1rem)] min-w-[min(13rem,calc(100vw-1rem))]"
+				>
 					<DropdownMenu.Label>Workspace</DropdownMenu.Label>
 					{#each workspaces as item (item.id)}
 						<DropdownMenu.Item onclick={() => (workspaceId = item.id)}>
-							<span class="min-w-0 flex-1 truncate">{item.label}</span>
+							<span class="min-w-0 flex-1">{item.label}</span>
 							{#if item.id === workspaceId}<Check class="size-4" />{/if}
 						</DropdownMenu.Item>
 					{/each}
@@ -117,7 +148,16 @@
 			</DropdownMenu.Root>
 		</header>
 
-		<section data-app-scroll class="app-content-scroll" aria-busy={Boolean(navigating.to)}>
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<section
+			id="app-content"
+			bind:this={scrollRegion}
+			data-app-scroll
+			class="app-content-scroll"
+			aria-label="App content"
+			tabindex="0"
+			aria-busy={Boolean(navigating.to)}
+		>
 			{#if navigating.to}<LoadingState label={loadingLabel} />{/if}
 			<div hidden={Boolean(navigating.to)}>
 				{#key activeSlug}
@@ -137,14 +177,14 @@
 
 	<nav
 		aria-label="Mobile app dock"
-		class="app-mobile-dock fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 backdrop-blur lg:hidden"
+		class="app-mobile-dock absolute inset-x-0 bottom-0 z-40 border-t bg-background/95 backdrop-blur lg:hidden"
 	>
 		{#each APP_REGISTRY as item (item.slug)}
 			{@const Icon = iconFor(item.icon)}
 			<Button
 				href={`/apps/${item.slug}`}
 				variant="ghost"
-				class="h-16 min-w-0 flex-col gap-1 rounded-xl px-1 {item.slug === activeSlug
+				class="min-h-16 min-w-0 flex-col gap-1 rounded-xl px-1 {item.slug === activeSlug
 					? 'bg-muted text-foreground'
 					: 'text-muted-foreground'}"
 				aria-current={item.slug === activeSlug ? 'page' : undefined}

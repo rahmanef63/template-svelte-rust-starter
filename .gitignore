@@ -30,6 +30,9 @@ Thumbs.db
 !/.env.preview.example
 !/.env.staging.example
 !/.env.production.example
+!/.env.live-qa.example
+!/.env.device.example
+!/.env.shared-store.example
 .agent/
 
 # Vite
@@ -37,6 +40,8 @@ vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 # Playwright
 test-results
+qa-artifacts
+.device-acceptance
 playwright-report
 blob-report
 coverage

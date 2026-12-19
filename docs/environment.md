@@ -1,149 +1,377 @@
 # Environment reference
 
-A clean clone runs without credentials. Each example lists value formats and their sources.
+A clean clone runs without credentials or `.env`. Every opt-in capability defaults off and every
+credential assignment in the example files is empty. This guide is the consumer matrix for all
+environment settings read by the app, hooks, platform tooling and verification scripts.
 
-| Example                                         | Where to set values                                                                                                                       |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| [`.env.example`](../.env.example)               | Local SvelteKit in `.env.local`. If Convex CLI already created the file, add the entries you need.                                        |
-| [`.env.vercel.example`](../.env.vercel.example) | [Vercel dashboard](https://vercel.com/dashboard) → Project → Settings → Environment Variables. Select the appropriate Vercel environment. |
-| [`.env.convex.example`](../.env.convex.example) | [Convex dashboard](https://dashboard.convex.dev/) → select the deployment → Settings → Environment Variables.                             |
+| Example                                         | Where to set values                                                                                                                                                 |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`.env.example`](../.env.example)               | Local SvelteKit development in `.env.local`. If the Convex CLI already created `.env.local`, add the entries you need. Never use staging or production values here. |
+| [`.env.vercel.example`](../.env.vercel.example) | [Vercel dashboard](https://vercel.com/dashboard) → Project → Settings → Environment Variables. Choose Preview, Staging-project Production or Production per row.    |
+| [`.env.convex.example`](../.env.convex.example) | [Convex dashboard](https://dashboard.convex.dev/) → select the deployment → Settings → Environment Variables.                                                       |
 
-The provider examples are references for separate dashboards. Store credentials as
-private environment variables. `PUBLIC_` values are visible in the browser.
+For a linked build, choose one build-only reference from [Preview](../.env.preview.example),
+[staging](../.env.staging.example) or [production](../.env.production.example).
+Keep deployment keys out of web and Worker runtimes. The [live QA runner](../.env.live-qa.example)
+uses a separate file and an isolated test account.
 
-## Platform examples
+Platform-target overlays and references are mapped in [platform environments](platform-environments.md):
+[.env.node.example](../.env.node.example), [.env.cloudflare.example](../.env.cloudflare.example),
+[.dev.vars.example](../.dev.vars.example), [.env.rust.example](../.env.rust.example),
+[.env.ci.example](../.env.ci.example), [.env.live-qa.example](../.env.live-qa.example),
+[.env.device.example](../.env.device.example) and [.env.shared-store.example](../.env.shared-store.example).
+These files are references/overlays, not automatically loaded configuration; supply values through the
+executing runtime, hosting dashboard, secret store or CI environment.
 
-Use the web example as a list of settings to choose from. Set each value once in its intended process.
-Examples contain disabled defaults and deliberately invalid credential formats in comments.
-Run `bun run check:env` to check the templates without making requests to providers.
+Platform and provider-specific setup (Vercel, Node/Docker, Cloudflare Workers, Convex and provider
+dashboards) lives in [platform environments](platform-environments.md), [deployment](deployment.md) and
+[project blueprint](project-blueprint.md). See [auth](auth.md), [AI/MCP](ai-mcp.md),
+[integrations](integrations.md), [performance](performance.md), [shared store](shared-store.md),
+[security headers](security-headers.md), [staging tests](staging-tests.md),
+[device acceptance](device-acceptance.md), [operations](operations.md) and [validation](validation.md)
+for the matching contracts.
 
-- [Node and Docker](../.env.node.example) describe the web process. [Axum](../.env.rust.example) runs independently.
-- [Worker development](../.dev.vars.example) and [Cloudflare builds](../.env.cloudflare.example) require matching bindings in `cloudflare.config.ts`. Never bind a deployment key.
-- The [CI reference](../.env.ci.example) uses local fixtures and dry runs.
-- For linked Convex builds, choose exactly one of [Vercel Preview](../.env.preview.example), [dedicated staging](../.env.staging.example) and [Cloudflare production](../.env.production.example). Enter its settings on the build host. Leave the provider-managed variables alone. See [deployment](deployment.md).
-- For Google OIDC or WorkOS register `/auth/callback` on the exact site origin. Better Auth uses `/api/auth/callback/google`. Only the matching client ID belongs in Convex. See [authentication](auth.md).
-- Enter provider keys in `/apps/assistant` for each session. Keep actual keys out of model JSON, MCP server lists, and public variables. See [AI and MCP](ai-mcp.md).
+## Environment selection and visibility
 
-The demo generator includes the full example set. The site, data and Rust profiles generate a minimal `.env.example` matching their runtime schema.
+Never mix datasets, credentials or keys between staging and production, and keep preview deployments
+noindex. The examples default to safe local values; choose values per environment as follows:
+
+| Logical environment | Where values live                                                                                                                                             | Selection rules                                                                                                                                                              |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local development   | `.env.local` from `.env.example`; CLI-managed `.env.local` values for Convex                                                                                  | Development Convex deployment; sandbox provider credentials only when a local integration is implemented; all opt-ins off by default.                                        |
+| Vercel Preview      | Preview-scoped variables in the Preview project from `.env.vercel.example`                                                                                    | `VERCEL_ENV=preview`; isolated Convex preview deployment or unlinked frontend; `PUBLIC_SEO_INDEXABLE=false`; no production credentials or production analytics project.      |
+| Staging             | Production-target variables in a dedicated staging Vercel project (and its own staging Convex project/keys)                                                   | `VERCEL_ENV=production` for that dedicated project; staging origins/accounts/keys only; `PUBLIC_SEO_INDEXABLE=false`; staging Convex deployment must differ from production. |
+| Production          | Cloudflare Workers production environment and production Convex deployment (or a separately configured production Vercel project if a product chooses Vercel) | Live provider credentials only; `PUBLIC_SEO_INDEXABLE=true` only with the real HTTPS `PUBLIC_SITE_URL`; never reuse preview/staging keys, cookies, tokens or data.           |
+
+`src/env.ts` declares the app's runtime contract using `defineEnvVars`; every **uncommented**
+`KEY=value` assignment in `.env.example` and `.env.vercel.example` must exist there, and only `PUBLIC_`
+keys are public/browser-visible. Settings that are not in `src/env.ts` are build/runtime/CLI-only and
+stay commented in the examples. There are three visibility classes:
+
+- **PUBLIC/browser** — `PUBLIC_*` values are visible in browser output. Never put secrets in them.
+- **Private/server** — read by SvelteKit server modules and hooks. Store them as secrets and never
+  surface them in page data, logs, analytics or browser bundles.
+- **Build/runtime/CLI-only** — adapter, hosting, Convex CLI, staging/device/operations and local QA
+  settings not loaded through `src/env.ts`. Set them in the shell, host, CI or secret store; examples
+  keep them commented. Adapter-node also honors its documented optional proxy/timeout variables (see
+  [Hosting, build and runtime](#hosting-build-and-runtime)).
+
+`PUBLIC_CONVEX_URL` and `PUBLIC_POSTHOG_HOST` also feed the CSP `connect-src` allowlist;
+`SECURITY_CSP_CONNECT_SRC` adds explicit origins. Preview environments remain noindex even when
+`PUBLIC_SITE_URL` is set.
+
+## Stable contracts versus illustrative values
+
+**Stable contracts** are the variable names, defaults, validation rules, consumers and security
+boundaries in this document and in `src/env.ts`/the referenced modules. **Illustrative values** are the
+commented `Example ...=` values in the example files: they use reserved domains (`.example.com`,
+`.example`), synthetic prefixes and deliberately invalid placeholders. They document shape only and
+are never valid credentials. Provider formats can change; always copy the exact issued value and
+treat an opaque credential as a secret even when it lacks a recognizable prefix.
+
+Credential formats verified against official provider documentation on 2026-12-19:
+
+| Setting / credential                                                | Verified format or guidance                                                                                                                                                                                                                                                                                                                                    | Official source                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_POSTHOG_KEY`                                                | Public, write-only Project token starts with `phc_`. Do not use a personal API key (`phx_`) or project secret key (`phs_`) in a `PUBLIC_` variable. Copy only the label **Project token**.                                                                                                                                                                     | [Project settings](https://posthog.com/docs/settings/projects), [project token location](https://posthog.com/docs/feature-flags/installation#where-to-find-your-project-api-key), [API keys](https://posthog.com/docs/api)                                                                                                                                                                      |
+| Google auth (`AUTH_CLIENT_ID` / secret)                             | Typical web Client ID ends in `.apps.googleusercontent.com`; typical client secret starts with `GOCSPX-`. Both are issued opaque values; copy the exact pair from the Web application OAuth client.                                                                                                                                                            | [Google Auth Platform clients](https://console.cloud.google.com/auth/clients), [manage OAuth clients](https://support.google.com/cloud/answer/15549257), [web-server flow](https://developers.google.com/identity/protocols/oauth2/web-server)                                                                                                                                                  |
+| WorkOS auth (`AUTH_CLIENT_ID` / secret)                             | Client ID has `client_` prefix (the same prefix selects the Convex WorkOS verifier). API keys are prefixed `sk_`; environment-scoped keys use `sk_test_...` for staging/test and `sk_live_...` for production. Docs examples also show `sk_example_...`.                                                                                                       | [API authentication / keys](https://workos.com/docs/reference/api-keys), [API keys dashboard](https://dashboard.workos.com/api-keys), [AuthKit](https://workos.com/docs/authkit)                                                                                                                                                                                                                |
+| `AUTH_SESSION_SECRET`                                               | Self-generated: exactly 32 random bytes encoded as base64url (43 characters). Generate locally with Node, never with an online generator.                                                                                                                                                                                                                      | [Node crypto.randomBytes](https://nodejs.org/api/crypto.html#cryptorandombytessize-callback), [auth.md](auth.md)                                                                                                                                                                                                                                                                                |
+| `DOKU_CLIENT_ID`                                                    | Merchant Client ID shape shown by DOKU as `BRN-...` (for example synthetic `BRN-0000-0000000000000`, invalid). Copy the sandbox or production ID from API Keys.                                                                                                                                                                                                | [DOKU set up integration](https://docs.doku.com/get-started/manage-business/set-up-integration), [DOKU dashboard](https://dashboard.doku.com/bo/login)                                                                                                                                                                                                                                          |
+| `DOKU_SECRET_KEY`                                                   | Opaque; no fixed prefix. Reveal/copy from Settings → Account → API Keys with the email OTP (visible 30 seconds). Regenerating rotates immediately; use the value matching `DOKU_ENVIRONMENT`.                                                                                                                                                                  | [DOKU set up integration](https://docs.doku.com/get-started/manage-business/set-up-integration)                                                                                                                                                                                                                                                                                                 |
+| `RESEND_API_KEY`                                                    | Prefixed `re_...` (opaque). Create a Sending access key, preferably restricted to the verified domain. Copy exact value.                                                                                                                                                                                                                                       | [Create an API key](https://resend.com/docs/create-an-api-key), [API keys dashboard](https://resend.com/api-keys)                                                                                                                                                                                                                                                                               |
+| Cloudflare API tokens                                               | New scannable tokens use `cfut_` (user token) or `cfat_` (account-owned/account token) followed by 40 characters and a checksum; pre-2026 tokens are opaque 40-character alphanumeric strings. Never use a Global API Key (`cfk_`); create a least-privilege scoped token.                                                                                     | [Create API token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/), [account-owned tokens](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/), [token formats](https://developers.cloudflare.com/fundamentals/api/get-started/token-formats/)                                                                                  |
+| Cloudflare account / zone IDs                                       | `CLOUDFLARE_ACCOUNT_ID` is 32 hexadecimal characters (required for Cloudflare Email Sending); `CLOUDFLARE_ZONE_ID` is also a 32-character hexadecimal identifier.                                                                                                                                                                                              | [Find account and zone IDs](https://developers.cloudflare.com/fundamentals/account/find-account-and-zone-ids/)                                                                                                                                                                                                                                                                                  |
+| Google/Bing verification metadata                                   | Public meta-tag content only: opaque letters/digits/`_`/`-`, 1–256 chars, no HTML tag and no fixed prefix. Not API credentials; keep out of previews.                                                                                                                                                                                                          | [Google Search Console](https://search.google.com/search-console), [Google verification](https://support.google.com/webmasters/answer/9008080), [Bing Webmaster Tools](https://www.bing.com/webmasters)                                                                                                                                                                                         |
+| `SHARED_STORE_TOKEN`, `CAPABILITY_ACCESS_TOKEN`, `MCP_SERVER_TOKEN` | Self-generated/shared bearer secrets; opaque, no fixed prefix. `CAPABILITY_ACCESS_TOKEN` and `MCP_SERVER_TOKEN` must be separate values (≥32 chars; generate 32 random bytes as base64url). `SHARED_STORE_TOKEN` is optional visible ASCII, 1–4096 chars.                                                                                                      | [Node crypto.randomBytes](https://nodejs.org/api/crypto.html#cryptorandombytessize-callback), [shared store](shared-store.md), [AI/MCP](ai-mcp.md)                                                                                                                                                                                                                                              |
+| `CONVEX_DEPLOY_KEY`                                                 | Four pipe-separated forms (for example `prod:deployment\|...` and `preview:team:project\|...`): `preview:team:project\|opaque`, `prod:deployment\|opaque`, `dev:deployment\|opaque` or `project:team:project\|opaque`; the part after `\|` is opaque. Scope keys per deployment/environment.                                                                   | [Convex deploy keys](https://docs.convex.dev/cli/deploy-key-types), [deployment settings](https://dashboard.convex.dev/deployment/settings)                                                                                                                                                                                                                                                     |
+| BYOK AI keys (not env vars)                                         | OpenAI keys start with `sk-` (newer project keys may use `sk-proj-...`, legacy `sk-...`; opaque); Anthropic keys start with `sk-ant-` (opaque). Google Gemini keys are opaque: new AI Studio authorization keys start with `AQ.` (for example `AQ....`), while older standard keys often start with `AIza`; use the exact issued value with no assumed prefix. | [OpenAI API keys](https://platform.openai.com/api-keys), [OpenAI key guide](https://developers.openai.com/api/docs/guides/api-keys), [Anthropic keys](https://platform.claude.com/keys/api-keys), [Anthropic key guide](https://platform.claude.com/docs/en/get-api-key), [Gemini keys](https://aistudio.google.com/api-keys), [Gemini key docs](https://ai.google.dev/gemini-api/docs/api-key) |
+
+Self-generated secret commands (local, no online generator):
+
+```sh
+# 43-character base64url value from 32 random bytes (AUTH_SESSION_SECRET, and recommended for
+# CAPABILITY_ACCESS_TOKEN, MCP_SERVER_TOKEN or another distinct bearer secret).
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+```
+
+Run it separately for every function and environment; never reuse a value between `AUTH_SESSION_SECRET`,
+`CAPABILITY_ACCESS_TOKEN`, `MCP_SERVER_TOKEN` and `SHARED_STORE_TOKEN`.
 
 ## Public settings
 
-| Setting                           | Default            | Actual consumer                                                                                                                                    |
-| --------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PUBLIC_CONVEX_URL`               | Empty              | Root layout connects the browser to the selected Convex deployment.                                                                                |
-| `PUBLIC_SITE_URL`                 | Empty              | Canonical/social URLs, auth redirect and API origin checks. HTTPS origin, no path; HTTP loopback allowed locally. Required for auth/AI/MCP client. |
-| `PUBLIC_SEO_INDEXABLE`            | `false`            | Metadata and crawler endpoints; true requires an origin. Demo app routes remain noindex.                                                           |
-| `PUBLIC_GOOGLE_SITE_VERIFICATION` | Empty              | Google verification meta content only.                                                                                                             |
-| `PUBLIC_BING_SITE_VERIFICATION`   | Empty              | Bing verification meta content only.                                                                                                               |
-| `PUBLIC_TWITTER_SITE`             | Empty              | Optional `@handle` in Twitter/X metadata.                                                                                                          |
-| `PUBLIC_POSTHOG_ENABLED`          | `false`            | Enables client-side pageview capture.                                                                                                              |
-| `PUBLIC_POSTHOG_KEY`              | Empty              | Public PostHog project token for pageview capture.                                                                                                 |
-| `PUBLIC_POSTHOG_HOST`             | US Cloud ingestion | HTTPS PostHog ingestion origin for the project's region.                                                                                           |
+| Setting                             | Default            | Actual consumer and validation                                                                                                                                                                                                  |
+| ----------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_CONVEX_URL`                 | Empty              | Root layout connects the browser Convex client; security headers add its HTTPS/WSS origin to CSP `connect-src`. Use the deployment URL for the selected environment.                                                            |
+| `PUBLIC_SITE_URL`                   | Empty              | Canonical/social URLs, auth redirect/issuer origin and API/vitals origin checks. Exact HTTP(S) origin, no path/query/fragment/credentials; HTTPS outside local loopback.                                                        |
+| `PUBLIC_SEO_INDEXABLE`              | `false`            | Metadata, sitemap and robots. `true` requires `PUBLIC_SITE_URL`; only indexable public 2xx routes emit canonical/`og:url`; previews, 404s and app routes omit them.                                                             |
+| `PUBLIC_GOOGLE_SITE_VERIFICATION`   | Empty              | Google verification meta content only (not an API key, not an HTML tag): `[A-Za-z0-9_-]{1,256}`. Source: [Search Console](https://search.google.com/search-console).                                                            |
+| `PUBLIC_BING_SITE_VERIFICATION`     | Empty              | Bing verification meta content only (same token rule; no HTML tag). Source: [Bing Webmaster Tools](https://www.bing.com/webmasters).                                                                                            |
+| `PUBLIC_TWITTER_SITE`               | Empty              | Optional `@handle` (`@[A-Za-z0-9_]{1,15}`) in Twitter/X metadata. Copy your handle from [X account settings](https://x.com/settings/account).                                                                                   |
+| `PUBLIC_SEO_OAI_SEARCHBOT`          | `inherit`          | `allow`, `disallow` or `inherit` policy for OAI-SearchBot in `robots.txt`; search attribution policy. See [discovery.md](discovery.md).                                                                                         |
+| `PUBLIC_SEO_GPTBOT_TRAINING`        | `inherit`          | `allow`, `disallow` or `inherit` model-training policy for GPTBot; separate from search attribution and unchanged by default.                                                                                                   |
+| `PUBLIC_PWA_ENABLED`                | `false`            | Opt-in service worker registration and PWA controls for production builds; no worker by default. See [pwa.md](pwa.md).                                                                                                          |
+| `PUBLIC_WEBMCP_ENABLED`             | `false`            | Experimental opt-in WebMCP read-only starter metadata action; unsupported browsers keep normal UI. See [agent-tools.md](agent-tools.md).                                                                                        |
+| `PUBLIC_PERF_VITALS_ENABLED`        | `false`            | Opt-in sanitized Web Vitals (LCP/INP/CLS) collection; requires explicit consent/opt-out/GPC/DNT. See [performance.md](performance.md).                                                                                          |
+| `PUBLIC_PERF_VITALS_REPORT_ENABLED` | `false`            | Second opt-in gate for same-origin `/api/vitals` delivery; still requires consent, sampling and `VITALS_ENABLED` server-side.                                                                                                   |
+| `PUBLIC_PERF_VITALS_SAMPLE_RATE`    | `0.1`              | Client sampling rate for network RUM delivery, clamped to `[0, 1]`; invalid/negative values fail closed to `0`.                                                                                                                 |
+| `PUBLIC_PERF_VITALS_DIAGNOSTIC`     | `false`            | Dev-only sanitized diagnostic (build/update/viewport); inert in production.                                                                                                                                                     |
+| `PUBLIC_POSTHOG_ENABLED`            | `false`            | Enables client-side pageview capture only; autocapture, replay and person profiles stay disabled.                                                                                                                               |
+| `PUBLIC_POSTHOG_KEY`                | Empty              | Public PostHog Project token (`phc_...`), never a personal API key (`phx_...`). Copy from [US](https://us.posthog.com/settings/project#variables) or [EU](https://eu.posthog.com/settings/project#variables) project variables. |
+| `PUBLIC_POSTHOG_HOST`               | US Cloud ingestion | HTTPS PostHog ingestion origin for the project region: `https://us.i.posthog.com` or `https://eu.i.posthog.com`. See [PostHog API docs](https://posthog.com/docs/api).                                                          |
 
-`src/lib/config/metadata.ts` validates public settings. Preview environments stay noindex.
-Google/Bing tokens are verification content, not API credentials. See
-[Google verification](https://support.google.com/webmasters/answer/9008080) and
-[robots metadata](https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag).
+`src/lib/config/metadata.ts` validates public settings. Verification tokens are public meta content,
+not credentials. Public pages (`/` and `/guide`) never read sessions or cookies; they share one typed
+public-route list with sitemap and robots output. See [discovery.md](discovery.md) for crawler policy
+and `llms.txt`, [pwa.md](pwa.md) for the opt-in service worker checklist, and
+[agent-tools.md](agent-tools.md) for optional agent tooling.
 
 ## Auth: implemented, off by default
 
-`src/lib/server/auth/config.ts` validates these settings on the SvelteKit server.
-Follow [auth.md](auth.md) for the matching Convex issuer/audience setup and test boundaries.
+`src/lib/server/auth/config.ts` validates these server settings; `src/lib/server/auth/session.ts` reads
+private and public env. Follow [auth.md](auth.md) for provider setup, callbacks and Convex configuration.
 
-| Setting               | Default       | Actual consumer                                                                               |
-| --------------------- | ------------- | --------------------------------------------------------------------------------------------- |
-| `AUTH_ENABLED`        | `false`       | Enables configured login routes and safe session data.                                        |
-| `AUTH_PROVIDER`       | `google`      | Use `google` or `workos`.                                                                     |
-| `AUTH_PROFILE`        | `google-oidc` | Use `google-oidc`, `better-auth` or `workos`.                                                 |
-| `AUTH_CLIENT_ID`      | Empty         | Google web or WorkOS client ID. Match the Convex runtime.                                     |
-| `AUTH_CLIENT_SECRET`  | Empty         | Private confidential-client credential for code exchange.                                     |
-| `AUTH_SESSION_SECRET` | Empty         | 32 random bytes encoded as base64url; encrypts bounded HTTP-only session/transaction cookies. |
+| Setting               | Default       | Actual consumer                                                                                                                                                                   |
+| --------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AUTH_ENABLED`        | `false`       | Enables configured login routes and safe session data; accepts `true` or `false`.                                                                                                 |
+| `AUTH_PROVIDER`       | `google`      | `google` or `workos`. Google profiles use `https://accounts.google.com`; WorkOS uses its per-client issuer.                                                                       |
+| `AUTH_PROFILE`        | `google-oidc` | `google-oidc`, `better-auth` (Google) or `workos`. Callbacks: `/auth/callback` for OIDC/WorkOS; `/api/auth/callback/google` for Better Auth.                                      |
+| `AUTH_CLIENT_ID`      | Empty         | Google web client ID (`...apps.googleusercontent.com` typical) or WorkOS client ID (`client_...`). Must match the Convex deployment's `AUTH_CLIENT_ID`.                           |
+| `AUTH_CLIENT_SECRET`  | Empty         | Google confidential client secret (typical `GOCSPX-...`) or WorkOS environment API key (`sk_test_...`/`sk_live_...`; WorkOS uses `sk_` prefix). Private code-exchange credential. |
+| `AUTH_SESSION_SECRET` | Empty         | 32 random bytes encoded as base64url (exactly 43 chars); encrypts bounded HTTP-only session/transaction cookies. Fresh per environment.                                           |
 
-Each implemented auth profile fixes its issuer from code and the selected provider/client.
-Google profiles (`google-oidc` and `better-auth`) use `https://accounts.google.com`;
-WorkOS uses `https://api.workos.com/user_management/<AUTH_CLIENT_ID>` (the same `client_`
-prefix selects the Convex verifier in `src/convex/auth.config.ts`). Legacy recipe placeholders
-`AUTH_ISSUER_URL` and `AUTH_AUDIENCE` are removed; arbitrary issuers are not supported
-by changing an environment string. Private notes are scoped to `identity.tokenIdentifier`
-(issuer and subject), so changing provider or client ID requires migrating subjects and sessions.
+Google credentials come from a Web application OAuth client at
+[Google Auth Platform clients](https://console.cloud.google.com/auth/clients) (guide:
+[Manage OAuth clients](https://support.google.com/cloud/answer/15549257)). WorkOS credentials come from
+the WorkOS dashboard ([API keys](https://dashboard.workos.com/api-keys)); never put the WorkOS API key
+in a `PUBLIC_` variable. Setting `AUTH_PROVIDER`/`AUTH_PROFILE` alone does not enable auth without all
+required values. Convex needs only the matching `AUTH_CLIENT_ID`; see [.env.convex.example](../.env.convex.example)
+and [auth.md](auth.md). Legacy recipe placeholders `AUTH_ISSUER_URL` and `AUTH_AUDIENCE` are removed;
+arbitrary issuers are not supported by changing an environment string. Private notes are scoped to
+`identity.tokenIdentifier` (issuer and subject), so changing provider/client requires migrating subjects
+and sessions. Rotating `AUTH_SESSION_SECRET` invalidates application cookies, not already-issued tokens.
 
-## AI and MCP: implemented, off by default
+## AI, MCP and shared store: implemented, off by default
 
 The SvelteKit server validates selection in `src/lib/server/ai/config.ts` and
-`src/lib/server/mcp/config.ts`. [AI/MCP setup](ai-mcp.md) documents limits and Composio.
+`src/lib/server/mcp/config.ts`; shared quota/audit/ledger wiring runs from `src/hooks.server.ts`. See
+[AI/MCP setup](ai-mcp.md), [shared store](shared-store.md) and [scaling](scaling.md).
 
-| Setting                   | Default | Actual consumer                                                                                                                |
-| ------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `AI_ENABLED`              | `false` | Enables bounded BYOK chat streaming.                                                                                           |
-| `AI_MODELS_JSON`          | Empty   | Approved model IDs grouped by `openai`, `anthropic`, `google`; no automatically selected model.                                |
-| `CAPABILITY_ACCESS_TOKEN` | Empty   | Optional private operator bearer credential, at least 32 characters. Signed-in sessions provide per-user access.               |
-| `MCP_CLIENT_ENABLED`      | `false` | Enables discovery and manually confirmed calls to configured remote servers.                                                   |
-| `MCP_SERVERS_JSON`        | Empty   | Private aliases, fixed public HTTPS URLs, `bearer`/`x-api-key`, exact tool allowlists. Never put credentials in endpoint URLs. |
-| `MCP_SERVER_ENABLED`      | `false` | Enables the read-only `/api/mcp/server` endpoint.                                                                              |
-| `MCP_SERVER_TOKEN`        | Empty   | Separate private bearer credential for the MCP server, at least 32 characters.                                                 |
+| Setting                   | Default      | Actual consumer and format                                                                                                                                                                                                                        |
+| ------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AI_ENABLED`              | `false`      | Enables bounded BYOK chat streaming; accepts `true` or `false`. Provider keys are never server env variables.                                                                                                                                     |
+| `AI_MODELS_JSON`          | Empty        | Strict JSON object with keys `openai`, `anthropic`, `google` (max 20 approved model IDs each; ≤16,000 chars). No automatic model/provider fallback. Example structure in the env files is valid JSON but not a working model ID.                  |
+| `CAPABILITY_ACCESS_TOKEN` | Empty        | Optional private operator bearer credential, at least 32 chars. Signed-in sessions provide per-user access. Use a separate self-generated 43-char base64url value; never `PUBLIC_`.                                                               |
+| `CAPABILITY_QUOTA_MODE`   | `local`      | `local` (process-local burst buckets) or `shared` (requires a bound shared adapter; missing binding fails closed with 503).                                                                                                                       |
+| `SHARED_STORE_URL`        | Empty        | Optional Redis/Valkey HTTP REST `EVAL` endpoint for shared quota and MCP audit/ledger. HTTPS, or loopback HTTP only; no credentials/query/fragment; max 2048 chars. Unset keeps local defaults.                                                   |
+| `SHARED_STORE_TOKEN`      | Empty        | Optional bearer token for `SHARED_STORE_URL`; opaque visible ASCII, 1–4096 chars; never `PUBLIC_`, never logged. Use the provider-issued token or a distinct local secret.                                                                        |
+| `SHARED_STORE_PREFIX`     | `starter`    | Namespace prefix for shared quota, ledger and audit keys; `^[a-z0-9][a-z0-9_-]{0,63}$`.                                                                                                                                                           |
+| `MCP_POLICY_MODE`         | `read-write` | Server/tool policy: `read-only`, `read-write` (legacy manual review) or `strict` (rejects writes).                                                                                                                                                |
+| `MCP_RUNTIME_MODE`        | `local`      | `local` in-memory audit/ledger adapters or `shared` (requires bound shared adapters; fails closed).                                                                                                                                               |
+| `MCP_CLIENT_ENABLED`      | `false`      | Enables discovery and manually confirmed calls to configured remote MCP servers; credentials stay in request/page memory.                                                                                                                         |
+| `MCP_SERVERS_JSON`        | Empty        | Strict JSON array (1–8 items, ≤32,000 chars): `alias`, fixed public HTTPS Streamable HTTP `url`, `auth` (`bearer` or `x-api-key`) and exact `tools` allowlist. Never embed credentials in URLs/query strings. Example in env files is valid JSON. |
+| `MCP_SERVER_ENABLED`      | `false`      | Enables the read-only `/api/mcp/server` endpoint.                                                                                                                                                                                                 |
+| `MCP_SERVER_TOKEN`        | Empty        | Separate private bearer token for the MCP server, 32–4,096 single-line chars. Use a distinct self-generated 43-char base64url value; never reuse `CAPABILITY_ACCESS_TOKEN`.                                                                       |
 
-Provider keys and remote MCP credentials come from the current request and stay in memory;
-they are not stored in Convex, browser storage or server fallback environment variables.
-The application relays them to the selected provider, so use a trusted HTTPS deployment.
-Do not enable request-body logging for these routes. Instance-local burst counters protect
-small deployments; use an edge/distributed limiter before scaling replicas.
+Provider keys and remote MCP credentials come from the current request and stay in memory; they are not
+stored in Convex, browser storage or server fallback environment variables. The application relays them
+to the selected provider and MCP endpoint, so use a trusted HTTPS deployment and do not enable
+request-body/authorization-header logging for these routes. `CAPABILITY_QUOTA_MODE=local` is
+process-local; `shared` requires a bound adapter and fails closed with 503. Shared mode never falls back
+to local. Product-supplied shared adapters are required for multi-instance quota/audit/ledger use; see
+[scaling.md](scaling.md) and [shared-store.md](shared-store.md). No managed Redis provider is claimed
+validated; [Upstash Redis REST](https://upstash.com/docs/redis/features/restapi) is one compatible HTTP
+REST semantics reference for the `EVAL` endpoint pattern.
+
+### BYOK AI provider keys (not environment variables)
+
+The starter does **not** read `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`,
+`GOOGLE_API_KEY` or a provider base-URL variable. Users enter their key in `/apps/assistant` →
+**Your provider API key**; it stays in page memory only. Do not add these keys to `.env*`, Vercel
+environment settings or Convex. Provider HTTP origins are fixed in server code and redirects are
+disabled.
+
+| Provider  | Supported reference format (illustrative, never valid)                                                                                                                                                                                       | Where users create/copy the key                                                                                                         |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| OpenAI    | Starts with `sk-`; newer project keys may use `sk-proj-...`, legacy keys `sk-...`; opaque, use exact value. Example: `sk-example-not-a-real-key`.                                                                                            | [OpenAI API keys](https://platform.openai.com/api-keys), [API key guide](https://developers.openai.com/api/docs/guides/api-keys)        |
+| Anthropic | Starts with `sk-ant-`; opaque, use exact value. Example: `sk-ant-example-not-a-real-key`.                                                                                                                                                    | [Claude API keys](https://platform.claude.com/keys/api-keys), [API key guide](https://platform.claude.com/docs/en/get-api-key)          |
+| Google    | Opaque; use exact issued value. New AI Studio authorization keys start with `AQ.` (`AQ....`); older standard keys often start with `AIza`. Do not validate by prefix. Examples: `AQ.EXAMPLE_NOT_A_REAL_KEY` or `AIzaEXAMPLE_NOT_A_REAL_KEY`. | [Google AI Studio API keys](https://aistudio.google.com/api-keys), [Gemini API key docs](https://ai.google.dev/gemini-api/docs/api-key) |
+
+Remote MCP credentials are likewise entered in the Assistant remote-tools panel, not in environment
+variables. `MCP_SERVERS_JSON` holds only the public HTTPS endpoint, auth header convention and exact
+tool allowlist. For Composio, use a session with MCP enabled and the direct-tools preset; map its
+`x-api-key` or bearer requirement to `auth`. See [ai-mcp.md](ai-mcp.md) and Composio's
+[sessions via MCP](https://docs.composio.dev/docs/sessions-via-mcp).
+
+## Telemetry, RUM and observability
+
+RUM/Web Vitals collection is opt-in end to end. There is no external telemetry destination or
+observability credential environment variable in this starter.
+
+| Setting                             | Default | Actual consumer                                                                                                           |
+| ----------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_PERF_VITALS_ENABLED`        | `false` | Browser collection gate; pipeline/observer chunks load lazily only after the flag and then consent.                       |
+| `PUBLIC_PERF_VITALS_REPORT_ENABLED` | `false` | Second browser gate for same-origin network delivery to `/api/vitals`.                                                    |
+| `PUBLIC_PERF_VITALS_SAMPLE_RATE`    | `0.1`   | Client sampling rate, clamped to `[0, 1]`; default 0.1.                                                                   |
+| `PUBLIC_PERF_VITALS_DIAGNOSTIC`     | `false` | Dev-only diagnostic; requires `dev === true` and literal `true`; inert in production.                                     |
+| `VITALS_ENABLED`                    | `false` | Server gate for `POST /api/vitals`; off returns 404. Requires same-origin JSON, bounded body, strict allowlist and quota. |
+
+The browser path also requires explicit consent (for example `<html data-perf-vitals-consent="granted">`
+from a product consent manager); GPC/DNT and opt-out suppress collection and delivery. See
+[performance.md](performance.md) for privacy, sampling, aggregation and the lazy chunk contract.
+Request observability in `src/hooks.server.ts` emits an allowlisted event shape to a console sink and
+needs no environment variable; see [operations.md](operations.md) for redaction and alerting guidance.
+
+## Security headers and CSP
+
+`src/lib/server/security-headers.ts`, `src/hooks.server.ts` and the SvelteKit native CSP config in
+`vite.config.ts` consume these private settings. Invalid values fall back safely; HSTS is never sent on
+local or HTTP requests. See [security-headers.md](security-headers.md).
+
+| Setting                            | Default           | Actual consumer and validation                                                                                                                                           |
+| ---------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `SECURITY_CSP_MODE`                | `report-only`     | `off`, `report-only` or `enforce`; build-time native CSP and hook fallback share this mode. Rebuild after changing.                                                      |
+| `SECURITY_CSP_REPORT_URI`          | `/api/csp-report` | Same-origin path (implemented `/api/csp-report`, bounded 16 KiB body, no payload logging) or an explicit HTTPS collector.                                                |
+| `SECURITY_CSP_CONNECT_SRC`         | Empty             | Optional validated list (up to 16) of `https://`/`wss://` origins (subdomain wildcards allowed) or loopback `http://`/`ws://` origins; malformed list is rejected whole. |
+| `SECURITY_HSTS_MAX_AGE`            | unset (`0`)       | Integer `0`–`63072000` seconds; enables HSTS only on non-local HTTPS requests. `0`/unset/invalid disables.                                                               |
+| `SECURITY_HSTS_INCLUDE_SUBDOMAINS` | `false`           | Only `true` adds `includeSubDomains` when a positive max age is configured.                                                                                              |
+
+`NODE_ENV=development` is also read by the pure security-header helper to select the development CSP
+(for Vite HMR loopback websockets). Hosting/build settings also influence CSP and are consumed at build
+time through `loadEnv` in `vite.config.ts`.
 
 ## Payment and email: transport adapters
 
-`src/lib/server/integrations/config.ts` consumes only the requested capability.
-These are callable server transports, not public checkout/email workflows.
+`src/lib/server/integrations/config.ts` consumes only the requested capability. These are callable
+server transports, not public checkout or email workflows. Pass the executing runtime's environment
+explicitly; Convex Node actions cannot import SvelteKit environment modules. See
+[integrations.md](integrations.md).
 
-| Setting                             | Default   | Actual consumer                                                                |
-| ----------------------------------- | --------- | ------------------------------------------------------------------------------ |
-| `PAYMENTS_ENABLED`                  | `false`   | DOKU transport/signature utility activation.                                   |
-| `PAYMENT_PROVIDER`                  | `doku`    | Only the implemented DOKU adapter is accepted.                                 |
-| `DOKU_ENVIRONMENT`                  | `sandbox` | Fixed sandbox/production provider endpoints.                                   |
-| `DOKU_CLIENT_ID`, `DOKU_SECRET_KEY` | Empty     | Required merchant identity and private signing credential.                     |
-| `EMAIL_ENABLED`                     | `false`   | Transactional email transport.                                                 |
-| `EMAIL_PROVIDER`                    | `resend`  | Select `resend` or `cloudflare`.                                               |
-| `CLOUDFLARE_EMAIL_TOKEN`            | Empty     | Private send-only token. Also set `CLOUDFLARE_ACCOUNT_ID` for Cloudflare mail. |
-| `RESEND_API_KEY`, `EMAIL_FROM`      | Empty     | Private send key and verified sender.                                          |
+| Setting                  | Default   | Actual consumer and format                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------ | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PAYMENTS_ENABLED`       | `false`   | DOKU transport/signature utility activation; accepts `true` or `false`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `PAYMENT_PROVIDER`       | `doku`    | Only the implemented DOKU adapter is accepted.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `DOKU_ENVIRONMENT`       | `sandbox` | Fixed sandbox/production provider endpoints; must match the issued credentials. Never mix sandbox and live values.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `DOKU_CLIENT_ID`         | Empty     | Required merchant ID shape `BRN-...` (synthetic example `BRN-0000-0000000000000`). Copy from [DOKU dashboard](https://dashboard.doku.com/bo/login) → Settings → Account → API Keys; guide: [set up integration](https://docs.doku.com/get-started/manage-business/set-up-integration).                                                                                                                                                                                                                                                                                                                                       |
+| `DOKU_SECRET_KEY`        | Empty     | Required opaque signing secret (no fixed prefix); reveal with email OTP on the same API Keys page (30-second display). Never log or commit.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `EMAIL_ENABLED`          | `false`   | Transactional email transport activation; accepts `true` or `false`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `EMAIL_PROVIDER`         | `resend`  | Select `resend` or `cloudflare`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `RESEND_API_KEY`         | Empty     | Private Resend sending key, `re_...` prefix; create at [Resend API keys](https://resend.com/api-keys) (guide: [create an API key](https://resend.com/docs/create-an-api-key)). Prefer a sending-access key restricted to the verified domain.                                                                                                                                                                                                                                                                                                                                                                                |
+| `CLOUDFLARE_EMAIL_TOKEN` | Empty     | Private send-only scoped Cloudflare API token for `EMAIL_PROVIDER=cloudflare`; current user/account-owned formats `cfut_...`/`cfat_...`, legacy opaque 40-char ([token formats](https://developers.cloudflare.com/fundamentals/api/get-started/token-formats/), [account-owned tokens](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/), [create token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/)). Sent via [Email Sending REST API](https://developers.cloudflare.com/email-service/api/send-emails/rest-api/). Also set `CLOUDFLARE_ACCOUNT_ID`. |
+| `CLOUDFLARE_ACCOUNT_ID`  | Empty     | 32-character hex account ID; required for Cloudflare Email Sending and recipe settings ([find IDs](https://developers.cloudflare.com/fundamentals/account/find-account-and-zone-ids/)). Also used by the Cloudflare recipe table below.                                                                                                                                                                                                                                                                                                                                                                                      |
+| `EMAIL_FROM`             | Empty     | Verified sender identity (not a secret). Resend: `Your App <notifications@example.com>` on a domain verified at [Resend domains](https://resend.com/domains); Cloudflare: bare verified sender such as `notifications@example.com`.                                                                                                                                                                                                                                                                                                                                                                                          |
 
-Pass the executing runtime's environment explicitly. Convex Node actions cannot import
-SvelteKit environment modules. Product order transitions, webhook deduplication, outbox
-and real merchant/mail acceptance follow [integrations.md](integrations.md).
+DOKU Checkout lifecycle, webhook verification, durable outbox/retry ownership and real merchant/mail
+acceptance remain product work; see [integrations.md](integrations.md) and [CHECKLIST.md](../CHECKLIST.md).
 
-## Hosting and optional cloud services
+## Hosting, build and runtime
 
-| Setting                                                               | Default             | Actual consumer                                                                                                        |
-| --------------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `DEPLOY_TARGET`                                                       | `vercel` when unset | `adapters.js`: `vercel`, `cloudflare`, or `node`. Docker selects Node.                                                 |
-| `ORIGIN`                                                              | Unset               | Node adapter runtime trusted application origin; align with `PUBLIC_SITE_URL`.                                         |
-| `PORT`, `HOST`                                                        | Adapter defaults    | Node server listen settings; Docker listens on `0.0.0.0:3000`.                                                         |
-| `GCP_ENABLED`, `CLOUDFLARE_ENABLED`                                   | `false`             | Resolver guards for unimplemented application service adapters; these flags do not deploy infrastructure.              |
-| `GCP_PROJECT_ID`, `GCP_LOCATION`, `GCP_STORAGE_BUCKET`                | Empty               | Recipe-only identifiers for a future selected GCP service.                                                             |
-| `GOOGLE_APPLICATION_CREDENTIALS`                                      | Omitted             | Optional local ADC file path used by Google tooling when installed. Cloud Run uses an attached service identity.       |
-| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_API_TOKEN` | Empty               | Account ID also selects the Cloudflare email account. Zone and generic API token are optional infrastructure settings. |
+The starter builds for Vercel by default and also supports standalone Node (`build/`, Docker, GCP Cloud
+Run) and Cloudflare Workers. Platform-specific variables, dashboards and bindings are mapped in
+[platform environments](platform-environments.md) and [deployment.md](deployment.md).
 
-The Node artifact/container is suitable for VPS or Cloud Run. The Workers build uses
-the configuration in [deployment.md](deployment.md). R2 and Turnstile require their
-own bindings and application integration.
+### Build and Node runtime (shell/host only; commented in examples)
+
+| Setting / variable                                                                                                                                                        | Runtime               | Consumer and format                                                                                                                                                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DEPLOY_TARGET`                                                                                                                                                           | Build                 | `adapters.js`: `vercel` (default when unset), `cloudflare` or `node`; empty/unknown fails configuration. Dockerfile sets `node`.                                                                                                                                                                   |
+| `ORIGIN`                                                                                                                                                                  | Node adapter          | Trusted application origin for request URLs/form checks; align with `PUBLIC_SITE_URL`. Not used by the Vercel adapter.                                                                                                                                                                             |
+| `HOST`, `PORT`                                                                                                                                                            | Node adapter          | Listen address/port. Docker sets `HOST=0.0.0.0`, `PORT=3000`.                                                                                                                                                                                                                                      |
+| `SHUTDOWN_TIMEOUT`                                                                                                                                                        | Node adapter          | Graceful shutdown window in seconds (adapter default 30; Cloud Run docs recommend 8).                                                                                                                                                                                                              |
+| `NODE_ENV`                                                                                                                                                                | Build/Node runtime    | Standard Node environment; `development` selects dev CSP/HMR behavior; Docker sets `production`.                                                                                                                                                                                                   |
+| `NODE_IMAGE`                                                                                                                                                              | Docker build arg      | Optional reviewed base image digest override for reproducible container builds (see [deployment.md](deployment.md) and Dockerfile).                                                                                                                                                                |
+| `SOCKET_PATH`, `PROTOCOL_HEADER`, `HOST_HEADER`, `PORT_HEADER`, `ADDRESS_HEADER`, `XFF_DEPTH`, `BODY_SIZE_LIMIT`, `IDLE_TIMEOUT`, `KEEP_ALIVE_TIMEOUT`, `HEADERS_TIMEOUT` | Node adapter optional | SvelteKit adapter-node proxy/timeout knobs; leave unset unless a trusted proxy setup requires them. See [adapter-node environment variables](https://svelte.dev/docs/kit/adapter-node#Environment-variables).                                                                                      |
+| `GOOGLE_APPLICATION_CREDENTIALS`                                                                                                                                          | Local tooling/CLI     | Omitted by default. Optional **file path** to a local ADC credential configuration (never JSON contents). Prefer `gcloud auth application-default login`; Cloud Run uses a service identity. See [ADC local setup](https://cloud.google.com/docs/authentication/set-up-adc-local-dev-environment). |
+| `RUST_BIND`                                                                                                                                                               | Rust process          | Axum listener address; defaults to `127.0.0.1:8788` in `backend/src/main.rs`. Set in the Rust process shell.                                                                                                                                                                                       |
+
+None of these are declared in `src/env.ts`; keep them commented in `.env.example` and `.env.vercel.example` and set them in the shell/host/CI.
+
+### Vercel platform-provided system variables
+
+These are supplied by Vercel, not created as project credentials. Enable system environment variable
+access in Project Settings. See [Vercel system environment variables](https://vercel.com/docs/environment-variables/system-environment-variables).
+
+| Setting                          | Provided when                              | Consumer in this repository                                                                                                                                 |
+| -------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VERCEL_ENV`                     | Build and runtime by Vercel system vars    | `scripts/deploy.mjs` deployment guard: `preview` must use Vercel Preview; staging must use the dedicated Vercel project's Production target (`production`). |
+| `VERCEL_SKEW_PROTECTION_ENABLED` | Set to `1` when Skew Protection is enabled | `@sveltejs/adapter-vercel` emits skew-protection Set-Cookie routing.                                                                                        |
+| `VERCEL_DEPLOYMENT_ID`           | Build and runtime with system vars enabled | `@sveltejs/adapter-vercel` embeds the deployment ID for Skew Protection.                                                                                    |
+
+Other Vercel system variables (for example `VERCEL_URL`) are not read by app code; configure the
+canonical origin with `PUBLIC_SITE_URL` instead. Preview and staging stay `PUBLIC_SEO_INDEXABLE=false`.
+Vercel CLI tokens use prefix `vcp_...`, but this repository does not run the Vercel CLI or read
+`VERCEL_TOKEN`; no Vercel CLI token environment variable is added or consumed.
+
+### Optional cloud service recipes
+
+`GCP_ENABLED` and `CLOUDFLARE_ENABLED` are resolver guards for unimplemented application service
+adapters. Setting either to `true` throws at resolution time; these settings do not deploy
+infrastructure. Filling recipe identifiers does not install a provider, create resources or make SDK
+calls. See [integrations.md](integrations.md#gcp-recipe) and
+[integrations.md](integrations.md#cloudflare-recipe).
+
+| Setting                          | Default | Actual consumer and format                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| -------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GCP_ENABLED`                    | `false` | Recipe guard; `true` is rejected until a concrete integration is implemented.                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `GCP_PROJECT_ID`                 | Empty   | Recipe-only Google Cloud project ID (lowercase letters, digits, hyphens); copy/create at [Cloud Resource Manager](https://console.cloud.google.com/cloud-resource-manager).                                                                                                                                                                                                                                                                                                         |
+| `GCP_LOCATION`                   | Empty   | Recipe-only region such as `us-central1`; choose from [Google Cloud locations](https://cloud.google.com/about/locations).                                                                                                                                                                                                                                                                                                                                                           |
+| `GCP_STORAGE_BUCKET`             | Empty   | Recipe-only bucket name; does not create storage or permissions. Create at [Cloud Storage browser](https://console.cloud.google.com/storage/browser); [bucket naming rules](https://cloud.google.com/storage/docs/buckets#naming).                                                                                                                                                                                                                                                  |
+| `GOOGLE_APPLICATION_CREDENTIALS` | Omitted | Commented local ADC file path for future Google tooling only; never JSON contents, never committed. See [ADC search order](https://cloud.google.com/docs/authentication/application-default-credentials).                                                                                                                                                                                                                                                                           |
+| `CLOUDFLARE_ENABLED`             | `false` | Recipe guard; `true` is rejected until a concrete integration is implemented.                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `CLOUDFLARE_ACCOUNT_ID`          | Empty   | 32-character hex account ID; also required for Cloudflare Email Sending. Copy from [find account and zone IDs](https://developers.cloudflare.com/fundamentals/account/find-account-and-zone-ids/).                                                                                                                                                                                                                                                                                  |
+| `CLOUDFLARE_ZONE_ID`             | Empty   | Optional 32-character hex zone ID for infrastructure tooling; same dashboard link.                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `CLOUDFLARE_API_TOKEN`           | Empty   | Optional least-privilege scoped API token for infrastructure/recipe tooling (not consumed by starter runtime); new user tokens use `cfut_...` and account-owned/account tokens use `cfat_...`, older tokens are opaque 40-char ([token formats](https://developers.cloudflare.com/fundamentals/api/get-started/token-formats/), [account-owned tokens](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/)). Never use a Global API Key (`cfk_`). |
+
+For Workers hosting, runtime bindings are declared in `cloudflare.config.ts` rather than ordinary
+`.env` strings; see [cloudflare.config.ts](../cloudflare.config.ts) and [platform environments](platform-environments.md).
+R2, Turnstile, DNS mutations and Worker deployment are not implemented.
 
 ## Convex deployment
 
-| Setting                                                      | Runtime                                        | Consumer                                                                                                |
-| ------------------------------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `CONVEX_DEPLOYMENT`                                          | CLI-managed local `.env.local`                 | Selects the linked development deployment.                                                              |
-| `PUBLIC_CONVEX_URL`                                          | Web frontend                                   | Points the browser to a Convex deployment. A linked build supplies it through the CLI.                  |
-| `CONVEX_DEPLOY_KEY`                                          | Hosting/CI secret store                        | Authorizes the linked build to deploy Convex. Scope preview and deployment keys separately.             |
-| `PROJECT_ENV`, `VERCEL_ENV`                                  | Build host                                     | Logical environment and Vercel's system environment for the deployment guard.                           |
-| `CONVEX_EXPECTED_DEPLOYMENT`, `CONVEX_PRODUCTION_DEPLOYMENT` | Build host                                     | Expected project or deployment and the production deployment name used to check environment separation. |
-| `AUTH_CLIENT_ID`                                             | Convex backend deployment and SvelteKit server | Matching Google web or WorkOS client ID for JWT verification.                                           |
+| Setting                        | Runtime                                        | Consumer and format                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CONVEX_DEPLOYMENT`            | CLI-managed local `.env.local`                 | Selects the linked development deployment; `bun run convex:dev` maintains it. Example `dev:example-dev-123`. Not set in hosted dashboards.                                                                                                                                                                                                                                                                                                              |
+| `PUBLIC_CONVEX_URL`            | Web frontend                                   | Browser Convex deployment URL and CSP origin. A linked build supplies it through the CLI. Use one deployment per environment.                                                                                                                                                                                                                                                                                                                           |
+| `CONVEX_DEPLOY_KEY`            | Hosting/CI secret store                        | Authorizes the linked build to deploy Convex. Four pipe-separated forms (for example `prod:deployment\|...` and `preview:team:project\|...`): `preview:team:project\|opaque`, `prod:deployment\|opaque`, `dev:deployment\|opaque`, `project:team:project\|opaque`; opaque part after `\|`. Generate in [Convex deployment settings](https://dashboard.convex.dev/deployment/settings); see [deploy keys](https://docs.convex.dev/cli/deploy-key-types). |
+| `PROJECT_ENV`                  | Build host/CI                                  | Logical deployment environment: `preview` (Vercel Preview), `staging` (dedicated Vercel Production target) or `production` (Cloudflare). Required by `bun run build:deploy`.                                                                                                                                                                                                                                                                            |
+| `VERCEL_ENV`                   | Vercel build host/system vars                  | Platform-provided environment checked against `PROJECT_ENV` by `scripts/deploy.mjs`; do not set manually.                                                                                                                                                                                                                                                                                                                                               |
+| `CONVEX_EXPECTED_DEPLOYMENT`   | Build host/CI                                  | Expected Convex deployment or preview reference: `team:project` for preview, deployment name for staging/production.                                                                                                                                                                                                                                                                                                                                    |
+| `CONVEX_PRODUCTION_DEPLOYMENT` | Build host/CI                                  | Production deployment name used by the guard to require staging to differ from production. Must equal `CONVEX_EXPECTED_DEPLOYMENT` only for production.                                                                                                                                                                                                                                                                                                 |
+| `AUTH_CLIENT_ID`               | Convex backend deployment and SvelteKit server | Matching Google web or WorkOS `client_...` ID for JWT verification. Convex needs only this ID (not the client secret or session secret); see [.env.convex.example](../.env.convex.example).                                                                                                                                                                                                                                                             |
 
-The [deploy key guide](https://docs.convex.dev/cli/deploy-key-types) explains which key to
-generate. See the [environment mapping](project-blueprint.md) to pair web and Convex
-deployments. Update the relevant example when the application starts consuming a new variable.
+The [deploy key guide](https://docs.convex.dev/cli/deploy-key-types) and
+[Convex environment variables](https://docs.convex.dev/production/environment-variables) explain key
+scoping and dashboard usage. See [project blueprint](project-blueprint.md) to pair web and Convex
+deployments; `bun run build:deploy` requires the guarded `PROJECT_ENV`/key/expected deployment match and
+is never a verification step. Update the relevant example when the application starts consuming a new
+variable.
 
 ## Rust service
 
-| Setting        | Runtime          | Purpose                                                                                         |
-| -------------- | ---------------- | ----------------------------------------------------------------------------------------------- |
-| `RUST_API_URL` | SvelteKit server | Optional Axum origin. HTTP is accepted for loopback development. Use HTTPS for hosted services. |
-| `RUST_BIND`    | Rust process     | Listener address. Defaults to `127.0.0.1:8788`.                                                 |
+| Setting        | Runtime          | Purpose                                                                                                                                                    |
+| -------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RUST_API_URL` | SvelteKit server | Optional Axum origin. HTTP is accepted for loopback development; use HTTPS for hosted services. Missing/invalid returns 503; upstream failure returns 502. |
+| `RUST_BIND`    | Rust process     | Listener address read by `backend/src/main.rs`; defaults to `127.0.0.1:8788`. Set in the Rust process shell.                                               |
 
-Supply deployment credentials only to trusted release jobs. Keep local environment files out of verification workspaces. The verification subprocess receives an allowlist of build variables.
+See [deployment.md#rust-service](deployment.md#rust-service).
+
+## Verification, staging, device acceptance and operations
+
+These settings belong to local/CI verification and operations tooling, not the app runtime. They are
+intentionally commented or absent in the app env examples. Never use production data or credentials;
+reports store only redacted counts/booleans/labels.
+
+| Area                      | Environment variables and purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Guide                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Deployment guard          | `PROJECT_ENV`, `CONVEX_DEPLOY_KEY`, `CONVEX_EXPECTED_DEPLOYMENT`, `CONVEX_PRODUCTION_DEPLOYMENT`, `DEPLOY_TARGET`, `VERCEL_ENV` (platform-provided); see [Convex deployment](#convex-deployment).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | [deployment.md](deployment.md)                                               |
+| Staging acceptance runner | `STAGING_BASE_URL`, `STAGING_ALLOWED_ORIGINS` (exact HTTPS origin allowlist), `STAGING_CONVEX_URL`, `STAGING_AUTH_PROFILE` (`google-oidc` default, `better-auth`, `workos`), `STAGING_TIMEOUT_MS`, `STAGING_MAX_RESPONSE_BYTES`, `STAGING_BUILD`. Secret/opt-in names read from env only (never CLI flags or printed): `STAGING_AUTH_COOKIE_A`, `STAGING_AUTH_COOKIE_B`, `STAGING_NOTES_MARKER_A`, `STAGING_NOTES_MARKER_B`, `STAGING_AI_API_KEY`, `STAGING_ENABLE_LIVE_AI`, `STAGING_MCP_REMOTE_TOKEN`, `STAGING_MCP_ALIAS`, `STAGING_MCP_SAFE_TOOL`, `STAGING_ENABLE_LIVE_MCP_READ`, plus existing `CAPABILITY_ACCESS_TOKEN` and `MCP_SERVER_TOKEN`. Live AI only uses `deepseek-v4.1-flash:1214`; no writes or automatic fallback. | [staging-tests.md](staging-tests.md)                                         |
+| Device acceptance runner  | `DEVICE_ACCEPTANCE_ENDPOINT` (loopback W3C WebDriver/Appium), `DEVICE_ACCEPTANCE_STAGING_URL`, `DEVICE_ACCEPTANCE_ALLOWED_ORIGINS`, `DEVICE_ACCEPTANCE_DEVICE_TAG` (`test-*`/`ci-*`), `DEVICE_ACCEPTANCE_PLATFORM` (`ios-safari`/`android-chrome`), `DEVICE_ACCEPTANCE_BUILD`, `DEVICE_ACCEPTANCE_EVIDENCE_DIR`, `DEVICE_ACCEPTANCE_TIMEOUT_MS`. Device-farm names inventoried by `probe` only (never contacted in reports): `BROWSERSTACK_USERNAME`, `BROWSERSTACK_ACCESS_KEY`, `SAUCE_USERNAME`, `SAUCE_ACCESS_KEY`, `LAMBDA_USERNAME`, `LAMBDA_ACCESS_KEY`, `DEVICE_FARM_URL`, `DEVICE_FARM_TOKEN`.                                                                                                                                | [device-acceptance.md](device-acceptance.md)                                 |
+| Visual / Playwright       | `PLAYWRIGHT_BROWSERS_PATH`, `PLAYWRIGHT_CHROME_PATH` (explicit Chromium path), `PLAYWRIGHT_BASE_URL` or `VISUAL_BASE_URL`, `VISUAL_BASELINE_DIR`, `VISUAL_ARTIFACT_DIR`, `VISUAL_MAX_DIFF_RATIO`, `VISUAL_COLOR_THRESHOLD`; CI harness: `VISUAL_CI_ARTIFACT_DIR`, `VISUAL_CI_APPROVALS`, `VISUAL_CI_MAX_DIFF_RATIO`, `VISUAL_CI_COLOR_THRESHOLD`, `VISUAL_CI_WORK_ROOT`, `VISUAL_CI_REPO`, `GITHUB_EVENT_PATH`, `GITHUB_EVENT_NAME`.                                                                                                                                                                                                                                                                                                  | [accessibility.md](accessibility.md), [quality-report.md](quality-report.md) |
+| Performance / load        | Budget: `PERF_BUDGET_LANDING_KIB`, `PERF_BUDGET_DASHBOARD_KIB`, `PERF_BUDGET_ROOT`; Lighthouse CI: `PERF_LHCI_ORIGIN`, `PERF_LHCI_RUNS`; local load smoke (loopback only): `LOAD_SMOKE_BASE_URL`, `LOAD_SMOKE_CONCURRENCY`, `LOAD_SMOKE_REQUESTS`, `LOAD_SMOKE_TIMEOUT_MS`, `LOAD_SMOKE_P95_MS`, `LOAD_SMOKE_MAX_ERROR_RATE`, `LOAD_SMOKE_PATHS`; shared-store integration fixture: `SHARED_STORE_REDIS_URL`, `REDIS_URL`, `BRIDGE_HOST`, `BRIDGE_PORT`, `BRIDGE_TOKEN` (local bridge only; app runtime reads `SHARED_STORE_*` above).                                                                                                                                                                                                | [performance.md](performance.md), [validation.md](validation.md)             |
+| Quality report            | `QUALITY_REPORT_PLAYWRIGHT_JSON`, `QUALITY_REPORT_BASE_PLAYWRIGHT_JSON`, `QUALITY_REPORT_PERF_JSON`, `QUALITY_REPORT_BASE_PERF_JSON`, `QUALITY_REPORT_VISUAL_CI_JSON`, `QUALITY_REPORT_SKIP_ALLOWLIST`, `QUALITY_REPORT_ARTIFACT_DIR`; CI reporter name `PLAYWRIGHT_JSON_OUTPUT_NAME`; local smoke fixture `STARTER_SMOKE_CONVEX_URL` (loopback Node/Rust smoke only, never production).                                                                                                                                                                                                                                                                                                                                              | [quality-report.md](quality-report.md)                                       |
+| Cloudflare local smoke    | `DEPLOY_TARGET=cloudflare`, `CLOUDFLARE_VITE_FORCE_LOCAL=true`, `CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false`, `WRANGLER_SEND_METRICS=false`; `--mode starter-smoke` bindings are local-only and must never be deployed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | [project-blueprint.md](project-blueprint.md)                                 |
+| Operations and backups    | No app environment variable for observability sinks, backups or restores. Logs emit only allowlisted request events; real backups/restores use provider secret managers and an authorized operator.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | [operations.md](operations.md)                                               |
+
+Supply deployment credentials only to trusted release jobs. Keep local environment files out of
+verification workspaces; the verification subprocess receives an allowlist of build variables. See
+[CHECKLIST.md](../CHECKLIST.md) for the release evidence gates.

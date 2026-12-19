@@ -27,7 +27,11 @@
 			<p role="alert" class="text-sm text-destructive">
 				Could not reach the backend. Check your connection and Convex deployment, then reload.
 			</p>
-			<button type="button" class="mt-3 text-sm underline" onclick={() => window.location.reload()}>
+			<button
+				type="button"
+				class="mt-3 inline-flex min-h-11 items-center rounded-md px-2 text-sm underline underline-offset-4 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+				onclick={() => window.location.reload()}
+			>
 				Reload connection
 			</button>
 		{:else}

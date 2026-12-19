@@ -1,0 +1,18 @@
+{
+	"schemaVersion": 1,
+	"agentId": "local-acp-example",
+	"protocol": { "name": "acp", "version": 1 },
+	"transport": {
+		"type": "stdio",
+		"command": "example-acp-agent",
+		"args": ["--acp", "--stdio"],
+		"cwd": ".",
+		"env": {}
+	},
+	"workspace": { "roots": ["."] },
+	"cancellation": {
+		"method": "session/cancel",
+		"defaultTimeoutMs": 30000,
+		"maxTimeoutMs": 120000
+	}
+}

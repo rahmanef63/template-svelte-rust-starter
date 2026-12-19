@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex" />
+		<meta name="color-scheme" content="light dark" />
+		<title>You are offline</title>
+		<style>
+			:root {
+				color-scheme: light dark;
+			}
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				min-height: 100dvh;
+				display: grid;
+				place-items: center;
+				padding: 1.5rem;
+				font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+				line-height: 1.5;
+				color: #171717;
+				background: #fafafa;
+			}
+			main {
+				width: min(100%, 28rem);
+				display: grid;
+				gap: 0.75rem;
+			}
+			h1 {
+				margin: 0;
+				font-size: 1.5rem;
+			}
+			p {
+				margin: 0;
+			}
+			button {
+				justify-self: start;
+				margin-top: 0.5rem;
+				padding: 0.5rem 1rem;
+				border: 1px solid currentColor;
+				border-radius: 0.5rem;
+				background: transparent;
+				color: inherit;
+				font: inherit;
+				cursor: pointer;
+			}
+			button:focus-visible {
+				outline: 2px solid currentColor;
+				outline-offset: 2px;
+			}
+			#status {
+				font-size: 0.875rem;
+			}
+			@media (prefers-color-scheme: dark) {
+				body {
+					color: #f5f5f5;
+					background: #171717;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<main>
+			<h1>You are offline</h1>
+			<p>This page cannot be opened without a connection. Check your network and try again.</p>
+			<button id="retry" type="button">Try again</button>
+			<p id="status" role="status" aria-live="polite"></p>
+		</main>
+		<script>
+			const retry = document.getElementById('retry');
+			const status = document.getElementById('status');
+			retry?.addEventListener('click', () => window.location.reload());
+			window.addEventListener('online', () => {
+				if (status) status.textContent = 'Connection restored. Reloading...';
+				window.location.reload();
+			});
+		</script>
+	</body>
+</html>

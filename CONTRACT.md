@@ -12,6 +12,25 @@ application. Detailed implementation guidance lives in [architecture](docs/archi
 - The Rust/Axum service is stateless and optional at startup. SvelteKit reaches it through a private runtime origin.
 - Feature UI lives in root `slices/<slug>/`; cross-slice imports use `#features/<slug>`
   barrels. Routes are thin framework adapters; the existing app page family uses one registry.
+- Product identity is configured in `src/lib/config/app.ts` and normalized by
+  `src/lib/config/product.ts` (optional author/source/date/brand assets/section slots omitted
+  when absent; sample identity can be rejected explicitly for production).
+- Public routes are declared once in the pure `src/lib/config/public-pages.ts` list and feed
+  canonical/`og:url`/indexability, SSR, robots and sitemap in both full and reduced profiles.
+  Only indexable public entries on 2xx responses emit exactly one absolute canonical and
+  `og:url` (normalized pathname, no query/hash); private routes, 404s and previews emit
+  neither. Public pages never read sessions or cookies; private routes remain `no-store`.
+  Indexing stays opt-in (`PUBLIC_SEO_INDEXABLE=true` plus an explicit origin).
+- The service worker (`src/service-worker.ts`) is opt-in through `src/lib/pwa/` and
+  `PUBLIC_PWA_ENABLED=true`; automatic SvelteKit registration is disabled. Only immutable
+  build assets and the neutral offline fallback may be cached; HTML, API/auth/MCP/data,
+  cross-origin and mutation responses are never stored. Updates require an explicit
+  `ACTIVATE_UPDATE` message and reload.
+- Security headers and CSP are centralized in `src/lib/server/security-headers.ts` and
+  `src/hooks.server.ts` (report-only default, strict script-src, no local HSTS). Request
+  quotas use the injectable contract in `src/lib/server/limits/`; shared mode fails closed
+  without a bound adapter. MCP tool access checks per-principal policy plus pluggable
+  audit/idempotency boundaries and never auto-retries an uncertain mutation.
 - Payments and email are disabled transport building blocks, preferring DOKU and Resend
   when selected. Google or WorkOS auth/private notes, BYOK AI and remote MCP are implemented opt-ins. GCP service
   adapters remain recipes. Node, Vercel and Cloudflare Workers have build adapters.
@@ -21,29 +40,52 @@ application. Detailed implementation guidance lives in [architecture](docs/archi
   private notes through `identity.tokenIdentifier`; `src/convex/notes.ts` stores and checks
   that owner value. Payment/email lifecycle acceptance
   remains product work; provider credentials and product deployment need tenant-specific setup.
+- Shared storage is an optional server-only adapter (`src/lib/server/shared-store/`,
+  `SHARED_STORE_URL`/`SHARED_STORE_TOKEN`/`SHARED_STORE_PREFIX`) for atomic quota and MCP
+  audit/ledger across instances via Redis/Valkey HTTP REST `EVAL`; local defaults remain
+  unchanged and shared modes fail closed without a valid binding or finish lease token.
+- Environment examples cover every supported local and hosted platform and are indexed
+  in `docs/platform-environments.md`; every credential, token, key or verification field
+  names its official HTTPS issuing link and a clearly synthetic format/prefix (or an
+  explicit opaque/no-fixed-prefix note), keeps secret assignments empty, and keeps the
+  zero-key default working. Populated `.env*`/`.dev.vars*` files stay ignored;
+  `bun run check:env` validates examples against `src/env.ts` and platform consumers.
+- RUM/Web Vitals collection is opt-in end-to-end (`PUBLIC_PERF_VITALS_ENABLED`,
+  `PUBLIC_PERF_VITALS_REPORT_ENABLED`, `PUBLIC_PERF_VITALS_SAMPLE_RATE`,
+  `VITALS_ENABLED`) with explicit consent/opt-out/GPC/DNT, allowlisted fields and
+  same-origin collection; optional pipeline/diagnostic/observer chunks load only after
+  their flags/consent, and production release uses the per-build SvelteKit version.
+- Visual CI, device acceptance, staging integration and QA reporting are optional
+  local/CI workflows with explicit fixture/hardware/live evidence labels; they never
+  auto-approve visual changes, claim hardware from emulators, or turn missing baselines
+  into zeros.
 
 ## Authoritative inputs
 
-| Concern                             | Source of truth                                                         |
-| ----------------------------------- | ----------------------------------------------------------------------- |
-| Runtime and dependencies            | `package.json`, `bun.lock`, `.node-version`                             |
-| Release identity                    | `version.json`; synchronize with `bun run version:bump`                 |
-| Public brand and metadata           | `src/lib/config/app.ts`, `src/lib/config/metadata.ts`                   |
-| Feature definitions and navigation  | Slice definitions and `slices/app-shell/registry.ts`                    |
-| Theme and reusable UI               | `src/routes/layout.css`, `src/lib/components/`                          |
-| Assets and generation inputs        | `assets.config.ts`; outputs follow [assets.md](docs/assets.md)          |
-| Backend schema and API              | `src/convex/`; `_generated/` is CLI-produced and committed              |
-| Rust service and HTTP schema        | `backend/`, `rust-toolchain.toml`, `src/lib/backend.ts`                 |
-| Private integration selection       | `src/lib/server/integrations/config.ts`                                 |
-| Authentication                      | `src/lib/server/auth/`, `src/convex/auth.config.ts`                     |
-| AI/MCP selection and request access | `src/lib/server/ai/`, `src/lib/server/mcp/`, `src/lib/server/access.ts` |
-| Environment requirements            | [Examples and consumer matrix](docs/environment.md)                     |
+| Concern                              | Source of truth                                                         |
+| ------------------------------------ | ----------------------------------------------------------------------- |
+| Runtime and dependencies             | `package.json`, `bun.lock`, `.node-version`                             |
+| Release identity                     | `version.json`; synchronize with `bun run version:bump`                 |
+| Public brand, product and metadata   | `src/lib/config/app.ts`, `product.ts`, `public-pages.ts`, `metadata.ts` |
+| Security headers and CSP             | `src/lib/server/security-headers.ts`, `src/hooks.server.ts`             |
+| Quotas, MCP policy and observability | `src/lib/server/access.ts`, `limits/`, `mcp/`, `observability/`         |
+| Opt-in PWA and performance           | `src/service-worker.ts`, `src/lib/pwa/`, `src/lib/performance/`         |
+| Feature definitions and navigation   | Slice definitions and `slices/app-shell/registry.ts`                    |
+| Theme and reusable UI                | `src/routes/layout.css`, `src/lib/components/`                          |
+| Assets and generation inputs         | `assets.config.ts`; outputs follow [assets.md](docs/assets.md)          |
+| Backend schema and API               | `src/convex/`; `_generated/` is CLI-produced and committed              |
+| Rust service and HTTP schema         | `backend/`, `rust-toolchain.toml`, `src/lib/backend.ts`                 |
+| Private integration selection        | `src/lib/server/integrations/config.ts`                                 |
+| Authentication                       | `src/lib/server/auth/`, `src/convex/auth.config.ts`                     |
+| AI/MCP selection and request access  | `src/lib/server/ai/`, `src/lib/server/mcp/`, `src/lib/server/access.ts` |
+| Environment requirements             | [Examples and consumer matrix](docs/environment.md)                     |
 
 Do not duplicate version pins, menus, brand constants or provider checks in other files.
 Ordinary feature-local copy stays local; sharing configuration does not require turning
 every value into a global option. Indexing needs `PUBLIC_SEO_INDEXABLE=true` and an
-explicit origin; preview sites and demo app routes remain noindex. Metadata and crawler
-documents share the SEO settings in `src/lib/config/metadata.ts`.
+explicit origin; preview sites, 404 responses and demo app routes remain noindex without
+canonical/`og:url`. Metadata and crawler documents share the SEO settings in
+`src/lib/config/metadata.ts`.
 
 ## Trust and runtime boundaries
 
@@ -80,4 +122,4 @@ actual revision and environment tested. Keep transient progress in the task/PRD,
 as a second status ledger here. Use [agent-workflow.md](docs/agent-workflow.md) to resume
 from current files and preserve clear, compact handoffs.
 
-Installed modules, runtime enablement and per-request authorization are separate decisions. Keep public pages independent of session reads. Clear assistant state on destination or credential changes.
+Installed modules, runtime enablement and per-request authorization are separate decisions. Keep public pages independent of session reads. Clear assistant state on destination or credential changes. PWA, WebMCP and Web Vitals collection are off by default; the opt-in controls never persist credentials or replay writes. Shared quota/audit/ledger adapters are product-supplied bindings; the in-memory adapters and shared mock are local/test-only.
