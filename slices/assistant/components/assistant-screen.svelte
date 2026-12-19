@@ -146,6 +146,7 @@
 			return;
 		}
 		offline = false;
+		stickToBottom = true;
 		submitting = true;
 		chatBusy = true;
 		canRetry = false;
@@ -190,6 +191,7 @@
 			return;
 		}
 		offline = false;
+		stickToBottom = true;
 		submitting = true;
 		chatBusy = true;
 		canRetry = false;
@@ -503,13 +505,19 @@
 		const region =
 			document.querySelector<HTMLElement>('[data-app-scroll]') ??
 			(document.scrollingElement as HTMLElement | null);
+		let lastScrollTop = region?.scrollTop ?? 0;
 		const handleScroll = () => {
 			if (!region) return;
-			stickToBottom = isNearBottom(region.scrollHeight, region.scrollTop, region.clientHeight);
+			const current = region.scrollTop;
+			const movedUp = current < lastScrollTop - 1;
+			lastScrollTop = current;
+			if (movedUp) stickToBottom = false;
+			else if (isNearBottom(region.scrollHeight, current, region.clientHeight))
+				stickToBottom = true;
 		};
 		if (region) {
 			scrollRegion = region;
-			handleScroll();
+			// Start pinned to the bottom; only an upward reader scroll detaches it.
 			region.addEventListener('scroll', handleScroll, { passive: true });
 		}
 		loadSettings().catch(() => {
