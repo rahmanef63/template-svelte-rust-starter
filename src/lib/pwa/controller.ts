@@ -745,7 +745,7 @@ export class PwaController {
 		) {
 			this.prunePeerDirtyTabs();
 			if (this.peerDirtyTabs.size > 0) {
-				this.dispatch({ type: 'ACTIVATE_BLOCKED_UNSAVED' });
+				this.dispatch({ type: 'ACTIVATE_BLOCKED_UNSAVED', preserveDismissal: true });
 			}
 		}
 	}

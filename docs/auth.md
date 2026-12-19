@@ -86,7 +86,12 @@ There is no long-lived refresh-token database.
 
 `getConvexAuthSnapshot(event, { forceRefreshToken? })` returns `{ idToken, tokenIdentifier }`
 from one server-side session snapshot (including Better Auth profile); `getConvexToken`
-remains a thin wrapper returning only the token. `POST /auth/token` accepts optional
+remains a thin wrapper returning only the token. Better Auth maps Google's verified
+`sub` into a server-side `googleSubject` user field through the official
+`mapProfileToUser`/`user.additionalFields` options; `/auth/token` compares that session
+identity from `getSession` before calling `getAccessToken`, so an A→B cookie swap is
+rejected before provider token refresh. Older Better Auth cookies without that field
+fail closed through the post-snapshot identity check. `POST /auth/token` accepts optional
 `forceRefreshToken` and `expectedTokenIdentifier` values from the configured origin and
 returns an uncached `{ idToken, tokenIdentifier }` response (both `null` when signed out
 or expired). If `expectedTokenIdentifier` does not match the snapshot identity, the route

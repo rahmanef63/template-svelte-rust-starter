@@ -149,7 +149,11 @@ async function readStoredRecord(
  */
 export async function readConvexIdentity(event: AuthEvent): Promise<string | null> {
 	const config = authConfiguration();
-	if (!config.enabled || config.profile === 'better-auth') return null;
+	if (!config.enabled) return null;
+	if (config.profile === 'better-auth') {
+		const { readBetterAuthIdentity } = await import('./better-auth');
+		return await readBetterAuthIdentity(config, event.request);
+	}
 	const record = await readStoredRecord(event, config);
 	if (!record || record.expiresAt <= Math.floor(Date.now() / 1000)) return null;
 	return tokenIdentifierFor(config, record.subject);

@@ -1607,3 +1607,61 @@ test('dirty-query prunes detached targets before advertising peer dirty state', 
 	expect(reply?.dirty).toBe(false);
 	tabA.controller.stop();
 });
+
+test('busy release preserves Later for the current version while a peer stays dirty', async () => {
+	const bus = createChannelBus();
+	const waiting = createFakeWorker();
+	const tabA = createHarness({
+		registration: createFakeRegistration({ waiting }),
+		bus,
+		tabId: 'tab-a'
+	});
+	const tabB = createHarness({
+		registration: createFakeRegistration({ waiting }),
+		bus,
+		tabId: 'tab-b'
+	});
+	try {
+		tabA.controller.start();
+		tabB.controller.start();
+		await flush();
+		tabA.controller.dismissUpdate();
+		expect(tabA.controller.getState().updateDismissed).toBe(true);
+		const input = { tagName: 'INPUT', type: 'text', value: 'draft', defaultValue: '' };
+		tabB.documentTarget.dispatch('input', { target: input });
+		await flush();
+		tabA.controller.setBusy(true);
+		tabA.controller.setBusy(false);
+		const blocked = tabA.controller.getState();
+		expect(blocked.unsavedBlocked).toBe(true);
+		expect(blocked.updateDismissed).toBe(true);
+		expect(selectUpdateToast(blocked)).toBeNull();
+		expect(waiting.posted).toHaveLength(0);
+		expect(tabA.reloadCalls).toHaveLength(0);
+
+		input.value = '';
+		tabB.documentTarget.dispatch('input', { target: input });
+		await flush();
+		expect(tabA.controller.getState().unsavedBlocked).toBe(false);
+		expect(tabA.controller.getState().updateDismissed).toBe(true);
+		expect(selectUpdateToast(tabA.controller.getState())).toBeNull();
+
+		input.value = 'draft again';
+		tabB.documentTarget.dispatch('input', { target: input });
+		await flush();
+		tabA.controller.setBusy(true);
+		tabA.controller.setBusy(false);
+		expect(tabA.controller.getState().updateDismissed).toBe(true);
+		expect(tabA.controller.activateUpdate()).toBe('blocked-unsaved');
+		expect(tabA.controller.getState().updateDismissed).toBe(false);
+		expect(selectUpdateToast(tabA.controller.getState())?.kind).toBe('unsaved');
+		expect(waiting.posted).toHaveLength(0);
+		expect(tabA.reloadCalls).toHaveLength(0);
+		tabA.serviceWorker.emitMessage({ type: UPDATE_ACTIVATED_MESSAGE, version: 'build-next' });
+		expect(tabA.controller.getState().updateDismissed).toBe(false);
+		expect(selectUpdateToast(tabA.controller.getState())?.kind).toBe('reload-ready');
+	} finally {
+		tabA.controller.stop();
+		tabB.controller.stop();
+	}
+});

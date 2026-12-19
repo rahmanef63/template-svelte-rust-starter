@@ -17,11 +17,17 @@ function auth(config: AuthConfig) {
 			cookieCache: { enabled: true, strategy: 'jwe', maxAge: sessionSeconds, refreshCache: false }
 		},
 		account: { storeStateStrategy: 'cookie', storeAccountCookie: true, encryptOAuthTokens: true },
+		user: {
+			additionalFields: {
+				googleSubject: { type: 'string', required: false, input: true, returned: true }
+			}
+		},
 		socialProviders: {
 			google: {
 				clientId: config.clientId,
 				clientSecret: config.clientSecret,
-				prompt: 'select_account'
+				prompt: 'select_account',
+				mapProfileToUser: (profile) => ({ googleSubject: profile.sub })
 			}
 		},
 		logger: { disabled: true }
@@ -54,6 +60,20 @@ export async function logoutBetterAuth(config: AuthConfig, request: Request) {
 	return new Response(null, { status: 303, headers });
 }
 
+export async function readBetterAuthIdentity(
+	config: AuthConfig,
+	request: Request
+): Promise<string | null> {
+	try {
+		const session = await auth(config).api.getSession({ headers: request.headers });
+		const subject = session?.user?.googleSubject;
+		if (typeof subject !== 'string' || !subject) return null;
+		return GOOGLE_ISSUER + '|' + subject;
+	} catch {
+		return null;
+	}
+}
+
 export async function readBetterAuth(
 	config: AuthConfig,
 	request: Request
@@ -77,6 +97,11 @@ export async function readBetterAuth(
 			requiredClaims: ['sub', 'exp']
 		});
 		if (!payload.sub || !payload.exp) return null;
+		if (
+			typeof session.user.googleSubject === 'string' &&
+			session.user.googleSubject !== payload.sub
+		)
+			return null;
 		return {
 			idToken,
 			session: {

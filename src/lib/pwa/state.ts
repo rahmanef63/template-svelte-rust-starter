@@ -72,7 +72,7 @@ export type PwaEvent =
 	| { type: 'UPDATE_WAITING' }
 	| { type: 'UPDATE_DISMISSED' }
 	| { type: 'ACTIVATE_REQUESTED' }
-	| { type: 'ACTIVATE_BLOCKED_UNSAVED' }
+	| { type: 'ACTIVATE_BLOCKED_UNSAVED'; preserveDismissal?: boolean }
 	| { type: 'ACTIVATE_SENT' }
 	| { type: 'ACTIVATE_FAILED' }
 	| { type: 'UPDATE_ACTIVATED'; version?: string | null }
@@ -137,7 +137,12 @@ export function reducePwaState(state: PwaState, event: PwaEvent): PwaState {
 			}
 			return { ...state, activating: true, unsavedBlocked: false, updateDismissed: false };
 		case 'ACTIVATE_BLOCKED_UNSAVED':
-			return { ...state, activating: false, unsavedBlocked: true, updateDismissed: false };
+			return {
+				...state,
+				activating: false,
+				unsavedBlocked: true,
+				updateDismissed: event.preserveDismissal ? state.updateDismissed : false
+			};
 		case 'ACTIVATE_SENT':
 			if (state.activating && !state.unsavedBlocked && !state.updateDismissed) return state;
 			return { ...state, activating: true, unsavedBlocked: false, updateDismissed: false };
@@ -302,6 +307,7 @@ export function selectUpdateToast(state: PwaState): UpdateToast | null {
 	if (!hasUpdate) return null;
 
 	if (state.unsavedBlocked) {
+		if (state.updateDismissed) return null;
 		const busyOnly = state.busy && !state.dirty;
 		return {
 			kind: busyOnly ? 'busy' : 'unsaved',
