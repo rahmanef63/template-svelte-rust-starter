@@ -19,6 +19,9 @@ function auth(config: AuthConfig) {
 		account: { storeStateStrategy: 'cookie', storeAccountCookie: true, encryptOAuthTokens: true },
 		user: {
 			additionalFields: {
+				// SDK parseAdditionalUserInputFromProviderProfile skips input:false fields
+				// from mapProfileToUser, so keep this provider-only field input:true and
+				// never mount Better Auth's generic/update-user handlers.
 				googleSubject: { type: 'string', required: false, input: true, returned: true }
 			}
 		},

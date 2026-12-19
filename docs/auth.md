@@ -91,7 +91,20 @@ remains a thin wrapper returning only the token. Better Auth maps Google's verif
 `mapProfileToUser`/`user.additionalFields` options; `/auth/token` compares that session
 identity from `getSession` before calling `getAccessToken`, so an A→B cookie swap is
 rejected before provider token refresh. Older Better Auth cookies without that field
-fail closed through the post-snapshot identity check. `POST /auth/token` accepts optional
+fail closed through the post-snapshot identity check.
+
+The Better Auth public surface is deliberately limited to `GET /api/auth/callback/google`
+plus the starter's own `/auth/login`, `/auth/logout` and `/auth/token` routes; the generic
+Better Auth catch-all, `update-user` and `get-access-token` endpoints are not mounted.
+`googleSubject` uses `input: true` because the installed SDK's
+`parseAdditionalUserInputFromProviderProfile` drops fields marked `input: false` (Better
+Auth's normal guidance for non-user fields) before `mapProfileToUser` reaches the user
+record. `readBetterAuth` verifies the Google ID token signature, issuer, audience, expiry
+and requires the verified `sub` claim to match `session.user.googleSubject`; identity
+never comes from a user-supplied field in the mounted routes. Hazard: mounting a generic
+Better Auth handler/`update-user` path would let a signed-in user try to submit
+`googleSubject` (with `input: true`); adding such a handler requires a new trusted
+server-only field strategy and must close that route first. `POST /auth/token` accepts optional
 `forceRefreshToken` and `expectedTokenIdentifier` values from the configured origin and
 returns an uncached `{ idToken, tokenIdentifier }` response (both `null` when signed out
 or expired). If `expectedTokenIdentifier` does not match the snapshot identity, the route
