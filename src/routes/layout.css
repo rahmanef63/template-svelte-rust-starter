@@ -186,12 +186,19 @@
 	.app-breadcrumb li {
 		min-width: 0;
 	}
+	.app-breadcrumb-workspace {
+		flex: 0 1000 auto;
+	}
+	.app-breadcrumb-current {
+		flex: 0 1 auto;
+	}
 	.app-breadcrumb [aria-current='page'] {
 		font-weight: 600;
 		color: var(--foreground);
 	}
 
 	.app-workspace-trigger {
+		flex-shrink: 0;
 		display: inline-flex;
 		min-height: var(--app-touch-target);
 		min-width: var(--app-touch-target);
@@ -383,6 +390,7 @@
 	}
 	.app-horizontal-rail[data-desktop-grid='true'] > * {
 		min-width: 0;
+		scroll-snap-align: none;
 	}
 }
 

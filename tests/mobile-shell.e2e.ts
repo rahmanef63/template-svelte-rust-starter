@@ -656,3 +656,186 @@ test('rapid dock navigation settles on the last route and resets scroll', async 
 		await page.unrouteAll({ behavior: 'wait' });
 	}
 });
+
+test('320px active header keeps the full Private notes title before secondary workspace truncation', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	await gotoApp(page, '/apps/notes');
+
+	const trigger = page.getByRole('button', { name: 'Switch workspace: Starter workspace' });
+	await expect(trigger).toBeVisible();
+	const breadcrumb = page.getByRole('navigation', { name: 'Feature breadcrumb' });
+	const title = breadcrumb.getByRole('heading', { level: 1 });
+	await expect(title).toHaveText('Private notes');
+
+	const snapshot = () =>
+		page.evaluate(() => {
+			const nav = document.querySelector<HTMLElement>('nav[aria-label="Feature breadcrumb"]');
+			const list = nav?.querySelector<HTMLElement>('ol');
+			const heading = nav?.querySelector<HTMLElement>('h1');
+			const workspace = list?.querySelector<HTMLElement>('li:first-child');
+			const chevron = list?.querySelector<HTMLElement>('li[aria-hidden="true"]');
+			const switcher = document.querySelector<HTMLElement>('.app-workspace-trigger');
+			const scroll = document.querySelector<HTMLElement>('[data-app-scroll]');
+			const rect = (element: HTMLElement | null | undefined) => {
+				if (!element) throw new Error('Expected app-shell header element');
+				const box = element.getBoundingClientRect();
+				return {
+					left: box.left,
+					right: box.right,
+					top: box.top,
+					bottom: box.bottom,
+					width: box.width,
+					height: box.height
+				};
+			};
+			const text = (element: HTMLElement) => ({
+				text: element.textContent?.trim() ?? '',
+				clientWidth: element.clientWidth,
+				scrollWidth: element.scrollWidth,
+				overflowX: getComputedStyle(element).overflowX,
+				textOverflow: getComputedStyle(element).textOverflow,
+				rect: rect(element)
+			});
+			return {
+				html: {
+					clientWidth: document.documentElement.clientWidth,
+					scrollWidth: document.documentElement.scrollWidth
+				},
+				scrollOverflow: scroll ? scroll.scrollWidth - scroll.clientWidth : null,
+				breadcrumb: rect(nav),
+				workspace: text(workspace as HTMLElement),
+				chevron: rect(chevron),
+				title: text(heading as HTMLElement),
+				trigger: text(switcher as HTMLElement)
+			};
+		});
+
+	const normal = await snapshot();
+	expect(normal.html.scrollWidth).toBe(normal.html.clientWidth);
+	expect(normal.scrollOverflow).toBeLessThanOrEqual(1);
+	expect(normal.title.text).toBe('Private notes');
+	expect(normal.title.scrollWidth - normal.title.clientWidth).toBeLessThanOrEqual(1);
+	expect(normal.workspace.rect.right).toBeLessThanOrEqual(normal.chevron.left);
+	expect(normal.chevron.right).toBeLessThanOrEqual(normal.title.rect.left);
+	expect(normal.breadcrumb.right).toBeLessThanOrEqual(normal.trigger.rect.left);
+	expect(normal.trigger.rect.width).toBeGreaterThanOrEqual(44);
+	expect(normal.trigger.rect.height).toBeGreaterThanOrEqual(44);
+	expect(normal.trigger.rect.right).toBeLessThanOrEqual(normal.html.clientWidth);
+
+	await page.evaluate(() => {
+		document.documentElement.style.fontSize = '200%';
+	});
+	const large = await snapshot();
+	expect(large.html.scrollWidth).toBe(large.html.clientWidth);
+	expect(large.scrollOverflow).toBeLessThanOrEqual(1);
+	expect(large.breadcrumb.right).toBeLessThanOrEqual(large.trigger.rect.left);
+	expect(large.trigger.rect.width).toBeGreaterThanOrEqual(44);
+	expect(large.trigger.rect.height).toBeGreaterThanOrEqual(44);
+	expect(large.title.overflowX).toBe('hidden');
+	expect(large.title.textOverflow).toBe('ellipsis');
+	expect(large.title.rect.right).toBeLessThanOrEqual(large.breadcrumb.right + 1);
+
+	const longTitle = 'Private notes with a deliberately long dynamic page title';
+	await page.evaluate(
+		({ longTitle }) => {
+			document.documentElement.style.fontSize = '';
+			const nav = document.querySelector('nav[aria-label="Feature breadcrumb"]');
+			const heading = nav?.querySelector('h1');
+			const workspace = nav?.querySelector('ol > li:first-child');
+			if (heading) heading.textContent = longTitle;
+			if (workspace)
+				workspace.textContent = 'Starter workspace with an intentionally long secondary name';
+		},
+		{ longTitle }
+	);
+	const long = await snapshot();
+	expect(long.html.scrollWidth).toBe(long.html.clientWidth);
+	expect(long.scrollOverflow).toBeLessThanOrEqual(1);
+	await expect(page.getByRole('heading', { level: 1, name: longTitle, exact: true })).toBeVisible();
+	expect(long.title.text).toBe(longTitle);
+	expect(long.title.overflowX).toBe('hidden');
+	expect(long.title.textOverflow).toBe('ellipsis');
+	expect(long.title.scrollWidth).toBeGreaterThan(long.title.clientWidth);
+	expect(long.workspace.overflowX).toBe('hidden');
+	expect(long.workspace.textOverflow).toBe('ellipsis');
+	expect(long.breadcrumb.right).toBeLessThanOrEqual(long.trigger.rect.left);
+	expect(long.trigger.rect.width).toBeGreaterThanOrEqual(44);
+	expect(long.trigger.rect.height).toBeGreaterThanOrEqual(44);
+
+	await gotoApp(page, '/apps/dashboard');
+	const otherRoute = await snapshot();
+	expect(otherRoute.html.scrollWidth).toBe(otherRoute.html.clientWidth);
+	expect(otherRoute.title.text).toBe('Dashboard');
+	expect(otherRoute.title.scrollWidth - otherRoute.title.clientWidth).toBeLessThanOrEqual(1);
+	expect(otherRoute.trigger.rect.width).toBeGreaterThanOrEqual(44);
+	expect(otherRoute.trigger.rect.height).toBeGreaterThanOrEqual(44);
+
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await gotoApp(page, '/apps/notes');
+	const desktop = await snapshot();
+	expect(desktop.html.scrollWidth).toBe(desktop.html.clientWidth);
+	expect(desktop.title.text).toBe('Private notes');
+	expect(desktop.title.scrollWidth - desktop.title.clientWidth).toBeLessThanOrEqual(1);
+	expect(desktop.workspace.scrollWidth - desktop.workspace.clientWidth).toBeLessThanOrEqual(1);
+	expect(desktop.breadcrumb.right).toBeLessThanOrEqual(desktop.trigger.rect.left);
+	expect(desktop.trigger.rect.width).toBeGreaterThanOrEqual(44);
+	expect(desktop.trigger.rect.height).toBeGreaterThanOrEqual(44);
+});
+
+test('fresh desktop dashboard opens at the top below the sticky header without grid snap drift', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.goto('/apps/dashboard');
+	await expect(
+		page.getByRole('button', { name: 'Switch workspace: Starter workspace' })
+	).toBeEnabled();
+	await page.evaluate(async () => {
+		if (document.fonts?.ready) await document.fonts.ready;
+		await new Promise<void>((resolve) =>
+			requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+		);
+	});
+	await page.waitForTimeout(100);
+
+	const state = await page.evaluate(() => {
+		const scroll = document.querySelector<HTMLElement>('[data-app-scroll]');
+		const header = document.querySelector<HTMLElement>('.app-topbar');
+		const heading = [...document.querySelectorAll<HTMLElement>('h2')].find(
+			(element) => element.textContent?.trim() === 'App-first and content-aware by default'
+		);
+		const rail = document.querySelector<HTMLElement>(
+			'.app-horizontal-rail[data-desktop-grid="true"]'
+		);
+		if (!scroll || !header || !heading || !rail)
+			throw new Error('Expected dashboard shell, heading and desktop grid rail');
+		const headingRect = heading.getBoundingClientRect();
+		const headerRect = header.getBoundingClientRect();
+		return {
+			scrollTop: scroll.scrollTop,
+			scrollMax: scroll.scrollHeight - scroll.clientHeight,
+			scrollSnapType: getComputedStyle(scroll).scrollSnapType,
+			headerBottom: headerRect.bottom,
+			headingTop: headingRect.top,
+			headingHeight: headingRect.height,
+			headingVisible: headingRect.bottom > headerRect.bottom,
+			railDisplay: getComputedStyle(rail).display,
+			railSnapAligns: [...rail.children].map((child) => getComputedStyle(child).scrollSnapAlign)
+		};
+	});
+	expect(state.scrollTop).toBe(0);
+	expect(state.headingTop).toBeGreaterThanOrEqual(state.headerBottom - 1);
+	expect(state.headingHeight).toBeGreaterThan(0);
+	expect(state.headingVisible).toBe(true);
+	expect(state.railDisplay).toBe('grid');
+	expect(state.railSnapAligns.every((value) => value === 'none')).toBe(true);
+	expect(state.scrollSnapType).toContain('y');
+
+	const scroll = page.locator('[data-app-scroll]');
+	await scroll.evaluate((node) => {
+		node.scrollTop = node.scrollHeight;
+	});
+	await expect.poll(() => scroll.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+});

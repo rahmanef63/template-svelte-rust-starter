@@ -112,11 +112,15 @@
 		<header class="app-topbar">
 			<nav aria-label="Feature breadcrumb" class="app-breadcrumb">
 				<ol>
-					<li class="max-w-28 truncate text-muted-foreground sm:max-w-44">{workspace.label}</li>
+					<li class="app-breadcrumb-workspace max-w-28 truncate text-muted-foreground sm:max-w-44">
+						{workspace.label}
+					</li>
 					<li aria-hidden="true" class="shrink-0 text-muted-foreground">
 						<ChevronRight class="size-3.5" />
 					</li>
-					<li aria-current="page" class="min-w-0"><h1 class="truncate">{activeApp.label}</h1></li>
+					<li aria-current="page" class="app-breadcrumb-current min-w-0">
+						<h1 class="truncate">{activeApp.label}</h1>
+					</li>
 				</ol>
 			</nav>
 
