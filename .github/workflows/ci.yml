@@ -45,6 +45,7 @@ jobs:
       - run: cargo fmt --check --manifest-path backend/Cargo.toml
       - run: cargo clippy --locked --manifest-path backend/Cargo.toml --all-targets -- -D warnings
       - run: bun run test:api
+      - run: bun run check:env
       - run: bun run verify
       - run: git diff --exit-code -- src/convex/_generated
       - run: bun audit
@@ -133,7 +134,7 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
-      - run: bun run test:visual:ci -- --event "$GITHUB_EVENT_PATH" --event-name "$GITHUB_EVENT_NAME" --artifact-dir test-results/visual-ci
+      - run: bun run test:visual:ci -- --event "$GITHUB_EVENT_PATH" --event-name "$GITHUB_EVENT_NAME" --artifact-dir test-results/visual-ci --approvals .github/visual-approvals.json
         env:
           GITHUB_EVENT_PATH: ${{ github.event_path }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}
@@ -260,7 +261,25 @@ jobs:
       - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
         with:
           tool: cargo-audit@0.23.0
-      - run: cargo audit --file backend/Cargo.lock
+      - name: Audit Rust dependencies with bounded advisory-db network retry
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/cargo-audit.log"
+          for attempt in 1 2 3; do
+            set +e
+            cargo audit --file backend/Cargo.lock 2>&1 | tee "$log"
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ] || ! grep -Eiq 'failed to (fetch|update)|connection refused|timed out|could not resolve|network is unreachable|temporary failure in name resolution|error sending request' "$log"; then
+              exit "$status"
+            fi
+            echo "cargo audit advisory database network fetch failed (attempt ${attempt}/3); retrying"
+            sleep $((attempt * 2))
+          done
   container:
     runs-on: ubuntu-latest
     timeout-minutes: 15

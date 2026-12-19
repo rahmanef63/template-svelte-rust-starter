@@ -44,6 +44,12 @@ application. Detailed implementation guidance lives in [architecture](docs/archi
   `SHARED_STORE_URL`/`SHARED_STORE_TOKEN`/`SHARED_STORE_PREFIX`) for atomic quota and MCP
   audit/ledger across instances via Redis/Valkey HTTP REST `EVAL`; local defaults remain
   unchanged and shared modes fail closed without a valid binding or finish lease token.
+- Environment examples cover every supported local and hosted platform and are indexed
+  in `docs/platform-environments.md`; every credential, token, key or verification field
+  names its official HTTPS issuing link and a clearly synthetic format/prefix (or an
+  explicit opaque/no-fixed-prefix note), keeps secret assignments empty, and keeps the
+  zero-key default working. Populated `.env*`/`.dev.vars*` files stay ignored;
+  `bun run check:env` validates examples against `src/env.ts` and platform consumers.
 - RUM/Web Vitals collection is opt-in end-to-end (`PUBLIC_PERF_VITALS_ENABLED`,
   `PUBLIC_PERF_VITALS_REPORT_ENABLED`, `PUBLIC_PERF_VITALS_SAMPLE_RATE`,
   `VITALS_ENABLED`) with explicit consent/opt-out/GPC/DNT, allowlisted fields and

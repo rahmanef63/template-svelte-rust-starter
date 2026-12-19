@@ -183,7 +183,7 @@ captures in --before-dir and --after-dir.
 
 Base/head resolution:
   pull_request    base.sha vs head.sha (never head.sha as baseline)
-  push            event.before vs event.sha (or after); zero before = unavailable
+  push            event.before vs event.after (fallback event.sha); zero before = unavailable
   manual          explicit --base and --head (full 40-character commit SHAs)
   pull_request_target is rejected: never run pull-request code with secrets.
 
@@ -460,11 +460,11 @@ export function resolveTarget({ eventName, event, base, head } = {}) {
 				return {
 					ok: false,
 					code: 'invalid-event',
-					reason: 'push event payload is missing before/sha.'
+					reason: 'push event payload is missing before/after.'
 				};
 		} else {
 			if (!targetBase) targetBase = normalizeSha(payload.before);
-			if (!targetHead) targetHead = normalizeSha(payload.sha ?? payload.after);
+			if (!targetHead) targetHead = normalizeSha(payload.after ?? payload.sha);
 			if (!explicitBase && !explicitHead) source = 'push';
 		}
 	} else if (!targetBase || !targetHead) {
@@ -1239,6 +1239,26 @@ export function compareVisualCaptures({
 					if (!comparison.dimensionsMatch) {
 						entry.status = 'mismatch';
 						entry.reason = `dimensions ${comparison.baselineWidth}x${comparison.baselineHeight} -> ${comparison.currentWidth}x${comparison.currentHeight}`;
+						const approval = findMismatchApproval(approvals, {
+							base: target.base,
+							head: target.head,
+							viewport: viewport.name,
+							screen: screen.name,
+							afterSha256,
+							diffSha256: undefined
+						});
+						if (approval) {
+							entry.status = 'approved';
+							entry.approved = true;
+							entry.reason = `explicit approval for dimension change${approval.note ? `: ${approval.note}` : ''}`;
+							approvalsUsed.push({
+								kind: 'mismatch',
+								viewport: viewport.name,
+								screen: screen.name,
+								afterSha256,
+								...(approval.note ? { note: approval.note } : {})
+							});
+						}
 					} else {
 						entry.diffPixels = comparison.diffPixels;
 						entry.diffRatio = comparison.diffRatio;

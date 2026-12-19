@@ -599,6 +599,15 @@ try {
 		assert.deepEqual(generate(first), preview);
 		const paths = previewPaths(preview);
 		assert.deepEqual(listFiles(first), paths);
+		assert.ok(paths.includes('.env.example'), `${profile} missed .env.example`);
+		if (profile === 'demo') {
+			const trackedExamples = readdirSync(repoRoot).filter(
+				(name) =>
+					name.endsWith('.example') && (name.startsWith('.env.') || name === '.dev.vars.example')
+			);
+			for (const path of trackedExamples)
+				assert.ok(paths.includes(path), `demo preview missed ${path}`);
+		}
 		assert.deepEqual(
 			paths.filter((path) => path.startsWith('.github/')),
 			['.github/workflows/ci.yml'],

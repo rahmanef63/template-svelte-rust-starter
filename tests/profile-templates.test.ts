@@ -44,6 +44,7 @@ type GeneratedPublicPages = typeof repoPublicPages;
 const OVERLAY_FILES = [
 	'AGENTS.md',
 	'docs/code-map.md',
+	'.env.example',
 	'src/env.ts',
 	'src/hooks.server.ts',
 	'src/lib/config/app.ts',
@@ -209,6 +210,24 @@ describe('addProfileTemplates file contract', () => {
 			const hooks = String(files.get('src/hooks.server.ts'));
 			expect(hooks).toContain('applySecurityHeaders');
 			expect(hooks).not.toMatch(/server\/(mcp|limits|shared-store)/);
+		}
+	});
+
+	it('ships a profile-sized .env.example matching generated env declarations', () => {
+		for (const profile of REDUCED) {
+			const { files } = addToFiles(profile);
+			const env = String(files.get('src/env.ts'));
+			const example = String(files.get('.env.example'));
+			const declared = [...env.matchAll(/^\t([A-Z0-9_]+):/gm)].map((match) => match[1]).sort();
+			const keys = [...example.matchAll(/^([A-Z0-9_]+)=/gm)].map((match) => match[1]).sort();
+			expect(keys, profile).toEqual(declared);
+			expect(example).toContain('PUBLIC_SITE_URL=');
+			expect(example).toContain('https://search.google.com/search-console');
+			expect(example).not.toMatch(/SECRET|API_KEY|TOKEN|CLIENT_SECRET|PUBLIC_PWA_ENABLED/);
+			if (profile === 'data') expect(example).toContain('PUBLIC_CONVEX_URL=');
+			else expect(example).not.toContain('PUBLIC_CONVEX_URL');
+			if (profile === 'rust') expect(example).toContain('RUST_API_URL=');
+			else expect(example).not.toContain('RUST_API_URL');
 		}
 	});
 

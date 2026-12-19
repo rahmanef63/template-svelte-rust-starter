@@ -48,7 +48,9 @@ const paths = repoGit('ls-tree', '-rz', '--name-only', source)
 	.toString()
 	.split('\0')
 	.filter(Boolean);
-const exampleEnvs = new Set(['.env.example', '.env.vercel.example', '.env.convex.example']);
+function isExampleEnvName(name: string) {
+	return name.endsWith('.example') && (name.startsWith('.env.') || name === '.dev.vars.example');
+}
 function excludedPath(path: string) {
 	const segments = path.split('/');
 	if (segments[0] === '.github') return true;
@@ -60,8 +62,9 @@ function excludedPath(path: string) {
 	)
 		return true;
 	const name = segments[segments.length - 1];
+	if (isExampleEnvName(name)) return false;
 	if (name.startsWith('.dev.vars')) return true;
-	return name.startsWith('.env') && !exampleEnvs.has(name);
+	return name.startsWith('.env');
 }
 const common = [
 	'LICENSE',
@@ -205,7 +208,7 @@ export async function load() {
 		'README.md',
 		'# ' +
 			slug +
-			'\n\nRun bun install, commit bun.lock, then bun run check and bun run dev. Set DEPLOY_TARGET to vercel, node or cloudflare before building. Review worker configuration before use.\n' +
+			'\n\nCopy .env.example to .env.local only when configuring optional settings; the starter runs without credentials. Run bun install, commit bun.lock, then bun run check and bun run dev. Set DEPLOY_TARGET to vercel, node or cloudflare before building. Review worker configuration before use.\n' +
 			(data
 				? 'Set PUBLIC_CONVEX_URL for public status. Private notes require verified identity.\n'
 				: '') +

@@ -4,7 +4,9 @@
 
 export const PROFILES = ['site', 'data', 'rust', 'demo'];
 
-const EXAMPLE_ENVS = new Set(['.env.example', '.env.vercel.example', '.env.convex.example']);
+export function isExampleEnvName(name) {
+	return name.endsWith('.example') && (name.startsWith('.env.') || name === '.dev.vars.example');
+}
 
 // Files scaffold.ts copies for every non-demo profile.
 const COMMON = new Set([
@@ -28,6 +30,7 @@ const COMMON = new Set([
 // upstream; they are relevant so users see upstream changes, but they are product-generated.
 const REDUCED_GENERATED = new Set([
 	'package.json',
+	'.env.example',
 	'src/env.ts',
 	'src/lib/config/app.ts',
 	'src/lib/config/public-pages.ts',
@@ -91,8 +94,9 @@ export function isExcludedPath(path) {
 	)
 		return true;
 	const name = segments[segments.length - 1];
+	if (isExampleEnvName(name)) return false;
 	if (name.startsWith('.dev.vars')) return true;
-	return name.startsWith('.env') && !EXAMPLE_ENVS.has(name);
+	return name.startsWith('.env');
 }
 
 export function isLockfilePath(path) {
@@ -109,7 +113,7 @@ export function isBrandPath(path) {
 	if (path.startsWith('docs/') || path.startsWith('static/brand/')) return true;
 	if (path.includes('/')) return false;
 	if (path.toLowerCase().endsWith('.md')) return true;
-	return path.startsWith('.env') && EXAMPLE_ENVS.has(path);
+	return isExampleEnvName(path);
 }
 
 export function isMigrationPath(path) {

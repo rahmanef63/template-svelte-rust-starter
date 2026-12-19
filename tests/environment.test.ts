@@ -1,15 +1,29 @@
-import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
+import * as environmentModule from '../scripts/check-env-examples.lib.mjs';
 
-test('example runtime keys are declared and server secrets stay private', () => {
-	const source = readFileSync('src/env.ts', 'utf8');
-	for (const file of ['.env.example', '.env.vercel.example']) {
-		const keys = Array.from(readFileSync(file, 'utf8').matchAll(/^([A-Z_0-9]+)=/gm), (m) => m[1]);
-		expect(keys).toContain('CLOUDFLARE_EMAIL_TOKEN');
-		for (const key of keys) {
-			const declaration = source.split('\n').find((line) => line.trimStart().startsWith(key + ':'));
-			expect(declaration, key).toBeDefined();
-			expect(declaration?.includes('public: true'), key).toBe(key.startsWith('PUBLIC_'));
-		}
-	}
+interface EnvError {
+	code: string;
+	file: string;
+	line?: number;
+	key?: string;
+	message: string;
+}
+
+interface EnvCheckResult {
+	ok: boolean;
+	files: string[];
+	errors: EnvError[];
+}
+
+interface EnvExamplesModule {
+	validateEnvExamples: (root: string, options?: { checkTrackable?: boolean }) => EnvCheckResult;
+}
+
+const envExamples = environmentModule as unknown as EnvExamplesModule;
+
+test('repository examples satisfy declared env keys, public/private flags and credential rules', () => {
+	const result = envExamples.validateEnvExamples(process.cwd(), { checkTrackable: false });
+	expect(result.files).toEqual(expect.arrayContaining(['.env.example', '.env.vercel.example']));
+	expect(result.errors).toEqual([]);
+	expect(result.ok).toBe(true);
 });

@@ -24,6 +24,8 @@ bun run dev
 
 Open [localhost:5173](http://localhost:5173). Try the dashboard on desktop and mobile, then open **Live data** to see how the UI handles disconnected services.
 
+The clean clone needs no environment file. For optional services, start from [.env.example](.env.example) locally or [.env.vercel.example](.env.vercel.example) on Vercel; [docs/platform-environments.md](docs/platform-environments.md) indexes examples for Convex, Node/Docker, Cloudflare Workers, Rust, CI, staging, device acceptance and shared Redis. Each credential hint links to the official issuing page and shows a clearly synthetic format or an explicit opaque/no-fixed-prefix note; populated `.env*` and `.dev.vars*` files stay ignored. AI provider keys are BYOK in the app and are not server environment variables.
+
 ## Choose a profile
 
 | Profile | Good for                      | Included                                              |

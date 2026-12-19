@@ -235,8 +235,8 @@ node scripts/visual-ci.mjs compare --base <base-sha> --head <head-sha> \
 ```
 
 - Base/head resolution: `pull_request` uses `pull_request.base.sha` vs
-  `pull_request.head.sha`; `push` uses `event.before` vs `event.sha` (fallback
-  `event.after`). A missing or all-zero base is `missing-baseline` (exit 1);
+  `pull_request.head.sha`; `push` uses `event.before` vs `event.after` (fallback
+  `event.sha`). A missing or all-zero base is `missing-baseline` (exit 1);
   `pull_request_target` is rejected. Manual runs need explicit full 40-character
   `--base`/`--head`; equal SHAs are `same-version` (exit 1, never a self-compare pass).
 - Isolation: full mode exports both commits with `git archive` into a fresh `mkdtemp`
@@ -271,7 +271,13 @@ node scripts/visual-ci.mjs compare --base <base-sha> --head <head-sha> \
   base SHA, viewport, screen and exact `afterSha256` (and `diffSha256` if provided) of
   the reviewed PNG; a removed-screen approval must use `kind:"removed"`, base SHA and
   screen name. Approvals are narrow, hash-pinned and reviewed; wrong base/hash or
-  unlisted changes fail. Example:
+  unlisted changes fail. The checked-in `.github/visual-approvals.json` records the 15
+  reviewed per-image mismatches for the current main baseline `8398505` (each entry
+  pins its exact base SHA, viewport, screen, after hash and diff hash when a diff
+  exists); it never approves new pixels, another base, or a rebaseline. CI passes it
+  via `--approvals`; `pull_request` resolves `base.sha`/`head.sha` and `push` resolves
+  `before`/`after` (falling back to `sha`), so approvals apply only to the exact matched
+  images. Example:
 
 ```json
 {
@@ -299,7 +305,7 @@ node scripts/visual-ci.mjs compare --base <base-sha> --head <head-sha> \
   with `permissions: contents: read`, `actions/checkout` (`fetch-depth: 0`,
   `persist-credentials: false`), Node/Bun setup, `bun install --frozen-lockfile` for the
   harness/Playwright version, `bunx playwright install --with-deps chromium`, then
-  `bun run test:visual:ci -- --event "$GITHUB_EVENT_PATH" --event-name "$GITHUB_EVENT_NAME" --artifact-dir test-results/visual-ci`,
+  `bun run test:visual:ci -- --event "$GITHUB_EVENT_PATH" --event-name "$GITHUB_EVENT_NAME" --artifact-dir test-results/visual-ci --approvals .github/visual-approvals.json`,
   followed by `actions/upload-artifact` of `test-results/visual-ci/` with short
   retention. The isolated base/head builds also write `perf-base.json` and
   `perf-head.json` (via `perf-budget --json --root`) into the run artifact; the browser

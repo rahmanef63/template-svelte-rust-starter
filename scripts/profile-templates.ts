@@ -177,6 +177,60 @@ function envSource(profile: ReducedProfile): string {
 	return lines.join('\n');
 }
 
+function reducedEnvExampleSource(profile: ReducedProfile): string {
+	const lines = [
+		`# Optional local settings for the ${profile} profile. Copy to .env.local if needed.`,
+		'# A clean clone runs without credentials; leave optional values empty/off.',
+		'# Hosted builds set the same public/private names in their own environment settings.',
+		'',
+		'# Example PUBLIC_SITE_URL=https://app.example.com (HTTPS origin, no path; local loopback HTTP allowed).',
+		'# Used for canonical/og:url and auth origin checks. Leave empty on previews.',
+		'PUBLIC_SITE_URL=',
+		'# Enable only on the public production site with an explicit origin.',
+		'PUBLIC_SEO_INDEXABLE=false',
+		'# Verification metadata is opaque with no fixed prefix; copy only the meta-tag content, not the tag.',
+		'# Google Search Console production property only: https://search.google.com/search-console',
+		'# Synthetic invalid example: google-verification-example',
+		'PUBLIC_GOOGLE_SITE_VERIFICATION=',
+		'# Bing Webmaster Tools production property only: https://www.bing.com/webmasters',
+		'# Synthetic invalid example: bing-verification-example',
+		'PUBLIC_BING_SITE_VERIFICATION=',
+		'# Example PUBLIC_TWITTER_SITE=@example',
+		'PUBLIC_TWITTER_SITE=',
+		'PUBLIC_SEO_OAI_SEARCHBOT=inherit',
+		'PUBLIC_SEO_GPTBOT_TRAINING=inherit',
+		'',
+		'SECURITY_CSP_MODE=report-only',
+		'SECURITY_CSP_REPORT_URI=/api/csp-report',
+		'SECURITY_CSP_CONNECT_SRC=',
+		'SECURITY_HSTS_MAX_AGE=',
+		'SECURITY_HSTS_INCLUDE_SUBDOMAINS=false'
+	];
+	if (profile === 'data') {
+		lines.splice(
+			lines.length,
+			0,
+			'',
+			'# Server-only Convex deployment URL used by the landing load.',
+			'# Example PUBLIC_CONVEX_URL=https://example-dev-123.convex.cloud',
+			'# Copy the deployment URL from https://dashboard.convex.dev/ > deployment > Settings.',
+			'PUBLIC_CONVEX_URL='
+		);
+	}
+	if (profile === 'rust') {
+		lines.splice(
+			lines.length,
+			0,
+			'',
+			'# Private Axum origin used by the server-side health proxy.',
+			'# Example RUST_API_URL=http://127.0.0.1:8788 or https://rust.example.com',
+			'RUST_API_URL='
+		);
+	}
+	lines.push('');
+	return lines.join('\n');
+}
+
 function appSource(slug: string): string {
 	const name = JSON.stringify(slug);
 	const description = JSON.stringify(`Public website for ${slug}.`);
@@ -596,7 +650,7 @@ function reducedCodeMapSource(profile: ReducedProfile): string {
 		'| --- | --- | --- | --- | --- |',
 		'| Brand / product identity | `src/lib/config/app.ts` | `docs/code-map.md`; public name/locale/description/theme | `bun run verify`; edit copy then rerun | Static brand only; no secrets, fake clients, stats or links. |',
 		'| Public pages / SEO | `src/lib/config/public-pages.ts`, `src/lib/config/metadata.ts`, `src/routes/+layout.svelte`, `src/routes/robots.txt/+server.ts`, `src/routes/sitemap.xml/+server.ts` | One public route list feeds canonical/`og:url`, robots and sitemap | `bun run verify`; `bun run test:smoke` (preview, production, 404) | Indexing is off by default; canonical/`og:url` only for public indexable production routes; 404/preview omit both. |',
-		'| Environment / security | `src/env.ts`, `src/lib/server/security-headers.ts`, `src/hooks.server.ts`, `src/routes/api/csp-report/+server.ts` | Private `SECURITY_*` settings; public SEO keys; CSP report-only default | `bun run verify`; `bun run test:smoke` | Never expose private env; HSTS only non-local HTTPS; no secrets in examples. |',
+		'| Environment / security | `.env.example`, `src/env.ts`, `src/lib/server/security-headers.ts`, `src/hooks.server.ts`, `src/routes/api/csp-report/+server.ts` | Private `SECURITY_*` settings; public SEO keys; CSP report-only default | `bun run verify`; `bun run test:smoke` | Copy `.env.example` to `.env.local` only when configuring; never expose private env or commit populated files; HSTS only non-local HTTPS; no secrets in examples. |',
 		'| Landing / layout | `src/routes/+layout.svelte`, `src/routes/+layout.server.ts`, `src/routes/+page.svelte`, `src/routes/+error.svelte` | Public `/` cacheable, no session reads; private/404 no-store | `bun run test:smoke` | Keep public pages session-free; do not import demo-only modules. |',
 		'| Build / adapters / observability | `vite.config.ts`, `adapters.js`, `cloudflare.config.ts`, `src/lib/version.ts`, `src/lib/server/observability/index.ts` | Native CSP config; Node/Vercel/Cloudflare adapters; structured request events | `DEPLOY_TARGET=node bun run build`; `bun run test:smoke` | Cloudflare name is generated; keep `.github` workflow generated; do not log secrets. |',
 		'| Smoke / CI / upgrade | `scripts/profile-smoke.mjs`, `.github/workflows/ci.yml`, `starter-origin.json` | Generated CI runs frozen install, `verify`, `test:smoke` | `bun run test:smoke` | Generated files should not be hand-edited; upstream changes come from the source template upgrade CLI. |'
@@ -661,6 +715,7 @@ export function addProfileTemplates(
 ): void {
 	if (!isReducedProfile(profile)) return;
 	files.set('src/env.ts', envSource(profile));
+	files.set('.env.example', reducedEnvExampleSource(profile));
 	files.set('src/lib/config/app.ts', appSource(slug));
 	files.set('src/lib/config/public-pages.ts', PUBLIC_PAGES_SOURCE);
 	files.set('src/lib/config/metadata.ts', METADATA_SOURCE);
