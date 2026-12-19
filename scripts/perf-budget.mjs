@@ -39,6 +39,8 @@ const SAFE_ENV = Object.freeze({
 	MCP_SERVER_ENABLED: 'false',
 	PUBLIC_POSTHOG_ENABLED: 'false',
 	PUBLIC_PWA_ENABLED: 'false',
+	PUBLIC_WEBMCP_ENABLED: 'false',
+	PUBLIC_PERF_VITALS_ENABLED: 'false',
 	PAYMENTS_ENABLED: 'false',
 	EMAIL_ENABLED: 'false',
 	GCP_ENABLED: 'false',

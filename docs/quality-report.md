@@ -129,7 +129,11 @@ bun run quality:report -- \
 ```
 
 CI's `browser` job depends on the `visual` job and downloads the actual `visual-ci`
-artifact. When `perf-base.json` is present it is passed as `--base-perf-json`; when the
+artifact. CI reads `run-*/report.json` and its sibling `perf-base.json` from one run.
+Multiple runs are ambiguous and fail the step. Individual reports inside
+`before-capture/` and `after-capture/` describe only one side of the comparison.
+The CLI rejects those files as `--visual-ci-json` inputs.
+When `perf-base.json` is present it is passed as `--base-perf-json`; when the
 visual baseline was skipped or unavailable, no synthetic baseline is substituted and the
 JS baseline is reported as `UNKNOWN` with a warning. Optional baseline Playwright and
 visual-ci inputs remain available locally for equivalent comparisons.

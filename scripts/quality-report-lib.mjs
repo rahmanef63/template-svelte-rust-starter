@@ -1238,6 +1238,12 @@ export function adaptVisualCiReport(raw, { label = 'visual-ci report' } = {}) {
 			`Invalid ${label}: expected a JSON object.`
 		);
 	}
+	if ((raw.mode === 'update' || raw.mode === 'compare') && isUnknownArray(raw.screens)) {
+		throw new QualityReportError(
+			'invalid-visual-ci-report',
+			`Invalid ${label}: a single capture cannot replace the run-level comparison report.`
+		);
+	}
 	const recognized =
 		typeof raw.result === 'string' ||
 		typeof raw.ok === 'boolean' ||

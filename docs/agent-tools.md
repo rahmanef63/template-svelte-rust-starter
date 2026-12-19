@@ -75,8 +75,7 @@ with no error.
 
 It is **off by default** and requires explicit product opt-in (`PUBLIC_WEBMCP_ENABLED=true`,
 default `false`, declared in `src/env.ts` and the env examples). The root layout mounts it
-only when that flag is enabled and the browser exposes the feature; the snippet below
-shows the integrated wiring pattern.
+only when that flag is enabled and the browser exposes the feature.
 
 What it does when enabled and supported:
 
@@ -99,8 +98,9 @@ What it does when enabled and supported:
 - Never opens sockets, writes storage/cookies, mutates the page or executes model output.
   Tests use injected synthetic bridges instead of a real browser API.
 
-Mount the feature-detected client only when opted in (already wired in
-`src/routes/+layout.svelte` with `PUBLIC_WEBMCP_ENABLED`):
+The starter loads the bridge in `src/routes/+layout.ts` only on opted-in browsers and
+registers the tool in `src/routes/+layout.svelte`. For a standalone component, the
+equivalent registration looks like this.
 
 ```svelte
 <script lang="ts">
