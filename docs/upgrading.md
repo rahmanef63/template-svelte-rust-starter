@@ -91,12 +91,32 @@ top to bottom:
 | `migration`    | `src/convex/schema.ts`, `src/convex/_generated/**`, any `migration(s)/` directory, `src/convex/*migration*`, and `backend/**/schema.*` or `backend/**/migration(s).*`.                                                                                                                                                                               | Never     |
 | `generated`    | Locale/translation files: `.po`, `.pot`, `.mo`, `.xliff`, `.xlf`, `.arb`, `.ftl`, files under `locale`, `locales`, `i18n`, `translation(s)`, `lang`, `languages` or `messages` directories, and names containing locale/i18n/translation tokens with json/yaml/ts/js extensions.                                                                     | Never     |
 | `conflict`     | Local path differs from the source commit (local edit, missing file, symlink, directory or other non-file) and the path changed upstream, for paths not handled above. Local deletions of upstream-modified files are conflicts too. `matchesTarget` notes when local content already equals the target blob.                                        | Never     |
-| `new`          | Added upstream, missing locally, regular upstream file.                                                                                                                                                                                                                                                                                              | Yes       |
+| `new`          | Added upstream, missing locally, regular upstream file.                                                                                                                                                                                                                                                                                              | Candidate |
 | `deleted`      | Deleted upstream. Local removal stays manual; an already-absent local file is reported as `deleted` with no conflict.                                                                                                                                                                                                                                | Never     |
-| `safe`         | Modified upstream, local regular file byte-identical to the source blob, regular source and target files.                                                                                                                                                                                                                                            | Yes       |
+| `safe`         | Modified upstream, local regular file byte-identical to the source blob, regular source and target files.                                                                                                                                                                                                                                            | Candidate |
 
-`patchable` lists only `safe` and `new` paths. `excluded` lists every other changed path.
+`safe` and `new` describe file contents and presence. Use `patchable` for the eligible
+subset and `excluded` for every other changed path.
 `--fail-on-conflicts` exits `1` when at least one `conflict` entry exists.
+
+### Node compatibility
+
+For a `safe` or `new` root `.node-version`, inspection checks the proposed pin against
+`engines.node` in the local product's `package.json`. The helper reads JSON only.
+It accepts stable `X.Y.Z` pins with a positive major, exact versions, caret ranges
+such as `^22.24.0` and unions separated by `||`. Every alternative must be supported.
+
+The JSON field `nodeCompatibility.status` is `compatible`, `incompatible` or `manual`.
+A missing, unreadable, symlinked, invalid or oversized manifest (over 1 MiB), a missing
+range, an unsupported expression, or a range longer than 256 characters requires manual
+review. Both `manual` and `incompatible` produce a warning, preserve the structural
+counts and exclude the pin from forward patches. For example, `26.15.1` falls outside
+`^22.24.0 || ^24.24.0` even when the local pin matches the source exactly.
+
+Review `excluded` before applying. Forward `--apply` refuses a blocked pin even if
+the patch omits it. Inspection still exits `0` for a valid manifest. This check covers
+the template's proposed pin only. Review saved patch contents and test the product
+separately. The helper does not run consumer code or test dependency compatibility.
 
 ## Commands
 
@@ -176,8 +196,7 @@ the corresponding flags (`reverse` is `apply --reverse`).
 Inspection exits `0` for any valid manifest, including conflicts. Patch generation
 (`--output`) writes the filtered `safe`/`new` patch and exits `0` even when excluded entries
 exist; use `--fail-on-conflicts` if a caller needs a nonzero exit on conflicts. `--apply`
-is stricter: it refuses when any `conflict`, `lockfile`, `custom`, `migration`, `generated`
-or `deleted` entry remains in the manifest, because those need manual review first. If a
+refuses any manifest with excluded entries, including a blocked Node pin. If a
 reviewed patch only touches `safe`/`new` paths but the manifest has other entries, port
 those manually (or apply the reviewed patch with plain `git apply --check` / `git apply` on
 a disposable branch).

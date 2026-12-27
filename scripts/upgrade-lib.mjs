@@ -103,6 +103,56 @@ function inspectLocal(projectRoot, relPath) {
 	return { state: 'file', hash: sha256(readFileSync(entry.abs)) };
 }
 
+// Deliberately narrow subset of npm ranges used by the starter. No consumer imports.
+function stableNode(text) {
+	if (!/^[1-9]\d*\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(text)) return null;
+	const parts = text.split('.').map(Number);
+	return parts.every(Number.isSafeInteger) ? parts : null;
+}
+
+function checkNodePin(projectRoot, target) {
+	const manual = {
+		status: 'manual',
+		warning:
+			'Excluded .node-version from the patch. Check the target pin and local package.json engines.node manually.'
+	};
+	const pin = stableNode(target);
+	if (!pin) return manual;
+	let range;
+	try {
+		const manifest = inspectLocalEntry(projectRoot, 'package.json');
+		if (manifest.state !== 'file' || manifest.size > 1024 * 1024) return manual;
+		range = JSON.parse(readFileSync(manifest.abs, 'utf8'))?.engines?.node;
+	} catch {
+		return manual;
+	}
+	if (typeof range !== 'string' || range.length > 256) return manual;
+	const alternatives = range.split('||').map((part) => part.trim());
+	let matches = false;
+	// Validate every alternative, even after a match. A positive-major caret stops at
+	// the next major and includes its lower bound.
+	for (const part of alternatives) {
+		const caret = part.startsWith('^');
+		const floor = stableNode(caret ? part.slice(1) : part);
+		if (!floor) return manual;
+		if (part === target) matches = true;
+		if (
+			caret &&
+			pin[0] === floor[0] &&
+			(pin[1] > floor[1] || (pin[1] === floor[1] && pin[2] >= floor[2]))
+		)
+			matches = true;
+	}
+	const engines = alternatives.join(' || ');
+	if (matches) return { status: 'compatible', target, engines };
+	return {
+		status: 'incompatible',
+		target,
+		engines,
+		warning: `Excluded .node-version ${target} from the patch. Local package.json engines.node ${engines} excludes this pin.`
+	};
+}
+
 export function readOrigin(project) {
 	const local = inspectLocalEntry(project.realRoot, 'starter-origin.json');
 	if (local.state !== 'file')
@@ -309,6 +359,16 @@ export function inspectUpgrade(
 		total: entries.length
 	};
 	for (const entry of entries) counts[entry.classification] += 1;
+	// Keep the structural classification and counts independent of runtime eligibility.
+	const nodePin = entries.find((entry) => entry.path === '.node-version' && entry.patchable);
+	let nodeCompatibility;
+	if (nodePin) {
+		const target = readBlob(template.root, targetTree.get(nodePin.path).oid)
+			.toString('utf8')
+			.trim();
+		nodeCompatibility = checkNodePin(project.realRoot, target);
+		nodePin.patchable = nodeCompatibility.status === 'compatible';
+	}
 	const patchable = entries.filter((entry) => entry.patchable).map((entry) => entry.path);
 	const excluded = entries.filter((entry) => !entry.patchable).map((entry) => entry.path);
 	const report = {
@@ -330,10 +390,14 @@ export function inspectUpgrade(
 		report.warnings = [
 			'Source SHA is not an ancestor of the target SHA; review the tree diff carefully.'
 		];
+	if (nodeCompatibility) report.nodeCompatibility = nodeCompatibility;
+	if (nodeCompatibility?.warning) (report.warnings ??= []).push(nodeCompatibility.warning);
 	return report;
 }
 
 export function buildPatch(report) {
+	if (report.patchable.length === 0 && report.nodeCompatibility?.warning)
+		throw new UpgradeError(report.nodeCompatibility.warning, 1);
 	if (report.patchable.length === 0) return Buffer.alloc(0);
 	return generatePatch(report.template, report.sourceSha, report.targetSha, report.patchable);
 }
@@ -476,6 +540,8 @@ export function protectedPathReason(path) {
 
 export function assertManifestApplySafe(report) {
 	if (report.excluded.length === 0) return;
+	if (report.nodeCompatibility?.warning)
+		throw new UpgradeError(`Refusing --apply. ${report.nodeCompatibility.warning}`, 1);
 	const summary = Object.entries(report.counts)
 		.filter(([key]) => key !== 'safe' && key !== 'new' && key !== 'total' && report.counts[key] > 0)
 		.map(([key, value]) => `${key}=${value}`)
@@ -571,8 +637,8 @@ export function formatMarkdown(report, extra = {}) {
 		lines.push(`| ${key} | ${report.counts[key]} |`);
 	lines.push('');
 	const sections = [
-		['safe', 'Safe unmodified files (patchable)'],
-		['new', 'New upstream files missing locally (patchable)'],
+		['safe', 'Safe unmodified files'],
+		['new', 'New upstream files missing locally'],
 		['conflict', 'Conflicts (local modification + upstream change)'],
 		['custom', 'Custom/brand or generated paths (manual review)'],
 		['migration', 'Migrations and backend schema (manual review)'],
@@ -587,6 +653,8 @@ export function formatMarkdown(report, extra = {}) {
 		lines.push('');
 		for (const entry of entries) {
 			const details = [entry.change, entry.reason];
+			if (classification === 'safe' || classification === 'new')
+				details.push(entry.patchable ? 'patchable' : 'excluded for Node runtime review');
 			if (classification === 'custom' && entry.localModified) details.push('locally modified');
 			if (entry.matchesTarget) details.push('already matches target');
 			lines.push(`- \`${entry.path}\` — ${details.join('; ')}`);

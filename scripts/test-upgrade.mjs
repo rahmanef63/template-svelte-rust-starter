@@ -950,6 +950,133 @@ try {
 		);
 	});
 
+	const nodeRepo = join(root, 'template-node');
+	mkdirSync(nodeRepo);
+	git(nodeRepo, 'init', '--quiet');
+	writeFile(nodeRepo, 'src/app.html', 'before\n');
+	const withoutPin = commitAll(nodeRepo, 'without pin');
+	writeFile(nodeRepo, '.node-version', '22.24.0\n');
+	const nodeBase = commitAll(nodeRepo, 'old pin');
+	writeFile(nodeRepo, '.node-version', '26.15.1\n');
+	const pinOnly = commitAll(nodeRepo, 'pin only');
+	writeFile(nodeRepo, 'src/app.html', 'after\n');
+	const nodeTarget = commitAll(nodeRepo, 'unrelated change');
+	const manifest = (node) => JSON.stringify({ engines: { node } });
+	const incompatible = manifest('^22.24.0 || ^24.24.0');
+	function nodeFixture(pkg, source = nodeBase, target = nodeTarget) {
+		const project = mkdtempSync(join(root, 'node-test-'));
+		const origin = createOrigin(source, 'rust', { rust: true }, { generator: 2 });
+		createProjectFromFiles(project, { 'src/app.html': 'before\n' }, origin);
+		if (source !== withoutPin) writeFile(project, '.node-version', '22.24.0\n');
+		if (pkg !== undefined) writeFile(project, 'package.json', pkg);
+		const args = ['--project', project, '--template', nodeRepo, '--target-sha', target];
+		return { project, args };
+	}
+
+	test('a safe pin outside consumer engines stays safe but is omitted from the preview', () => {
+		const { project, args } = nodeFixture(incompatible);
+		const before = snapshot(project);
+		const result = runJson(['inspect', ...args]);
+		assert.equal(result.status, 0, result.stderr);
+		const report = result.data;
+		assert.equal(report.counts.safe, 2);
+		assert.equal(report.counts.conflict, 0);
+		assert.equal(byPath(report).get('.node-version').classification, 'safe');
+		assert.equal(byPath(report).get('.node-version').patchable, false);
+		assert.equal(report.nodeCompatibility.status, 'incompatible');
+		assert.match(
+			report.warnings.join(' '),
+			/26\.15\.1.*engines\.node.*\^22\.24\.0 \|\| \^24\.24\.0/
+		);
+		assert.deepEqual(report.excluded, ['.node-version']);
+		assert.deepEqual(report.patchable, ['src/app.html']);
+		const preview = join(patchDir, 'node-filtered.patch');
+		const patch = runJson(['patch', ...args, '--output', preview]);
+		assert.deepEqual(patch.data.action.patchPaths, ['src/app.html']);
+		assert.doesNotMatch(readFileSync(preview, 'utf8'), /\.node-version/);
+		assert.match(runCli(args).stdout, /Warning: .*\.node-version.*engines\.node/);
+		assert.deepEqual(snapshot(project), before);
+	});
+
+	test('an incompatible pin alone produces no patch and explains the refusal', () => {
+		const { args } = nodeFixture(incompatible, nodeBase, pinOnly);
+		const output = join(patchDir, 'no-node-only.patch');
+		expectFailure(runCli(['patch', ...args, '--output', output]), /engines\.node/);
+		assert.equal(existsSync(output), false);
+		expectFailure(runCli(['apply-check', ...args]), /engines\.node/);
+	});
+
+	test('compatible caret union allows the pin and a stale patch is refused after engines change', () => {
+		const { project, args } = nodeFixture(manifest('^24.24.0 || ^26.15.1'));
+		const output = join(patchDir, 'node-compatible.patch');
+		const { data } = runJson(['patch', ...args, '--output', output]);
+		assert.equal(data.nodeCompatibility.status, 'compatible');
+		assert.deepEqual(data.patchable, ['.node-version', 'src/app.html']);
+		assert.match(readFileSync(output, 'utf8'), /^\+26\.15\.1$/m);
+		assert.equal(runCli(['apply-check', ...args, '--patch', output]).status, 0);
+		writeFile(project, 'package.json', incompatible);
+		const before = snapshot(project);
+		expectFailure(runCli(['apply-check', ...args, '--patch', output]), /\.node-version/);
+		expectFailure(runCli(['apply', ...args, '--patch', output]), /engines\.node/);
+		assert.deepEqual(snapshot(project), before);
+	});
+
+	for (const [name, pkg] of [
+		['missing package.json', undefined],
+		['malformed package.json', '{'],
+		['missing engines.node', '{}'],
+		['non-string engines.node', manifest(26)],
+		['unsupported range', manifest('>=20 <28')],
+		['unsupported alternative beside a match', manifest('26.15.1 || latest')]
+	]) {
+		test(`${name} requires manual Node review`, () => {
+			const { args } = nodeFixture(pkg);
+			const { data } = runJson(args);
+			assert.equal(data.nodeCompatibility.status, 'manual');
+			assert.deepEqual(data.patchable, ['src/app.html']);
+			assert.match(data.warnings.join(' '), /manual/i);
+		});
+	}
+
+	test('a symlinked manifest is never used to authorize a new pin', () => {
+		const { project, args } = nodeFixture(undefined, withoutPin);
+		const outside = join(root, 'outside.json');
+		writeFileSync(outside, manifest('26.15.1'));
+		symlinkSync(outside, join(project, 'package.json'));
+		const { data } = runJson(args);
+		assert.equal(data.nodeCompatibility.status, 'manual');
+		assert.equal(byPath(data).get('.node-version').classification, 'new');
+		assert.deepEqual(data.excluded, ['.node-version']);
+	});
+
+	test('exact stable versions match and a higher caret floor excludes a new pin', () => {
+		for (const [range, expected] of [
+			['26.15.1', true],
+			['^26.9.9', true],
+			['^26.15.2', false],
+			['^26.16.0', false]
+		]) {
+			const { args } = nodeFixture(manifest(range), withoutPin);
+			const { data } = runJson(args);
+			assert.equal(data.patchable.includes('.node-version'), expected, range);
+		}
+	});
+
+	test('unsupported target pins need review and local conflicts keep their classification', () => {
+		writeFile(nodeRepo, '.node-version', 'lts/*\n');
+		writeFile(nodeRepo, 'package.json', '{}\n');
+		const target = commitAll(nodeRepo, 'unsupported pin and custom manifest');
+		const { project, args } = nodeFixture(incompatible, nodeBase, target);
+		const { data } = runJson(args);
+		assert.equal(data.nodeCompatibility.status, 'manual');
+		assert.equal(byPath(data).get('package.json').classification, 'custom');
+		writeFile(project, '.node-version', '24.24.0\n');
+		const second = runJson(args).data;
+		assert.equal(byPath(second).get('.node-version').classification, 'conflict');
+		assert.equal(second.nodeCompatibility, undefined);
+		assert.deepEqual(second.patchable, ['src/app.html']);
+	});
+
 	const safe = createSafeTemplate();
 	const safeDemo = join(root, 'project-safe');
 	createProjectFromFiles(
@@ -984,6 +1111,7 @@ try {
 		]);
 		assert.equal(report.status, 0, report.stderr);
 		assert.deepEqual(report.data.patchable.sort(), ['src/hooks.server.ts', 'src/lib/new-safe.ts']);
+		assert.equal(report.data.nodeCompatibility, undefined);
 		assert.equal(report.data.excluded.length, 0);
 		assert.equal(report.data.counts.conflict, 0);
 
