@@ -245,7 +245,9 @@ files.set(
 		? String(files.get('cloudflare.config.ts')).replace('svelte-rust-starter', slug)
 		: "import { defineConfig } from 'cf/config';\nexport default defineConfig({worker:{name:" +
 				JSON.stringify(slug) +
-				",compatibilityDate:'2026-12-01',compatibilityFlags:['nodejs_compat'],workersDev:false,previewUrls:false}});\n"
+				",compatibilityDate:'2026-12-01',compatibilityFlags:['nodejs_compat'" +
+				(plan.capabilities.rust ? ",'fetch_redirect_error'" : '') +
+				'],workersDev:false,previewUrls:false}});\n'
 );
 addProfileTemplates(files, profile, slug);
 files.set('.github/workflows/ci.yml', profileCi(profile));
