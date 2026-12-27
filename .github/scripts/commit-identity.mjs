@@ -3,8 +3,7 @@ import { readFileSync } from 'node:fs';
 
 const repository = 'rahmanef63/template-svelte-rust-starter';
 const ownerEmail = '71124675+rahmanef63@users.noreply.github.com';
-const wrongIdentity =
-	/^(?:(?:[0-9]+\+)?rahman|7253657\+[^@]+)@users\.noreply\.github\.com$/i;
+const wrongIdentity = /^(?:(?:[0-9]+\+)?rahman|7253657\+[^@]+)@users\.noreply\.github\.com$/i;
 const objectId = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 
 function git(args) {
@@ -89,7 +88,9 @@ try {
 		}
 		console.log(checkPullRequest(event));
 	} else {
-		throw new Error('Usage: node .github/scripts/commit-identity.mjs preflight|pull-request [event]');
+		throw new Error(
+			'Usage: node .github/scripts/commit-identity.mjs preflight|pull-request [event]'
+		);
 	}
 } catch (error) {
 	console.error(error instanceof Error ? error.message : 'Commit identity check failed.');

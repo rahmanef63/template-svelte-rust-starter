@@ -614,6 +614,12 @@ try {
 			['.github/workflows/ci.yml'],
 			`${profile} must receive exactly the generated workflow`
 		);
+		const worker = readFileSync(join(first, 'cloudflare.config.ts'), 'utf8');
+		assert.equal(
+			worker.includes('fetch_redirect_error'),
+			profileCapabilities[profile].rust,
+			`${profile} Worker must support the Rust client's redirect policy when installed`
+		);
 		const generatedWorkflow = readFileSync(join(first, '.github/workflows/ci.yml'), 'utf8');
 		assert.match(generatedWorkflow, /^name: CI$/m);
 		assert.match(generatedWorkflow, /permissions:\n {2}contents: read/);

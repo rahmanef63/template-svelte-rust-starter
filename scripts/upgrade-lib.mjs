@@ -17,6 +17,7 @@ import {
 	generatePatch,
 	listTree,
 	readBlob,
+	readBlobBatch,
 	resolveCommit,
 	resolveTemplateCheckout
 } from './upgrade-git.mjs';
@@ -100,7 +101,66 @@ export function inspectLocalEntry(projectRoot, relPath) {
 function inspectLocal(projectRoot, relPath) {
 	const entry = inspectLocalEntry(projectRoot, relPath);
 	if (entry.state !== 'file') return entry;
-	return { state: 'file', hash: sha256(readFileSync(entry.abs)) };
+	return { state: 'file', size: entry.size, hash: sha256(readFileSync(entry.abs)) };
+}
+
+// Deliberately narrow subset of npm ranges used by the starter. No consumer imports.
+function stableNode(text) {
+	if (!/^[1-9]\d{0,15}\.(0|[1-9]\d{0,15})\.(0|[1-9]\d{0,15})$/.test(text)) return null;
+	const parts = text.split('.').map(Number);
+	return parts.every(Number.isSafeInteger) ? parts : null;
+}
+
+function checkNodePin(projectRoot, rawPin, targetManifest) {
+	const manual = {
+		status: 'manual',
+		warning:
+			'Excluded .node-version from the patch. Check the target pin and local package.json engines.node manually.'
+	};
+	if (!rawPin) return manual;
+	const target = rawPin.toString('utf8').trim();
+	const pin = stableNode(target);
+	if (!pin) return manual;
+	let range;
+	try {
+		if (targetManifest) {
+			if (targetManifest.size > 1024 * 1024) return manual;
+			range = JSON.parse(readBlob(targetManifest.root, targetManifest.oid).toString('utf8'))
+				?.engines?.node;
+		} else {
+			const manifest = inspectLocalEntry(projectRoot, 'package.json');
+			if (manifest.state !== 'file' || manifest.size > 1024 * 1024) return manual;
+			range = JSON.parse(readFileSync(manifest.abs, 'utf8'))?.engines?.node;
+		}
+	} catch {
+		return manual;
+	}
+	if (typeof range !== 'string' || range.length > 256) return manual;
+	const alternatives = range.split('||').map((part) => part.trim());
+	if (alternatives.length > 16) return manual;
+	let matches = false;
+	// Validate every alternative, even after a match. A positive-major caret stops at
+	// the next major and includes its lower bound.
+	for (const part of alternatives) {
+		const caret = part.startsWith('^');
+		const floor = stableNode(caret ? part.slice(1) : part);
+		if (!floor) return manual;
+		if (part === target) matches = true;
+		if (
+			caret &&
+			pin[0] === floor[0] &&
+			(pin[1] > floor[1] || (pin[1] === floor[1] && pin[2] >= floor[2]))
+		)
+			matches = true;
+	}
+	const engines = alternatives.join(' || ');
+	if (matches) return { status: 'compatible', target, engines };
+	return {
+		status: 'incompatible',
+		target,
+		engines,
+		warning: `Excluded .node-version ${target} from the patch. Local package.json engines.node ${engines} excludes this pin.`
+	};
 }
 
 export function readOrigin(project) {
@@ -242,12 +302,8 @@ export function inspectUpgrade(
 	const sourceTree = listTree(template.root, sourceSha);
 	const targetTree = listTree(template.root, targetShaResolved);
 	const blobHashes = new Map();
-	const hashBlob = (entry) => {
-		if (!blobHashes.has(entry.oid))
-			blobHashes.set(entry.oid, sha256(readBlob(template.root, entry.oid)));
-		return blobHashes.get(entry.oid);
-	};
-
+	const requested = new Map();
+	const changes = [];
 	const allPaths = new Set([...sourceTree.keys(), ...targetTree.keys()]);
 	const entries = [];
 	for (const path of [...allPaths].sort()) {
@@ -270,10 +326,22 @@ export function inspectUpgrade(
 					? 'typechange'
 					: 'modified';
 		const local = inspectLocal(project.realRoot, path);
+		changes.push({ path, sourceEntry, targetEntry, change, local });
+		if (local.state === 'file') {
+			for (const entry of [sourceEntry, targetEntry]) {
+				if (entry?.type === 'blob' && entry.size === local.size) requested.set(entry.oid, entry);
+			}
+		}
+	}
+	for (const [entry, bytes] of readBlobBatch(template.root, requested.values()))
+		blobHashes.set(entry.oid, sha256(bytes));
+	for (const { path, sourceEntry, targetEntry, change, local } of changes) {
 		let localModified;
 		if (sourceEntry) {
 			if (change === 'deleted' && local.state === 'missing') localModified = false;
-			else localModified = local.state !== 'file' ? true : local.hash !== hashBlob(sourceEntry);
+			else
+				localModified =
+					local.state !== 'file' ? true : local.hash !== blobHashes.get(sourceEntry.oid);
 		} else {
 			localModified = local.state !== 'missing';
 		}
@@ -281,7 +349,7 @@ export function inspectUpgrade(
 			local.state === 'file' &&
 			targetEntry &&
 			isRegularEntry(targetEntry) &&
-			local.hash === hashBlob(targetEntry)
+			local.hash === blobHashes.get(targetEntry.oid)
 		);
 		entries.push(
 			classifyEntry(
@@ -309,6 +377,30 @@ export function inspectUpgrade(
 		total: entries.length
 	};
 	for (const entry of entries) counts[entry.classification] += 1;
+	// Keep the structural classification and counts independent of runtime eligibility.
+	const nodePin = entries.find((entry) => entry.path === '.node-version' && entry.patchable);
+	let nodeCompatibility;
+	if (nodePin) {
+		const pinEntry = targetTree.get(nodePin.path);
+		const target = pinEntry.size <= 64 ? readBlob(template.root, pinEntry.oid) : null;
+		nodeCompatibility = checkNodePin(project.realRoot, target);
+		const manifest = entries.find((entry) => entry.path === 'package.json' && entry.patchable);
+		if (manifest && nodeCompatibility.status === 'compatible') {
+			const proposed = checkNodePin(project.realRoot, target, {
+				...targetTree.get(manifest.path),
+				root: template.root
+			});
+			if (proposed.status !== 'compatible') {
+				nodeCompatibility = {
+					...proposed,
+					warning:
+						'Review .node-version and the proposed package.json engines.node together before applying.'
+				};
+			}
+		}
+		nodePin.patchable = nodeCompatibility.status === 'compatible';
+		if (manifest && !nodePin.patchable) manifest.patchable = false;
+	}
 	const patchable = entries.filter((entry) => entry.patchable).map((entry) => entry.path);
 	const excluded = entries.filter((entry) => !entry.patchable).map((entry) => entry.path);
 	const report = {
@@ -330,10 +422,14 @@ export function inspectUpgrade(
 		report.warnings = [
 			'Source SHA is not an ancestor of the target SHA; review the tree diff carefully.'
 		];
+	if (nodeCompatibility) report.nodeCompatibility = nodeCompatibility;
+	if (nodeCompatibility?.warning) (report.warnings ??= []).push(nodeCompatibility.warning);
 	return report;
 }
 
 export function buildPatch(report) {
+	if (report.patchable.length === 0 && report.nodeCompatibility?.warning)
+		throw new UpgradeError(report.nodeCompatibility.warning, 1);
 	if (report.patchable.length === 0) return Buffer.alloc(0);
 	return generatePatch(report.template, report.sourceSha, report.targetSha, report.patchable);
 }
@@ -346,10 +442,9 @@ function assertNoTraversal(raw, label) {
 		throw new UpgradeError(`${label} must not contain '..' traversal segments.`);
 }
 
-function assertOutsideProject(abs, project, label) {
+function assertOutsideProject(abs, project, label, kind = 'target project') {
 	for (const root of [project.root, project.realRoot])
-		if (isInside(root, abs))
-			throw new UpgradeError(`Refusing ${label} inside target project: ${abs}`);
+		if (isInside(root, abs)) throw new UpgradeError(`Refusing ${label} inside ${kind}: ${abs}`);
 	const stat = lstatSafe(abs);
 	if (stat?.isSymbolicLink()) throw new UpgradeError(`Refusing symlink ${label} path: ${abs}`);
 	let ancestor = existsSync(abs) ? abs : dirname(abs);
@@ -363,21 +458,27 @@ function assertOutsideProject(abs, project, label) {
 	for (const root of [project.root, project.realRoot])
 		for (const candidate of [realAncestor, projected])
 			if (isInside(root, candidate))
-				throw new UpgradeError(
-					`Refusing ${label} path that resolves inside target project: ${abs}`
-				);
+				throw new UpgradeError(`Refusing ${label} path that resolves inside ${kind}: ${abs}`);
 }
 
-export function validateOutputPath(raw, project) {
+export function validateOutputPath(raw, project, template) {
 	assertNoTraversal(raw, '--output');
 	if (/[\\/]$/.test(raw)) throw new UpgradeError('--output must be a file path, not a directory.');
 	const abs = resolve(raw);
 	assertOutsideProject(abs, project, '--output');
+	if (template)
+		assertOutsideProject(
+			abs,
+			{ root: template, realRoot: realpathSync(template) },
+			'--output',
+			'template checkout'
+		);
 	const stat = lstatSafe(abs);
 	if (stat) {
 		if (stat.isSymbolicLink()) throw new UpgradeError(`Refusing symlink --output path: ${abs}`);
 		if (stat.isDirectory())
 			throw new UpgradeError(`--output must be a file path, not a directory: ${abs}`);
+		if (stat.nlink > 1) throw new UpgradeError('Refusing a hard-linked --output path.');
 		if (!stat.isFile()) throw new UpgradeError(`--output must be a regular file path: ${abs}`);
 	}
 	return abs;
@@ -404,29 +505,27 @@ export function validatePatchPath(raw, project) {
 export function parsePatchPaths(patchText) {
 	if (typeof patchText !== 'string' || patchText.trim() === '')
 		throw new UpgradeError('Patch is empty.');
-	const lines = patchText.split(/\r?\n/);
+	// Iterate nonempty lines without allocating an array proportional to newline count.
+	const lines = patchText.matchAll(/[^\r\n]+/g);
+	let inHunk = false;
 	const paths = [];
 	const seen = new Set();
 	let current = null;
-	for (const line of lines) {
+	for (const [line] of lines) {
 		if (line.startsWith('diff --git ')) {
+			inHunk = false;
 			const rest = line.slice('diff --git '.length);
 			if (!rest.startsWith('a/'))
 				throw new UpgradeError('Unsupported patch header (expected a/ and b/ prefixes).');
-			let found = null;
-			let search = 0;
-			while (true) {
-				const index = rest.indexOf(' b/', search);
-				if (index < 0) break;
-				const left = rest.slice(2, index);
-				const right = rest.slice(index + 3);
-				if (left === right) {
-					found = left;
-					break;
-				}
-				search = index + 1;
-			}
-			if (found === null)
+			// Identical a/ and b/ paths place the delimiter exactly at the midpoint,
+			// including names containing spaces or additional " b/" fragments.
+			const middle = (rest.length - 1) / 2;
+			const found = rest.slice(2, middle);
+			if (
+				!Number.isInteger(middle) ||
+				!rest.startsWith(' b/', middle) ||
+				found !== rest.slice(middle + 3)
+			)
 				throw new UpgradeError('Unsupported patch header (renames or mismatched paths).');
 			try {
 				validateRepoPath(found);
@@ -439,6 +538,8 @@ export function parsePatchPaths(patchText) {
 			current = found;
 			continue;
 		}
+		if (line.startsWith('@@ ') || line === 'GIT binary patch') inHunk = true;
+		if (inHunk) continue;
 		if (/^(rename|copy) (from|to) /.test(line))
 			throw new UpgradeError('Patch renames and copies are not supported.');
 		const mode = /^(new file mode|new mode|deleted file mode|old mode) ([0-7]+)$/.exec(line);
@@ -476,6 +577,8 @@ export function protectedPathReason(path) {
 
 export function assertManifestApplySafe(report) {
 	if (report.excluded.length === 0) return;
+	if (report.nodeCompatibility?.warning)
+		throw new UpgradeError(`Refusing --apply. ${report.nodeCompatibility.warning}`, 1);
 	const summary = Object.entries(report.counts)
 		.filter(([key]) => key !== 'safe' && key !== 'new' && key !== 'total' && report.counts[key] > 0)
 		.map(([key, value]) => `${key}=${value}`)
@@ -515,6 +618,22 @@ export function validatePatchPaths(patchPaths, report, { action }) {
 				1
 			);
 	return patchPaths;
+}
+
+// Use the same bytes for validation, dry run and apply. Never reopen a reviewed file.
+// A reviewed subset is valid only if the exact diff for those paths is reproducible.
+export function validatePatch(buffer, report, { action, saved = true }) {
+	const paths = parsePatchPaths(buffer.toString('utf8'));
+	validatePatchPaths(paths, report, { action });
+	if (saved) {
+		const expected = generatePatch(report.template, report.sourceSha, report.targetSha, paths);
+		if (!buffer.equals(expected))
+			throw new UpgradeError(
+				'Saved patch differs from the trusted source-to-target diff. Regenerate it and review the changes.',
+				1
+			);
+	}
+	return paths;
 }
 
 export function readPatchFile(abs) {
@@ -571,8 +690,8 @@ export function formatMarkdown(report, extra = {}) {
 		lines.push(`| ${key} | ${report.counts[key]} |`);
 	lines.push('');
 	const sections = [
-		['safe', 'Safe unmodified files (patchable)'],
-		['new', 'New upstream files missing locally (patchable)'],
+		['safe', 'Safe unmodified files'],
+		['new', 'New upstream files missing locally'],
 		['conflict', 'Conflicts (local modification + upstream change)'],
 		['custom', 'Custom/brand or generated paths (manual review)'],
 		['migration', 'Migrations and backend schema (manual review)'],
@@ -587,6 +706,8 @@ export function formatMarkdown(report, extra = {}) {
 		lines.push('');
 		for (const entry of entries) {
 			const details = [entry.change, entry.reason];
+			if (classification === 'safe' || classification === 'new')
+				details.push(entry.patchable ? 'patchable' : 'excluded for Node runtime review');
 			if (classification === 'custom' && entry.localModified) details.push('locally modified');
 			if (entry.matchesTarget) details.push('already matches target');
 			lines.push(`- \`${entry.path}\` — ${details.join('; ')}`);

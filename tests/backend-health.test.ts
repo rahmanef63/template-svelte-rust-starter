@@ -116,6 +116,39 @@ test('a payload exactly at the 4096-byte cap is accepted and stripped to schema 
 	});
 });
 
+test('fragmented responses decode split UTF-8 and enforce the cap across tiny chunks', async () => {
+	for (const payload of [jsonBody({ version: '1.0.0-日本' }), paddedJson(4096)]) {
+		const bytes = encoder.encode(payload);
+		const body = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(new Uint8Array());
+				for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
+				controller.close();
+			}
+		});
+		fetchMock.mockResolvedValueOnce(new Response(body));
+		const response = await runHealthRequest();
+		expect(await response.json()).toEqual({
+			ok: true,
+			stack: 'Rust + Axum',
+			version: JSON.parse(payload).version
+		});
+		expect(body.locked).toBe(false);
+	}
+});
+
+test('a smaller declared length never bypasses the stream limit', async () => {
+	const cancel = vi.fn();
+	const body = streamBody({
+		chunks: [encoder.encode(paddedJson(4096)), Uint8Array.of(32)],
+		cancel
+	});
+	fetchMock.mockResolvedValueOnce(new Response(body, { headers: { 'content-length': '16' } }));
+	await expectHttpError(runHealthRequest(), 502, HEALTH_MESSAGE);
+	expect(cancel).toHaveBeenCalledOnce();
+	expect(body.locked).toBe(false);
+});
+
 test('a streamed payload one byte over the cap is rejected, canceled and unlocked', async () => {
 	const cancel = vi.fn();
 	const body = streamBody({

@@ -123,3 +123,8 @@ as a second status ledger here. Use [agent-workflow.md](docs/agent-workflow.md) 
 from current files and preserve clear, compact handoffs.
 
 Installed modules, runtime enablement and per-request authorization are separate decisions. Keep public pages independent of session reads. Clear assistant state on destination or credential changes. PWA, WebMCP and Web Vitals collection are off by default; the opt-in controls never persist credentials or replay writes. Shared quota/audit/ledger adapters are product-supplied bindings; the in-memory adapters and shared mock are local/test-only.
+
+The optional [public CMS reader](src/lib/server/cms.ts) in the full starter and demo
+is disabled without a server binding. It verifies published status and a trusted tenant,
+slug and locale before projecting text. It grants no private access. See
+[the integration contract](docs/architecture.md#optional-public-content-reader).
