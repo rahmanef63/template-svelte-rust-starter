@@ -111,7 +111,7 @@ function stableNode(text) {
 	return parts.every(Number.isSafeInteger) ? parts : null;
 }
 
-function checkNodePin(projectRoot, rawPin) {
+function checkNodePin(projectRoot, rawPin, targetManifest) {
 	const manual = {
 		status: 'manual',
 		warning:
@@ -123,9 +123,15 @@ function checkNodePin(projectRoot, rawPin) {
 	if (!pin) return manual;
 	let range;
 	try {
-		const manifest = inspectLocalEntry(projectRoot, 'package.json');
-		if (manifest.state !== 'file' || manifest.size > 1024 * 1024) return manual;
-		range = JSON.parse(readFileSync(manifest.abs, 'utf8'))?.engines?.node;
+		if (targetManifest) {
+			if (targetManifest.size > 1024 * 1024) return manual;
+			range = JSON.parse(readBlob(targetManifest.root, targetManifest.oid).toString('utf8'))
+				?.engines?.node;
+		} else {
+			const manifest = inspectLocalEntry(projectRoot, 'package.json');
+			if (manifest.state !== 'file' || manifest.size > 1024 * 1024) return manual;
+			range = JSON.parse(readFileSync(manifest.abs, 'utf8'))?.engines?.node;
+		}
 	} catch {
 		return manual;
 	}
@@ -378,7 +384,22 @@ export function inspectUpgrade(
 		const pinEntry = targetTree.get(nodePin.path);
 		const target = pinEntry.size <= 64 ? readBlob(template.root, pinEntry.oid) : null;
 		nodeCompatibility = checkNodePin(project.realRoot, target);
+		const manifest = entries.find((entry) => entry.path === 'package.json' && entry.patchable);
+		if (manifest && nodeCompatibility.status === 'compatible') {
+			const proposed = checkNodePin(project.realRoot, target, {
+				...targetTree.get(manifest.path),
+				root: template.root
+			});
+			if (proposed.status !== 'compatible') {
+				nodeCompatibility = {
+					...proposed,
+					warning:
+						'Review .node-version and the proposed package.json engines.node together before applying.'
+				};
+			}
+		}
 		nodePin.patchable = nodeCompatibility.status === 'compatible';
+		if (manifest && !nodePin.patchable) manifest.patchable = false;
 	}
 	const patchable = entries.filter((entry) => entry.patchable).map((entry) => entry.path);
 	const excluded = entries.filter((entry) => !entry.patchable).map((entry) => entry.path);
@@ -421,10 +442,9 @@ function assertNoTraversal(raw, label) {
 		throw new UpgradeError(`${label} must not contain '..' traversal segments.`);
 }
 
-function assertOutsideProject(abs, project, label) {
+function assertOutsideProject(abs, project, label, kind = 'target project') {
 	for (const root of [project.root, project.realRoot])
-		if (isInside(root, abs))
-			throw new UpgradeError(`Refusing ${label} inside target project: ${abs}`);
+		if (isInside(root, abs)) throw new UpgradeError(`Refusing ${label} inside ${kind}: ${abs}`);
 	const stat = lstatSafe(abs);
 	if (stat?.isSymbolicLink()) throw new UpgradeError(`Refusing symlink ${label} path: ${abs}`);
 	let ancestor = existsSync(abs) ? abs : dirname(abs);
@@ -438,21 +458,27 @@ function assertOutsideProject(abs, project, label) {
 	for (const root of [project.root, project.realRoot])
 		for (const candidate of [realAncestor, projected])
 			if (isInside(root, candidate))
-				throw new UpgradeError(
-					`Refusing ${label} path that resolves inside target project: ${abs}`
-				);
+				throw new UpgradeError(`Refusing ${label} path that resolves inside ${kind}: ${abs}`);
 }
 
-export function validateOutputPath(raw, project) {
+export function validateOutputPath(raw, project, template) {
 	assertNoTraversal(raw, '--output');
 	if (/[\\/]$/.test(raw)) throw new UpgradeError('--output must be a file path, not a directory.');
 	const abs = resolve(raw);
 	assertOutsideProject(abs, project, '--output');
+	if (template)
+		assertOutsideProject(
+			abs,
+			{ root: template, realRoot: realpathSync(template) },
+			'--output',
+			'template checkout'
+		);
 	const stat = lstatSafe(abs);
 	if (stat) {
 		if (stat.isSymbolicLink()) throw new UpgradeError(`Refusing symlink --output path: ${abs}`);
 		if (stat.isDirectory())
 			throw new UpgradeError(`--output must be a file path, not a directory: ${abs}`);
+		if (stat.nlink > 1) throw new UpgradeError('Refusing a hard-linked --output path.');
 		if (!stat.isFile()) throw new UpgradeError(`--output must be a regular file path: ${abs}`);
 	}
 	return abs;
@@ -479,12 +505,15 @@ export function validatePatchPath(raw, project) {
 export function parsePatchPaths(patchText) {
 	if (typeof patchText !== 'string' || patchText.trim() === '')
 		throw new UpgradeError('Patch is empty.');
-	const lines = patchText.split(/\r?\n/);
+	// Iterate nonempty lines without allocating an array proportional to newline count.
+	const lines = patchText.matchAll(/[^\r\n]+/g);
+	let inHunk = false;
 	const paths = [];
 	const seen = new Set();
 	let current = null;
-	for (const line of lines) {
+	for (const [line] of lines) {
 		if (line.startsWith('diff --git ')) {
+			inHunk = false;
 			const rest = line.slice('diff --git '.length);
 			if (!rest.startsWith('a/'))
 				throw new UpgradeError('Unsupported patch header (expected a/ and b/ prefixes).');
@@ -509,6 +538,8 @@ export function parsePatchPaths(patchText) {
 			current = found;
 			continue;
 		}
+		if (line.startsWith('@@ ') || line === 'GIT binary patch') inHunk = true;
+		if (inHunk) continue;
 		if (/^(rename|copy) (from|to) /.test(line))
 			throw new UpgradeError('Patch renames and copies are not supported.');
 		const mode = /^(new file mode|new mode|deleted file mode|old mode) ([0-7]+)$/.exec(line);
@@ -573,9 +604,7 @@ export function validatePatchPaths(patchPaths, report, { action }) {
 			? report.entries
 					.filter(
 						(entry) =>
-							(entry.classification === 'safe' ||
-								entry.classification === 'new' ||
-								(entry.classification === 'conflict' && entry.matchesTarget)) &&
+							['safe', 'new', 'conflict'].includes(entry.classification) &&
 							entry.change !== 'deleted' &&
 							!protectedPathReason(entry.path)
 					)

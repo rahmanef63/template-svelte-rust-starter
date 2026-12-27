@@ -264,9 +264,20 @@ test('segmented controls separate focus and activation, mirror RTL and respect r
 	await expect(last).toBeFocused();
 	await page.keyboard.press('ArrowRight');
 	await expect(first).toBeFocused();
-	await group.evaluate((el) => el.setAttribute('dir', 'rtl'));
+	// With two items, both arrow directions wrap to the same neighbor.
+	await group.evaluate((el) => {
+		el.setAttribute('dir', 'rtl');
+		const third = document.createElement('button');
+		third.type = 'button';
+		third.textContent = 'RTL test';
+		el.append(third);
+	});
+	await page.keyboard.press('ArrowRight');
+	await expect(group.getByRole('button', { name: 'RTL test' })).toBeFocused();
+	await first.focus();
 	await page.keyboard.press('ArrowLeft');
 	await expect(last).toBeFocused();
+	await group.evaluate((el) => el.lastElementChild?.remove());
 	await page.keyboard.press('Enter');
 	await expect(last).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.getByText('App-first mobile', { exact: true })).toBeVisible();

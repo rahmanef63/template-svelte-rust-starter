@@ -1,9 +1,11 @@
+import { parsePatchPaths } from './upgrade-lib.mjs';
 import { readBlobs } from './git-blobs.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
 	existsSync,
+	linkSync,
 	lstatSync,
 	mkdirSync,
 	mkdtempSync,
@@ -1000,6 +1002,93 @@ try {
 		);
 		assert.equal(emitted.length, 257);
 		assert.deepEqual(batches, [256, 1]);
+	});
+
+	test('template sources and their hard links are never output paths', () => {
+		const { args } = nodeFixture(manifest('^26.15.1'));
+		const original = join(nodeRepo, 'src/app.html');
+		const alias = join(patchDir, 'linked-source.patch');
+		linkSync(original, alias);
+		for (const output of [original, alias, join(nodeRepo, 'new.patch')]) {
+			expectFailure(
+				runCli(['patch', ...args, '--output', output]),
+				/template checkout|hard-linked/
+			);
+		}
+		assert.equal(readFileSync(original, 'utf8'), 'after\n');
+	});
+
+	test('saved patch parser separates hunk contents from file headers with bounded paths', () => {
+		const header = 'diff --git a/src/a b/x b/src/a b/x\n--- a/src/a b/x\n+++ b/src/a b/x\n';
+		assert.deepEqual(
+			parsePatchPaths(header + '@@ -1 +1 @@\n--- comment\n+++ comment\n' + '\n'.repeat(100000)),
+			['src/a b/x']
+		);
+		const path = 'x'.repeat(4097);
+		assert.throws(
+			() => parsePatchPaths('diff --git a/' + path + ' b/' + path + '\n'),
+			/Unsafe patch path/
+		);
+	});
+
+	test('a jointly upgraded demo manifest must also accept the proposed pin', () => {
+		const repo = join(root, 'template-pair');
+		mkdirSync(repo);
+		const original = {
+			'.node-version': '22.24.0\n',
+			'package.json': manifest('^22.24.0 || ^26.15.1')
+		};
+		git(repo, 'init', '--quiet');
+		for (const [name, body] of Object.entries(original)) writeFile(repo, name, body);
+		const source = commitAll(repo, 'old manifest');
+		writeFile(repo, '.node-version', '26.15.1\n');
+		writeFile(repo, 'package.json', incompatible);
+		const target = commitAll(repo, 'inconsistent manifest');
+		const project = join(root, 'project-pair');
+		createProjectFromFiles(
+			project,
+			original,
+			createOrigin(source, 'demo', {
+				demo: true,
+				rust: true,
+				convex: true,
+				storage: false,
+				analytics: true
+			})
+		);
+		const args = ['--project', project, '--template', repo, '--target-sha', target];
+		const { data } = runJson(args);
+		assert.equal(data.nodeCompatibility.status, 'incompatible');
+		assert.deepEqual(data.patchable, []);
+		assert.deepEqual(data.excluded, ['.node-version', 'package.json']);
+	});
+
+	test('rollback refuses repeated context in an untouched source even when Git could match it', () => {
+		const repo = join(root, 'template-repeat');
+		mkdirSync(repo);
+		git(repo, 'init', '--quiet');
+		const body = 'start\na\nb\nc\nold\nd\ne\nf\nmiddle\na\nb\nc\nnew\nd\ne\nf\nend\n';
+		writeFile(repo, 'src/app.html', body);
+		const source = commitAll(repo, 'repeat base');
+		writeFile(repo, 'src/app.html', body.replace('old', 'new'));
+		const target = commitAll(repo, 'repeat target');
+		const project = join(root, 'project-repeat');
+		createProjectFromFiles(
+			project,
+			{ 'src/app.html': body },
+			createOrigin(source, 'rust', { rust: true }, { generator: 2 })
+		);
+		const args = ['--project', project, '--template', repo, '--target-sha', target];
+		const file = join(patchDir, 'repeat.patch');
+		assert.equal(runCli(['patch', ...args, '--output', file]).status, 0);
+		const before = snapshot(project);
+		git(project, 'apply', '--reverse', '--check', file);
+		for (const mode of ['apply-check', 'apply']) {
+			const result = runJson([mode, ...args, '--patch', file, '--reverse']);
+			assert.equal(result.status, 1);
+			assert.match(result.data.action.stderr, /match the reviewed target/);
+			assert.deepEqual(snapshot(project), before);
+		}
 	});
 
 	test('a safe pin outside consumer engines stays safe but is omitted from the preview', () => {

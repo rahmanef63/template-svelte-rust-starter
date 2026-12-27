@@ -31,7 +31,7 @@ product; migrations, lockfiles, brand/configuration, docs and translations stay 
   are never followed (they are conflicts unless a higher-precedence category applies).
   Upstream symlinks, submodules and other non-regular files are never auto-applied.
 - `--output` and `--patch` reject `..` traversal segments, paths lexically or really inside
-  the target project, output paths that are symlinks or directories, and paths whose
+  the target project, outputs inside the template checkout, symlinked or hard-linked outputs, directories, and paths whose
   existing ancestor resolves inside the target project through a symlink. Patch input must
   be a regular non-empty file outside the target, at most 64 MiB.
 - Patch generation and apply validation use `git apply` compatible unified patches with
@@ -117,8 +117,7 @@ Review `excluded` before applying. Forward `--apply` refuses a blocked pin even 
 the patch omits it. Inspection still exits `0` for a valid manifest. For both directions, saved patch validation compares the exact bytes with a fresh Git diff
 for the selected paths at the two trusted commits. Edited hunks, line-ending conversions
 and stale changes fail before application. Regenerate and review instead of editing hunks.
-Rollback restores the reviewed preimage and refuses local conflicts that no longer match
-the target. Review any changes to the manifest separately and test the product on its
+Rollback requires every touched file to match the target before reversing it. When the demo also changes a patchable package.json, both the original and proposed engines must allow the pin or the pair requires manual review. Review any changes to the manifest separately and test the product on its
 actual runtime. The helper never runs consumer code or tests dependency compatibility.
 
 ## Commands
