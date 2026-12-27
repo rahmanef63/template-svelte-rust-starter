@@ -4,16 +4,30 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { setTimeout } from 'node:timers/promises';
 import { randomBytes } from 'node:crypto';
+import { createServer } from 'node:http';
 
 const port = 4201;
 const origin = `http://localhost:${port}`;
 const vars = '.dev.vars.starter-smoke';
+const health = { ok: true, stack: 'Rust + Axum', version: '1.0.0' };
+const received = [];
+let redirect = false;
+const upstream = createServer((req, res) => {
+	received.push(req.url);
+	if (req.url !== '/health') return res.writeHead(404).end();
+	if (redirect) return res.writeHead(302, { location: '/unexpected' }).end();
+	res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(health));
+});
+upstream.listen(0, '127.0.0.1');
+await once(upstream, 'listening');
+upstream.unref();
 writeFileSync(
 	vars,
 	[
 		'PUBLIC_SITE_URL=' + origin,
 		'PUBLIC_SEO_INDEXABLE=false',
 		'PUBLIC_CONVEX_URL=',
+		'RUST_API_URL=http://127.0.0.1:' + upstream.address().port,
 		'AUTH_ENABLED=true',
 		'AUTH_PROFILE=better-auth',
 		'AUTH_CLIENT_ID=smoke.apps.googleusercontent.com',
@@ -82,6 +96,15 @@ try {
 			assert.match((await request('/' + asset)).headers.get('content-type') ?? '', /javascript/);
 		}
 	}
+	const proxy = await request('/api/backend/health');
+	assert.equal(proxy.status, 200);
+	assert.deepEqual(await proxy.json(), health);
+	assert.match(proxy.headers.get('cache-control') ?? '', /no-store/);
+	redirect = true;
+	const rejected = await request('/api/backend/health');
+	assert.equal(rejected.status, 502);
+	await rejected.arrayBuffer();
+	assert.deepEqual(received, ['/health', '/health'], 'Worker must never follow a Rust redirect');
 	const login = await request('/auth/login');
 	assert.equal(login.status, 303);
 	const google = new URL(login.headers.get('location'));
@@ -123,6 +146,7 @@ try {
 		'Cloudflare Worker SSR, assets, runtime bindings, auth isolation and disabled AI/MCP passed.'
 	);
 } finally {
+	upstream.close();
 	child.kill('SIGTERM');
 	await closed;
 }
