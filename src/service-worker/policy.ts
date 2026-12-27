@@ -247,7 +247,8 @@ function hasUnsafeResponseHeaders(response: PolicyResponse): boolean {
 	const cacheControl = headerValue(response.headers, 'cache-control');
 	if (/(?:^|[,\s])(?:no-store|private)(?:[,\s=]|$)/.test(cacheControl)) return true;
 	if (headerValue(response.headers, 'set-cookie') !== '') return true;
-	if (headerValue(response.headers, 'vary').trim() === '*') return true;
+	const vary = headerValue(response.headers, 'vary').split(',');
+	if (vary.some((field) => ['*', 'cookie', 'authorization'].includes(field.trim()))) return true;
 	return false;
 }
 
@@ -276,7 +277,8 @@ export function isCacheableAssetResponse(
 	if (
 		contentType.includes('text/html') ||
 		contentType.includes('application/xhtml') ||
-		contentType.includes('application/json')
+		contentType.includes('application/json') ||
+		/\+json(?:\s*;|$)/.test(contentType)
 	) {
 		return false;
 	}

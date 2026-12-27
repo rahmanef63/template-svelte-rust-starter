@@ -197,6 +197,36 @@ test('CSP report-only, enforced and off modes are validated and rendered safely'
 	);
 });
 
+test('default API policy stays byte-identical across per-request overrides', async () => {
+	const cases: Record<string, string>[] = [
+		{},
+		{ SECURITY_CSP_MODE: 'enforce' },
+		{ SECURITY_CSP_CONNECT_SRC: 'https://custom.example' },
+		{ PUBLIC_CONVEX_URL: 'https://tenant.example' },
+		{ SECURITY_CSP_REPORT_URI: '/custom-report' },
+		{ NODE_ENV: 'development' },
+		{}
+	];
+	const ids = new Set<string>();
+	for (const env of cases) {
+		clearEnv();
+		Object.assign(state.privateEnv, env);
+		const { response } = await run('https://app.example/api/backend/health', new Response('ok'));
+		const native = nativeCspConfig(env);
+		const mode = native?.directives
+			? 'content-security-policy'
+			: 'content-security-policy-report-only';
+		expect(response.headers.get(mode)).toBe(
+			formatCspHeader(native?.directives ?? native?.reportOnly ?? {})
+		);
+		expect(response.headers.get('cache-control')).toBe('no-store');
+		const id = response.headers.get('x-request-id');
+		expect(id).toBeTruthy();
+		if (id) ids.add(id);
+	}
+	expect(ids.size).toBe(cases.length);
+});
+
 test('native SvelteKit CSP headers are preserved without adding a conflicting policy', async () => {
 	state.privateEnv.SECURITY_CSP_MODE = 'enforce';
 	const nativeHeader =

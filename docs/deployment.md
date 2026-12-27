@@ -103,7 +103,10 @@ process's counter as a distributed limit.
 
 Set `DEPLOY_TARGET=cloudflare` to build with the pinned Cloudflare adapter. The
 adapter supplies the Worker entry point and static assets. The project configuration
-sets a compatibility date, and enables `nodejs_compat`.
+sets a compatibility date and enables `nodejs_compat`. The demo and Rust profile also
+enable `fetch_redirect_error`. Keep this flag when updating an existing Worker that
+uses the Rust health proxy. Without it, the runtime can reject `redirect: 'error'`
+before contacting the API and return a misleading 502. Keep redirects disabled.
 
 ```sh
 DEPLOY_TARGET=cloudflare bun run build --mode starter-smoke

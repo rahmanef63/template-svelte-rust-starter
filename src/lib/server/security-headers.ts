@@ -345,6 +345,11 @@ export function formatCspHeader(directives: CspDirectives): string {
 	return parts.join('; ');
 }
 
+// Cache only the fixed, request-independent policy. Never retain tenant-specific sources or URIs.
+const DEFAULT_PRODUCTION_CSP = formatCspHeader(
+	buildDirectives(resolveSecurityHeadersConfig(), false)
+);
+
 export function nativeCspConfig(
 	env: EnvRecord = {},
 	options: NativeCspOptions = {}
@@ -377,7 +382,12 @@ export function applySecurityHeaders(headers: Headers, input: SecurityHeaderInpu
 		!headers.has('Content-Security-Policy') &&
 		!headers.has('Content-Security-Policy-Report-Only')
 	) {
-		const policy = formatCspHeader(buildDirectives(config, config.dev));
+		const policy =
+			!config.dev &&
+			config.cspReportUri === DEFAULT_CSP_REPORT_URI &&
+			config.cspConnectSrc.length === 0
+				? DEFAULT_PRODUCTION_CSP
+				: formatCspHeader(buildDirectives(config, config.dev));
 		if (config.cspMode === 'enforce') headers.set('Content-Security-Policy', policy);
 		else headers.set('Content-Security-Policy-Report-Only', policy);
 	}

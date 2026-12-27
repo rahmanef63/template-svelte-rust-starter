@@ -8,11 +8,10 @@ import {
 	buildPatch,
 	formatMarkdown,
 	inspectUpgrade,
-	parsePatchPaths,
 	readPatchFile,
 	validateOutputPath,
 	validatePatchPath,
-	validatePatchPaths,
+	validatePatch,
 	validateProjectDir,
 	writePatchFile
 } from './upgrade-lib.mjs';
@@ -156,6 +155,23 @@ function emit(report, options, action) {
 	process.stdout.write(formatMarkdown(report, { lines }) + '\n');
 }
 
+// Reverse hunks can match repeated blocks in a product that has never been upgraded.
+// Keep the CLI's structured check failure and refuse before invoking Git.
+function checkPatch(project, report, paths, patch, reverse) {
+	if (reverse) {
+		const exact = new Set(
+			report.entries.filter((entry) => entry.matchesTarget).map((entry) => entry.path)
+		);
+		if (paths.some((path) => !exact.has(path)))
+			return {
+				status: 1,
+				stderr: 'Rollback requires every file to match the reviewed target.',
+				stdout: Buffer.alloc(0)
+			};
+	}
+	return applyPatch(project.realRoot, { patch, check: true, reverse });
+}
+
 function main() {
 	let options;
 	try {
@@ -189,7 +205,7 @@ function main() {
 		const project = validateProjectDir(options.project);
 
 		if (options.output !== undefined) {
-			const outputAbs = validateOutputPath(options.output, project);
+			const outputAbs = validateOutputPath(options.output, project, report.template);
 			const patch = buildPatch(report);
 			writePatchFile(outputAbs, patch);
 			const action = {
@@ -215,15 +231,11 @@ function main() {
 					throw new UpgradeError('No safe or new upstream changes to check.', 1);
 				patchSource = 'generated';
 			}
-			const patchPaths = parsePatchPaths(patchBuffer.toString('utf8'));
-			validatePatchPaths(patchPaths, report, {
-				action: options.reverse ? 'reverse-check' : 'apply-check'
+			const patchPaths = validatePatch(patchBuffer, report, {
+				action: options.reverse ? 'reverse-check' : 'apply-check',
+				saved: options.patch !== undefined
 			});
-			const result = applyPatch(project.realRoot, {
-				patch: patchBuffer,
-				check: true,
-				reverse: options.reverse
-			});
+			const result = checkPatch(project, report, patchPaths, patchBuffer, options.reverse);
 			const action = {
 				mode: 'apply-check',
 				reverse: options.reverse,
@@ -241,15 +253,10 @@ function main() {
 			if (!options.reverse) assertManifestApplySafe(report);
 			const patchAbs = validatePatchPath(options.patch, project);
 			const patchBuffer = readPatchFile(patchAbs);
-			const patchPaths = parsePatchPaths(patchBuffer.toString('utf8'));
-			validatePatchPaths(patchPaths, report, {
+			const patchPaths = validatePatch(patchBuffer, report, {
 				action: options.reverse ? 'reverse-apply' : 'apply'
 			});
-			const check = applyPatch(project.realRoot, {
-				patch: patchBuffer,
-				check: true,
-				reverse: options.reverse
-			});
+			const check = checkPatch(project, report, patchPaths, patchBuffer, options.reverse);
 			if (check.status !== 0) {
 				const action = {
 					mode: 'apply',

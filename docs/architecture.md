@@ -122,3 +122,23 @@ tool loop, server-key fallback or durable conversation store is installed.
 
 [Linter rules](linting.md) check authored TypeScript/Svelte promises, validators and
 import boundaries. These gates supplement runtime authorization and behavioral tests.
+
+## Optional public content reader
+
+The full starter and demo profile include [a server-only CMS contract](../src/lib/server/cms.ts).
+Reduced profiles omit it. No route, dependency, automatic fetch or credential is added.
+A public page can call the function from its server load with a trusted site mapping.
+
+```ts
+const result = await readPublishedPage(site.tenant, { slug: params.slug, locale }, reader);
+```
+
+Use a fixed server-side tenant or a verified host mapping. Never take it from a query,
+cookie, editable workspace label or an unvalidated Host header. A reader must enforce
+the same tenant, slug, locale and published status in one bounded lookup. Apply its own
+transport timeout, byte limit and authorization. Private previews need a separate
+authenticated server path with no-store. Render title and body as escaped Svelte text.
+An omitted reader returns disabled. Invalid keys never reach the provider. Missing,
+draft and mismatched rows have the same missing result. Show a temporary error for
+unavailable and keep provider details out of logs and responses. The tests use
+synthetic rows and make no network calls.
