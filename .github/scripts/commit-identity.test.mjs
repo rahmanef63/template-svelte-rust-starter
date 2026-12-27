@@ -15,7 +15,9 @@ const upstream = 'rahmanef63/template-svelte-rust-starter';
 function createFixture(t) {
 	const cwd = mkdtempSync(join(tmpdir(), 'commit-identity-'));
 	t.after(() => rmSync(cwd, { recursive: true, force: true }));
-	const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+	const env = Object.fromEntries(
+		Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))
+	);
 	Object.assign(env, { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' });
 	const run = (command, args, override) =>
 		spawnSync(command, args, { cwd, env: { ...env, ...override }, encoding: 'utf8' });
@@ -30,10 +32,14 @@ function createFixture(t) {
 	git('config', 'user.useConfigOnly', 'true');
 
 	const commit = (author = ownerEmail, committer = ownerEmail) => {
-		const result = run('git', ['-c', 'commit.gpgSign=false', 'commit', '-qm', 'Fixture', '--allow-empty'], {
-			GIT_AUTHOR_EMAIL: author,
-			GIT_COMMITTER_EMAIL: committer
-		});
+		const result = run(
+			'git',
+			['-c', 'commit.gpgSign=false', 'commit', '-qm', 'Fixture', '--allow-empty'],
+			{
+				GIT_AUTHOR_EMAIL: author,
+				GIT_COMMITTER_EMAIL: committer
+			}
+		);
 		assert.equal(result.status, 0, result.stderr);
 		return git('rev-parse', 'HEAD');
 	};

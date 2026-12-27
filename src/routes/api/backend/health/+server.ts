@@ -22,20 +22,30 @@ async function readBounded(response: Response) {
 	}
 	if (!response.body) return null;
 	const reader = response.body.getReader();
-	const chunks: Uint8Array[] = [];
+	let first: Uint8Array | undefined;
+	let buffer: Uint8Array | undefined;
 	let total = 0;
 	let complete = true;
 	try {
 		while (true) {
 			const { done, value } = await reader.read();
 			if (done) break;
-			if (!value) continue;
-			total += value.byteLength;
-			if (total > MAX_HEALTH_BYTES) {
+			if (!value?.byteLength) continue;
+			if (value.byteLength > MAX_HEALTH_BYTES - total) {
 				complete = false;
 				break;
 			}
-			chunks.push(value);
+			// The usual health response fits in one chunk. Keep at most one
+			// fixed-size copy buffer, even when the upstream streams single bytes.
+			if (!first) first = value;
+			else {
+				if (!buffer) {
+					buffer = new Uint8Array(MAX_HEALTH_BYTES);
+					buffer.set(first);
+				}
+				buffer.set(value, total);
+			}
+			total += value.byteLength;
 		}
 	} catch {
 		complete = false;
@@ -54,13 +64,7 @@ async function readBounded(response: Response) {
 		}
 	}
 	if (!complete) return null;
-	const bytes = new Uint8Array(total);
-	let offset = 0;
-	for (const chunk of chunks) {
-		bytes.set(chunk, offset);
-		offset += chunk.byteLength;
-	}
-	return bytes;
+	return buffer ? buffer.subarray(0, total) : (first ?? null);
 }
 
 function decodePayload(bytes: Uint8Array): unknown {
