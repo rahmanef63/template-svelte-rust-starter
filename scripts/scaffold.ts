@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
+import { readBlobs } from './git-blobs.mjs';
 import { exampleEnvs } from './example-envs.mjs';
 import { createBlueprint } from './project-blueprint';
 import { profileCi } from './profile-ci';
@@ -19,6 +20,7 @@ const repoGit = (...args: string[]) => git('-C', repoRoot, ...args);
 const source = repoGit('rev-parse', 'HEAD').toString().trim();
 const generatorInputs = [
 	'scripts/scaffold.ts',
+	'scripts/git-blobs.mjs',
 	'scripts/example-envs.mjs',
 	'scripts/project-blueprint.ts',
 	'scripts/profile-ci.ts',
@@ -46,10 +48,19 @@ const plan = createBlueprint({
 	rust: demo || profile === 'rust'
 });
 const files = new Map<string, Buffer | string>();
-const paths = repoGit('ls-tree', '-rz', '--name-only', source)
+// Resolve paths from one immutable tree, then stream only selected blobs in bounded
+// batches. Git object IDs keep unusual filenames out of the cat-file protocol.
+type SourceBlob = { path: string; oid: string; size: number };
+const tree = repoGit('ls-tree', '-rzl', source)
 	.toString()
 	.split('\0')
-	.filter(Boolean);
+	.filter(Boolean)
+	.map((record): SourceBlob => {
+		const separator = record.indexOf('\t');
+		const [, type, oid, length] = record.slice(0, separator).trim().split(/\s+/);
+		const size = Number(length);
+		return { path: record.slice(separator + 1), oid, size: type === 'blob' ? size : NaN };
+	});
 function excludedPath(path: string) {
 	const segments = path.split('/');
 	if (segments[0] === '.github') return true;
@@ -81,7 +92,9 @@ const common = [
 	'cloudflare.config.ts',
 	'version.json'
 ];
-for (const path of paths) {
+const selected: SourceBlob[] = [];
+for (const blob of tree) {
+	const { path } = blob;
 	if (excludedPath(path)) continue;
 	if (
 		demo ||
@@ -92,9 +105,19 @@ for (const path of paths) {
 				path
 			))
 	) {
-		files.set(path, repoGit('show', source + ':' + path));
+		selected.push(blob);
 	}
 }
+for (const [blob, bytes] of readBlobs(
+	selected,
+	(input) =>
+		execFileSync('git', ['-C', repoRoot, 'cat-file', '--batch'], {
+			input,
+			maxBuffer: 32 * 1024 * 1024
+		}),
+	(blob) => repoGit('show', source + ':' + blob.path)
+))
+	files.set(blob.path, bytes);
 const json = (value: unknown) => JSON.stringify(value, null, '\t') + '\n';
 const pkg = JSON.parse(repoGit('show', source + ':package.json').toString());
 if (!demo) {

@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { realpathSync, statSync } from 'node:fs';
 import { devNull } from 'node:os';
 import { dirname, resolve } from 'node:path';
+import { readBlobs } from './git-blobs.mjs';
 import { validateRepoPath } from './upgrade-scope.mjs';
 
 export function gitEnv() {
@@ -72,17 +73,17 @@ export function resolveCommit(root, rev, label) {
 }
 
 export function listTree(root, commit) {
-	const output = runGit(root, ['ls-tree', '-r', '-z', commit]).stdout.toString('utf8');
+	const output = runGit(root, ['ls-tree', '-r', '-z', '-l', commit]).stdout.toString('utf8');
 	const tree = new Map();
 	for (const record of output.split('\0')) {
 		if (!record) continue;
 		const separator = record.indexOf('\t');
 		if (separator < 0) throw new Error('Unexpected git ls-tree output.');
-		const meta = record.slice(0, separator).split(' ');
-		if (meta.length !== 3) throw new Error('Unexpected git ls-tree entry.');
+		const meta = record.slice(0, separator).trim().split(/\s+/);
+		if (meta.length !== 4) throw new Error('Unexpected git ls-tree entry.');
 		const path = validateRepoPath(record.slice(separator + 1));
-		const [mode, type, oid] = meta;
-		tree.set(path, { mode, type, oid });
+		const [mode, type, oid, size] = meta;
+		tree.set(path, { mode, type, oid, size: Number(size) });
 	}
 	return tree;
 }
@@ -90,6 +91,16 @@ export function listTree(root, commit) {
 export function readBlob(root, oid) {
 	if (!/^[0-9a-f]{40,64}$/.test(oid)) throw new Error('Unexpected git blob id.');
 	return runGit(root, ['cat-file', 'blob', oid]).stdout;
+}
+
+// Avoid starting Git for each changed file. Keep the per-command buffer bounded
+// and verify every header and delimiter before comparing bytes to local files.
+export function readBlobBatch(root, entries) {
+	return readBlobs(
+		entries,
+		(input) => runGit(root, ['cat-file', '--batch'], { input }).stdout,
+		(entry) => readBlob(root, entry.oid)
+	);
 }
 
 export function ancestry(root, source, target) {

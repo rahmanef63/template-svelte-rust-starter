@@ -108,15 +108,18 @@ such as `^22.24.0` and unions separated by `||`. Every alternative must be suppo
 
 The JSON field `nodeCompatibility.status` is `compatible`, `incompatible` or `manual`.
 A missing, unreadable, symlinked, invalid or oversized manifest (over 1 MiB), a missing
-range, an unsupported expression, or a range longer than 256 characters requires manual
-review. Both `manual` and `incompatible` produce a warning, preserve the structural
+range, an unsupported expression, a raw pin over 64 bytes, a range over 256 characters or 16 alternatives, or a version
+component outside the safe integer range requires manual review. Both `manual` and `incompatible` produce a warning, preserve the structural
 counts and exclude the pin from forward patches. For example, `26.15.1` falls outside
 `^22.24.0 || ^24.24.0` even when the local pin matches the source exactly.
 
 Review `excluded` before applying. Forward `--apply` refuses a blocked pin even if
-the patch omits it. Inspection still exits `0` for a valid manifest. This check covers
-the template's proposed pin only. Review saved patch contents and test the product
-separately. The helper does not run consumer code or test dependency compatibility.
+the patch omits it. Inspection still exits `0` for a valid manifest. For both directions, saved patch validation compares the exact bytes with a fresh Git diff
+for the selected paths at the two trusted commits. Edited hunks, line-ending conversions
+and stale changes fail before application. Regenerate and review instead of editing hunks.
+Rollback restores the reviewed preimage and refuses local conflicts that no longer match
+the target. Review any changes to the manifest separately and test the product on its
+actual runtime. The helper never runs consumer code or tests dependency compatibility.
 
 ## Commands
 

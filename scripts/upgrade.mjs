@@ -8,11 +8,10 @@ import {
 	buildPatch,
 	formatMarkdown,
 	inspectUpgrade,
-	parsePatchPaths,
 	readPatchFile,
 	validateOutputPath,
 	validatePatchPath,
-	validatePatchPaths,
+	validatePatch,
 	validateProjectDir,
 	writePatchFile
 } from './upgrade-lib.mjs';
@@ -215,9 +214,9 @@ function main() {
 					throw new UpgradeError('No safe or new upstream changes to check.', 1);
 				patchSource = 'generated';
 			}
-			const patchPaths = parsePatchPaths(patchBuffer.toString('utf8'));
-			validatePatchPaths(patchPaths, report, {
-				action: options.reverse ? 'reverse-check' : 'apply-check'
+			const patchPaths = validatePatch(patchBuffer, report, {
+				action: options.reverse ? 'reverse-check' : 'apply-check',
+				saved: options.patch !== undefined
 			});
 			const result = applyPatch(project.realRoot, {
 				patch: patchBuffer,
@@ -241,8 +240,7 @@ function main() {
 			if (!options.reverse) assertManifestApplySafe(report);
 			const patchAbs = validatePatchPath(options.patch, project);
 			const patchBuffer = readPatchFile(patchAbs);
-			const patchPaths = parsePatchPaths(patchBuffer.toString('utf8'));
-			validatePatchPaths(patchPaths, report, {
+			const patchPaths = validatePatch(patchBuffer, report, {
 				action: options.reverse ? 'reverse-apply' : 'apply'
 			});
 			const check = applyPatch(project.realRoot, {

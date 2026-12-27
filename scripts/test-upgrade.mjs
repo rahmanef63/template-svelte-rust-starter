@@ -1,3 +1,4 @@
+import { readBlobs } from './git-blobs.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -973,6 +974,34 @@ try {
 		return { project, args };
 	}
 
+	test('committed blob batches preserve zero bytes, LF and exact lengths, rejecting malformed output', () => {
+		const oid = 'a'.repeat(40);
+		const large = () => assert.fail('Unexpected fallback');
+		const bytes = Buffer.from([0, 10, 255]);
+		const header = Buffer.from(oid + ' blob 3\n');
+		const data = Buffer.concat([header, bytes, Buffer.from('\n')]);
+		const parse = (output) => Array.from(readBlobs([{ oid, size: 3 }], () => output, large));
+		assert.deepEqual(parse(data)[0][1], bytes);
+		for (const bad of [data.subarray(0, -1), Buffer.concat([data, bytes]), Buffer.from('bad\n')]) {
+			assert.throws(() => parse(bad), /Git blob/);
+		}
+		const empty = Array.from({ length: 257 }, () => ({ oid, size: 0 }));
+		const batches = [];
+		const emitted = Array.from(
+			readBlobs(
+				empty,
+				(input) => {
+					const count = input.trim().split('\n').length;
+					batches.push(count);
+					return Buffer.from((oid + ' blob 0\n\n').repeat(count));
+				},
+				large
+			)
+		);
+		assert.equal(emitted.length, 257);
+		assert.deepEqual(batches, [256, 1]);
+	});
+
 	test('a safe pin outside consumer engines stays safe but is omitted from the preview', () => {
 		const { project, args } = nodeFixture(incompatible);
 		const before = snapshot(project);
@@ -1060,6 +1089,75 @@ try {
 			const { data } = runJson(args);
 			assert.equal(data.patchable.includes('.node-version'), expected, range);
 		}
+	});
+
+	test('saved patch checks both directions against the trusted pin and leaves files intact on refusal', () => {
+		const { project, args } = nodeFixture(manifest('^26.15.1'), nodeBase, pinOnly);
+		const patch = join(patchDir, 'pin-integrity.patch');
+		const before = snapshot(project);
+		assert.equal(runCli(['patch', ...args, '--output', patch]).status, 0);
+		const original = readFileSync(patch, 'utf8');
+		const apply = (mode, ...extra) => runCli([mode, ...args, '--patch', patch, ...extra]);
+		function rejectAlteration(from, to, ...flags) {
+			const snapshotBefore = snapshot(project);
+			const altered = original.replace(from, to);
+			assert.notEqual(altered, original);
+			writeFileSync(patch, altered);
+			for (const mode of ['apply-check', 'apply']) {
+				const rejected = apply(mode, ...flags);
+				assert.equal(rejected.status, 1, rejected.stderr);
+				expectFailure(rejected, /differs from the trusted/);
+				assert.deepEqual(snapshot(project), snapshotBefore);
+			}
+			writeFileSync(patch, original);
+		}
+		rejectAlteration('+26.15.1', '+26.15.2');
+		assert.equal(apply('apply').status, 0);
+		assert.equal(readFileSync(join(project, '.node-version'), 'utf8'), '26.15.1\n');
+		rejectAlteration('-22.24.0', '-22.24.1', '--reverse');
+		assert.equal(apply('apply-check', '--reverse').status, 0);
+		assert.equal(apply('apply', '--reverse').status, 0);
+		assert.deepEqual(snapshot(project), before);
+	});
+
+	test('only bounded, stable positive-major ranges authorize a runtime update', () => {
+		const { project, args } = nodeFixture(undefined, nodeBase, pinOnly);
+		for (const range of [
+			'0.1.0',
+			'^0.1.0',
+			'26.015.1',
+			'26.15.1-beta.2',
+			'26.15.1+build',
+			'26.15.1 || ',
+			'26.15.1 || ^9007199254740992.0.0',
+			'^26.9007199254740992.0',
+			'1'.repeat(17) + '.0.0',
+			'26.15.1'.padEnd(257),
+			Array(17).fill('26.15.1').join('||')
+		]) {
+			writeFile(project, 'package.json', manifest(range));
+			const { data } = runJson(args);
+			assert.equal(data.nodeCompatibility.status, 'manual', range);
+			assert.deepEqual(data.patchable, []);
+		}
+		for (const range of ['26.15.1'.padEnd(256), Array(16).fill('26.15.1').join('||')]) {
+			writeFile(project, 'package.json', manifest(range));
+			assert.equal(runJson(args).data.nodeCompatibility.status, 'compatible');
+		}
+		const pkg = manifest('26.15.1').padEnd(1024 * 1024);
+		writeFile(project, 'package.json', pkg);
+		assert.equal(runJson(args).data.nodeCompatibility.status, 'compatible');
+		writeFile(project, 'package.json', pkg + ' ');
+		assert.equal(runJson(args).data.nodeCompatibility.status, 'manual');
+	});
+
+	test('oversized raw target pin cannot be hidden by trimming whitespace', () => {
+		writeFile(nodeRepo, '.node-version', '26.15.1'.padEnd(65));
+		const target = commitAll(nodeRepo, 'oversized pin');
+		const { args } = nodeFixture(manifest('26.15.1'), nodeBase, target);
+		const { data } = runJson(args);
+		assert.equal(data.nodeCompatibility.status, 'manual');
+		assert.deepEqual(data.excluded, ['.node-version']);
 	});
 
 	test('unsupported target pins need review and local conflicts keep their classification', () => {

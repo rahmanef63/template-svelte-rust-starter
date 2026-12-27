@@ -17,6 +17,7 @@ import {
 	generatePatch,
 	listTree,
 	readBlob,
+	readBlobBatch,
 	resolveCommit,
 	resolveTemplateCheckout
 } from './upgrade-git.mjs';
@@ -100,22 +101,24 @@ export function inspectLocalEntry(projectRoot, relPath) {
 function inspectLocal(projectRoot, relPath) {
 	const entry = inspectLocalEntry(projectRoot, relPath);
 	if (entry.state !== 'file') return entry;
-	return { state: 'file', hash: sha256(readFileSync(entry.abs)) };
+	return { state: 'file', size: entry.size, hash: sha256(readFileSync(entry.abs)) };
 }
 
 // Deliberately narrow subset of npm ranges used by the starter. No consumer imports.
 function stableNode(text) {
-	if (!/^[1-9]\d*\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(text)) return null;
+	if (!/^[1-9]\d{0,15}\.(0|[1-9]\d{0,15})\.(0|[1-9]\d{0,15})$/.test(text)) return null;
 	const parts = text.split('.').map(Number);
 	return parts.every(Number.isSafeInteger) ? parts : null;
 }
 
-function checkNodePin(projectRoot, target) {
+function checkNodePin(projectRoot, rawPin) {
 	const manual = {
 		status: 'manual',
 		warning:
 			'Excluded .node-version from the patch. Check the target pin and local package.json engines.node manually.'
 	};
+	if (!rawPin) return manual;
+	const target = rawPin.toString('utf8').trim();
 	const pin = stableNode(target);
 	if (!pin) return manual;
 	let range;
@@ -128,6 +131,7 @@ function checkNodePin(projectRoot, target) {
 	}
 	if (typeof range !== 'string' || range.length > 256) return manual;
 	const alternatives = range.split('||').map((part) => part.trim());
+	if (alternatives.length > 16) return manual;
 	let matches = false;
 	// Validate every alternative, even after a match. A positive-major caret stops at
 	// the next major and includes its lower bound.
@@ -292,12 +296,8 @@ export function inspectUpgrade(
 	const sourceTree = listTree(template.root, sourceSha);
 	const targetTree = listTree(template.root, targetShaResolved);
 	const blobHashes = new Map();
-	const hashBlob = (entry) => {
-		if (!blobHashes.has(entry.oid))
-			blobHashes.set(entry.oid, sha256(readBlob(template.root, entry.oid)));
-		return blobHashes.get(entry.oid);
-	};
-
+	const requested = new Map();
+	const changes = [];
 	const allPaths = new Set([...sourceTree.keys(), ...targetTree.keys()]);
 	const entries = [];
 	for (const path of [...allPaths].sort()) {
@@ -320,10 +320,22 @@ export function inspectUpgrade(
 					? 'typechange'
 					: 'modified';
 		const local = inspectLocal(project.realRoot, path);
+		changes.push({ path, sourceEntry, targetEntry, change, local });
+		if (local.state === 'file') {
+			for (const entry of [sourceEntry, targetEntry]) {
+				if (entry?.type === 'blob' && entry.size === local.size) requested.set(entry.oid, entry);
+			}
+		}
+	}
+	for (const [entry, bytes] of readBlobBatch(template.root, requested.values()))
+		blobHashes.set(entry.oid, sha256(bytes));
+	for (const { path, sourceEntry, targetEntry, change, local } of changes) {
 		let localModified;
 		if (sourceEntry) {
 			if (change === 'deleted' && local.state === 'missing') localModified = false;
-			else localModified = local.state !== 'file' ? true : local.hash !== hashBlob(sourceEntry);
+			else
+				localModified =
+					local.state !== 'file' ? true : local.hash !== blobHashes.get(sourceEntry.oid);
 		} else {
 			localModified = local.state !== 'missing';
 		}
@@ -331,7 +343,7 @@ export function inspectUpgrade(
 			local.state === 'file' &&
 			targetEntry &&
 			isRegularEntry(targetEntry) &&
-			local.hash === hashBlob(targetEntry)
+			local.hash === blobHashes.get(targetEntry.oid)
 		);
 		entries.push(
 			classifyEntry(
@@ -363,9 +375,8 @@ export function inspectUpgrade(
 	const nodePin = entries.find((entry) => entry.path === '.node-version' && entry.patchable);
 	let nodeCompatibility;
 	if (nodePin) {
-		const target = readBlob(template.root, targetTree.get(nodePin.path).oid)
-			.toString('utf8')
-			.trim();
+		const pinEntry = targetTree.get(nodePin.path);
+		const target = pinEntry.size <= 64 ? readBlob(template.root, pinEntry.oid) : null;
 		nodeCompatibility = checkNodePin(project.realRoot, target);
 		nodePin.patchable = nodeCompatibility.status === 'compatible';
 	}
@@ -477,20 +488,15 @@ export function parsePatchPaths(patchText) {
 			const rest = line.slice('diff --git '.length);
 			if (!rest.startsWith('a/'))
 				throw new UpgradeError('Unsupported patch header (expected a/ and b/ prefixes).');
-			let found = null;
-			let search = 0;
-			while (true) {
-				const index = rest.indexOf(' b/', search);
-				if (index < 0) break;
-				const left = rest.slice(2, index);
-				const right = rest.slice(index + 3);
-				if (left === right) {
-					found = left;
-					break;
-				}
-				search = index + 1;
-			}
-			if (found === null)
+			// Identical a/ and b/ paths place the delimiter exactly at the midpoint,
+			// including names containing spaces or additional " b/" fragments.
+			const middle = (rest.length - 1) / 2;
+			const found = rest.slice(2, middle);
+			if (
+				!Number.isInteger(middle) ||
+				!rest.startsWith(' b/', middle) ||
+				found !== rest.slice(middle + 3)
+			)
 				throw new UpgradeError('Unsupported patch header (renames or mismatched paths).');
 			try {
 				validateRepoPath(found);
@@ -567,7 +573,9 @@ export function validatePatchPaths(patchPaths, report, { action }) {
 			? report.entries
 					.filter(
 						(entry) =>
-							['safe', 'new', 'conflict'].includes(entry.classification) &&
+							(entry.classification === 'safe' ||
+								entry.classification === 'new' ||
+								(entry.classification === 'conflict' && entry.matchesTarget)) &&
 							entry.change !== 'deleted' &&
 							!protectedPathReason(entry.path)
 					)
@@ -581,6 +589,22 @@ export function validatePatchPaths(patchPaths, report, { action }) {
 				1
 			);
 	return patchPaths;
+}
+
+// Use the same bytes for validation, dry run and apply. Never reopen a reviewed file.
+// A reviewed subset is valid only if the exact diff for those paths is reproducible.
+export function validatePatch(buffer, report, { action, saved = true }) {
+	const paths = parsePatchPaths(buffer.toString('utf8'));
+	validatePatchPaths(paths, report, { action });
+	if (saved) {
+		const expected = generatePatch(report.template, report.sourceSha, report.targetSha, paths);
+		if (!buffer.equals(expected))
+			throw new UpgradeError(
+				'Saved patch differs from the trusted source-to-target diff. Regenerate it and review the changes.',
+				1
+			);
+	}
+	return paths;
 }
 
 export function readPatchFile(abs) {
