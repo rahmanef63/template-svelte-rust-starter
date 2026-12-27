@@ -238,6 +238,45 @@ test('keyboard: skip link, workspace menu Escape restores focus and selection up
 	);
 });
 
+test('segmented controls separate focus and activation, mirror RTL and respect reduced motion', async ({
+	page
+}) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.goto('/apps/settings');
+	const group = page.getByRole('group', { name: 'Settings section' });
+	const first = group.getByRole('button', { name: 'Workspace', exact: true });
+	const last = group.getByRole('button', { name: 'Interface', exact: true });
+	await expect(first).toBeEnabled();
+	await first.focus();
+	await page.keyboard.press('ArrowRight');
+	await expect(last).toBeFocused();
+	await expect(last).toHaveAttribute('aria-pressed', 'false');
+	await expect(first).toHaveAttribute('aria-pressed', 'true');
+	await expect(last).toHaveCSS('outline-style', 'solid');
+	expect(
+		await last.evaluate((button) => parseFloat(getComputedStyle(button).transitionDuration))
+	).toBeLessThanOrEqual(0.001);
+	await page.keyboard.press('Home');
+	await expect(first).toBeFocused();
+	await page.keyboard.press('Shift+ArrowRight');
+	await expect(first).toBeFocused();
+	await page.keyboard.press('End');
+	await expect(last).toBeFocused();
+	await page.keyboard.press('ArrowRight');
+	await expect(first).toBeFocused();
+	await group.evaluate((el) => el.setAttribute('dir', 'rtl'));
+	await page.keyboard.press('ArrowLeft');
+	await expect(last).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(last).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByText('App-first mobile', { exact: true })).toBeVisible();
+	for (const button of [first, last]) {
+		const box = await button.boundingBox();
+		expect(box?.width).toBeGreaterThanOrEqual(44);
+		expect(box?.height).toBeGreaterThanOrEqual(44);
+	}
+});
+
 test('keyboard: mode buttons and disclosure activate with Enter and Space', async ({ page }) => {
 	await page.goto('/apps/settings');
 	const workspaceMode = page.getByRole('button', { name: 'Workspace', exact: true });

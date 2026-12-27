@@ -319,6 +319,27 @@ describe('response cacheability', () => {
 		}
 	});
 
+	test.each(['Cookie', 'accept-encoding, AUTHORIZATION', 'Accept-Language, *', 'CoOkIe, Accept'])(
+		'never stores user-dependent assets or fallback with Vary: %s',
+		(vary) => {
+			for (const [mime, cacheable] of [
+				['text/css', isCacheableAssetResponse],
+				['text/html', isCacheableOfflineFallbackResponse]
+			] as const) {
+				const response = (value: string) =>
+					res(200, mime, { headers: headers({ 'content-type': mime, vary: value }) });
+				expect(cacheable(response(vary))).toBe(false);
+				expect(cacheable(response('Accept-Encoding'))).toBe(true);
+			}
+		}
+	);
+
+	test('structured JSON error documents cannot stand in for immutable assets', () => {
+		expect(isCacheableAssetResponse(res(200, 'application/problem+json; charset=utf-8'))).toBe(
+			false
+		);
+	});
+
 	test('allows only a same-origin HTML offline fallback response', () => {
 		expect(
 			isCacheableOfflineFallbackResponse(
