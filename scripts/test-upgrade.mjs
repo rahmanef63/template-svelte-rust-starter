@@ -25,6 +25,8 @@ const cliPath = resolve(fileURLToPath(new URL('./upgrade.mjs', import.meta.url))
 const root = mkdtempSync(join(tmpdir(), 'starter-upgrade-'));
 const gitEnv = {
 	...process.env,
+	// TMPDIR may be inside another checkout. Only discover Git roots in this fixture.
+	GIT_CEILING_DIRECTORIES: root,
 	GIT_CONFIG_GLOBAL: devNull,
 	GIT_CONFIG_NOSYSTEM: '1',
 	GIT_TERMINAL_PROMPT: '0'
