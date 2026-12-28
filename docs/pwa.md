@@ -5,6 +5,9 @@ with `PUBLIC_PWA_ENABLED=true` registers `/service-worker.js` (module worker, sc
 only after the user's browser loads the app. Development builds, non-secure origins and
 `PUBLIC_PWA_ENABLED=false` builds do not register a worker or render PWA controls.
 
+The full starter and generated `demo` include this opt-in. Generated `site`, `data` and
+`rust` projects omit the worker, its settings and `bun run test:pwa`.
+
 ## What ships
 
 | Surface                | Source                                                                                                                                    | Behavior                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -120,8 +123,12 @@ Enabled builds (A→B):
   body, and storage checks confirm no non-framework `sessionStorage` keys (SvelteKit
   owns its `sveltekit:*` keys), no IndexedDB, no cookies and no unexpected `localStorage`
   keys; the only allowed `localStorage` key is the sanitized PWA flag.
-- Offline navigation renders `You are offline` from `/offline.html` at the requested URL
-  with `noindex`, no app content; going back online restores app content.
+- With the network offline, press Enter on **Try again** on desktop and tap it in a
+  separate 390 × 844 Chromium touch context. Each retry must receive a new worker
+  response, preserve the requested URL and show the neutral `noindex` fallback without
+  overflow. Restoring the connection must reopen settings automatically. The smoke
+  test never navigates on behalf of the online listener. Emulation leaves the
+  installed-device checks below to a physical device.
 - After server restart with build B on the same port, `registration.update()` detects the
   waiting worker and shows the update toast copy/buttons. Later dismisses the toast while
   keeping the waiting worker and current page (marker and navigation count unchanged).
