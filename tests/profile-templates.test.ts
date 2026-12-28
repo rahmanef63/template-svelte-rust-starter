@@ -221,13 +221,28 @@ describe('addProfileTemplates file contract', () => {
 			const declared = [...env.matchAll(/^\t([A-Z0-9_]+):/gm)].map((match) => match[1]).sort();
 			const keys = [...example.matchAll(/^([A-Z0-9_]+)=/gm)].map((match) => match[1]).sort();
 			expect(keys, profile).toEqual(declared);
-			expect(example).toContain('PUBLIC_SITE_URL=');
+			const defaults = Object.fromEntries(
+				[...example.matchAll(/^([A-Z0-9_]+)=(.*)$/gm)].map(([, key, value]) => [key, value])
+			);
+			expect(defaults, profile).toMatchObject({
+				PUBLIC_SITE_URL: '',
+				PUBLIC_SEO_INDEXABLE: 'false',
+				SECURITY_CSP_MODE: 'report-only',
+				SECURITY_HSTS_MAX_AGE: '',
+				SECURITY_HSTS_INCLUDE_SUBDOMAINS: 'false'
+			});
+			expect(example).not.toContain('auth origin');
 			expect(example).toContain('https://search.google.com/search-console');
 			expect(example).not.toMatch(/SECRET|API_KEY|TOKEN|CLIENT_SECRET|PUBLIC_PWA_ENABLED/);
-			if (profile === 'data') expect(example).toContain('PUBLIC_CONVEX_URL=');
-			else expect(example).not.toContain('PUBLIC_CONVEX_URL');
-			if (profile === 'rust') expect(example).toContain('RUST_API_URL=');
-			else expect(example).not.toContain('RUST_API_URL');
+			if (profile === 'data') {
+				expect(defaults.PUBLIC_CONVEX_URL).toBe('');
+				expect(example).toContain('https://dashboard.convex.dev/');
+				expect(example).not.toContain('.convex.cloud');
+			} else expect(example).not.toContain('PUBLIC_CONVEX_URL');
+			if (profile === 'rust') {
+				expect(defaults.RUST_API_URL).toBe('');
+				expect(example).toContain('# Example RUST_API_URL=http://127.0.0.1:8788');
+			} else expect(example).not.toContain('RUST_API_URL');
 		}
 	});
 

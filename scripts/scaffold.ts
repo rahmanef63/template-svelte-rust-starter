@@ -228,15 +228,33 @@ export async function load() {
 		);
 	files.set(
 		'README.md',
-		'# ' +
-			slug +
-			'\n\nCopy .env.example to .env.local only when configuring optional settings; the starter runs without credentials. Run bun install, commit bun.lock, then bun run check and bun run dev. Set DEPLOY_TARGET to vercel, node or cloudflare before building. Review worker configuration before use.\n' +
-			(data
-				? 'Set PUBLIC_CONVEX_URL for public status. Private notes require verified identity.\n'
-				: '') +
-			(plan.capabilities.rust
-				? 'Run bun run dev:api and set RUST_API_URL=http://127.0.0.1:8788.\n'
-				: '')
+		[
+			'# ' + slug,
+			'',
+			'The `' +
+				profile +
+				'` profile starts without credentials. Copy `.env.example` to `.env.local` only if needed.',
+			'',
+			'1. Run `bun install` once. Review and commit `bun.lock` before CI uses `bun install --frozen-lockfile`.',
+			'2. Run `bun run check` and `bun run dev` to start locally. Stop the dev server before the build checks.',
+			'3. Run `bun run verify` with the default Vercel adapter or set `DEPLOY_TARGET` to `node` or `cloudflare`.',
+			'4. Run `bun run test:smoke` to build for Node and check the app on loopback.',
+			'',
+			...(data
+				? [
+						'The server reads `PUBLIC_CONVEX_URL` for optional status data. Leave it empty to use the fallback.',
+						''
+					]
+				: []),
+			...(plan.capabilities.rust
+				? [
+						'For local health checks, run `bun run dev:api` in a second terminal, set `RUST_API_URL=http://127.0.0.1:8788` in `.env.local`, then restart the web app and open `/api/backend/health`.',
+						''
+					]
+				: []),
+			'Review `cloudflare.config.ts` before using Workers. See the [code map](docs/code-map.md) and [profile record](starter-origin.json).',
+			''
+		].join('\n')
 	);
 }
 files.set(

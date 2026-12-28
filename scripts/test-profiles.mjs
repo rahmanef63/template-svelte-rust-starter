@@ -690,8 +690,7 @@ try {
 				pkg.version
 			);
 			assert.match(readFileSync(join(first, 'backend/Cargo.toml'), 'utf8'), /version = "1\.0\.0"/);
-			for (const path of ['.env.example', '.env.vercel.example', '.env.convex.example'])
-				assert.ok(paths.includes(path), `demo missed ${path}`);
+			assert.ok(paths.includes('bun.lock'), 'demo needs the source lockfile');
 			for (const command of [
 				'cargo fmt --check --manifest-path backend/Cargo.toml',
 				'bun run test:api',
@@ -705,7 +704,38 @@ try {
 			assert(!existsSync(join(first, 'src/routes/apps')));
 			assert.equal(existsSync(join(first, 'backend')), profile === 'rust');
 			assert.equal(existsSync(join(first, 'src/convex')), profile === 'data');
+			assert.ok(!paths.includes('bun.lock'), 'reduced dependencies need a fresh lockfile');
+			assert.deepEqual(
+				paths.filter((path) => exampleEnvs.has(path)),
+				['.env.example']
+			);
 			const reducedPkg = JSON.parse(readFileSync(join(first, 'package.json'), 'utf8'));
+			for (const file of ['README.md', 'AGENTS.md', 'docs/code-map.md']) {
+				const guide = readFileSync(join(first, file), 'utf8');
+				const firstInstall = guide.indexOf('`bun install`');
+				const frozen = guide.indexOf('`bun install --frozen-lockfile`');
+				assert.ok(
+					firstInstall >= 0 &&
+						frozen > firstInstall &&
+						guide.slice(firstInstall, frozen).includes('bun.lock'),
+					`${profile}/${file} must explain creating the lockfile before a frozen install`
+				);
+				assert.ok(
+					guide.includes('`DEPLOY_TARGET`') && guide.includes('`bun run test:smoke`'),
+					`${profile}/${file} must distinguish adapter selection and Node smoke`
+				);
+				assert.match(
+					guide,
+					/default `?vercel\b/i,
+					`${profile}/${file} omits the default Vercel adapter`
+				);
+				for (const [, command] of guide.matchAll(/`bun run ([a-z0-9:-]+)`/g)) {
+					assert.ok(
+						Object.hasOwn(reducedPkg.scripts, command),
+						`${profile}/${file} references missing script ${command}`
+					);
+				}
+			}
 			assert.equal(reducedPkg.name, 'fixture');
 			assert.equal(reducedPkg.version, '0.1.0');
 			assert.equal(reducedPkg.scripts.verify, 'bun run check && bun run build');
@@ -743,10 +773,16 @@ try {
 			);
 			assert.ok(existsSync(join(first, 'scripts/profile-smoke.mjs')));
 			const run = (...args) => execFileSync('bun', args, { cwd: first, stdio: 'inherit' });
-			run('install', '--lockfile-only', '--ignore-scripts');
+			run('install', '--linker', 'isolated');
+			assert.ok(existsSync(join(first, 'bun.lock')), `${profile} failed to create bun.lock`);
 		}
 		const run = (...args) => execFileSync('bun', args, { cwd: first, stdio: 'inherit' });
+		const beforeInstall = readFileSync(join(first, 'bun.lock'));
 		run('install', '--frozen-lockfile', '--linker', 'isolated');
+		assert.ok(
+			readFileSync(join(first, 'bun.lock')).equals(beforeInstall),
+			`${profile} changed the frozen lockfile`
+		);
 		if (profile === 'demo') {
 			run('run', 'check');
 			run('run', 'build');
