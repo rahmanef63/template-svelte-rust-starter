@@ -84,6 +84,11 @@ host variables (`DEPLOY_TARGET=cloudflare`, `PROJECT_ENV=production`, the Convex
 guard values and `CONVEX_DEPLOY_KEY`). A deployed Worker does not read that file or any
 `.dev.vars*` file.
 
+For an unlinked build, run `DEPLOY_TARGET=cloudflare bun run build` without a
+deploy key. This selects the adapter only. The full starter's linked
+`build:deploy` command has a separate [release mapping](environment.md#convex-deployment).
+Its logical staging target uses Vercel.
+
 Production values belong in `cloudflare.config.ts`:
 
 - **Text bindings (`bindings.text(...)`)** for non-secret values: `PUBLIC_SITE_URL`,
@@ -94,6 +99,13 @@ Production values belong in `cloudflare.config.ts`:
   `AUTH_CLIENT_SECRET`, `AUTH_SESSION_SECRET` and any enabled optional provider/operator
   token from [.env.example](../.env.example). Set secret values in Cloudflare (dashboard
   or Wrangler secret commands), never in `cloudflare.config.ts` or source.
+
+When using the optional health proxy, declare `RUST_API_URL: bindings.secret()`
+in the target Worker's `env` and set a private HTTPS origin in that environment.
+Keep `fetch_redirect_error` enabled. The adapter does not run the native Axum
+binary. Loopback only works with a local upstream. Without a configured origin,
+the proxy returns 503 and the rest of the app remains available. See
+[health troubleshooting](environment.md#rust-service).
 
 Local development may use [.dev.vars.example](../.dev.vars.example), which is dotenv
 syntax for the local Cloudflare tooling. `scripts/smoke-cloudflare.mjs` creates a

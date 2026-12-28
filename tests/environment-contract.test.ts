@@ -253,6 +253,25 @@ function hasError(result: EnvCheckResult, code: string, key?: string): boolean {
 }
 
 describe('environment example contract', () => {
+	test('keeps the optional Axum origin empty and scoped to the web runtime', () => {
+		const readExample = (file: string) =>
+			readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+		for (const file of [
+			'.env.example',
+			'.env.node.example',
+			'.env.rust.example',
+			'.env.vercel.example',
+			'.dev.vars.example'
+		]) {
+			const example = readExample(file);
+			expect(example.match(/^RUST_API_URL=.*$/gm), file).toEqual(['RUST_API_URL=']);
+			expect(example, file).not.toMatch(/^PUBLIC_RUST_API_URL=/m);
+		}
+		const worker = readExample('.env.cloudflare.example');
+		expect(worker).toMatch(/^#\s+RUST_API_URL: bindings\.secret\(\),?$/m);
+		expect(worker).not.toMatch(/^(?:PUBLIC_)?RUST_API_URL=/m);
+	});
+
 	test('positive fixture passes and only example files are read', () => {
 		const root = createFixture();
 		const result = envExamples.validateEnvExamples(root, { checkTrackable: false });
@@ -618,19 +637,19 @@ CLOUDFLARE_EMAIL_TOKEN=`
 	});
 
 	test('CLI returns 0 for positive fixture and 1 for gaps', () => {
-		const positive = createFixture();
-		const pass = spawnSync(process.execPath, [SCRIPT_PATH, '--root', positive], {
-			encoding: 'utf8'
-		});
+		// A checkout may also contain TMPDIR. Do not inherit its rules for nested .env files.
+		const root = createFixture();
+		const init = spawnSync('git', ['init', '-q', root], { encoding: 'utf8' });
+		expect(init.status, init.stderr).toBe(0);
+		writeFileSync(join(root, '.gitignore'), '!.env.example\n!.env.*.example\n!.dev.vars.example\n');
+		const run = () =>
+			spawnSync(process.execPath, [SCRIPT_PATH, '--root', root], { encoding: 'utf8' });
+		const pass = run();
 		expect(pass.status, pass.stderr).toBe(0);
 		expect(pass.stdout).toContain('Env example check: PASS');
 
-		const negative = createFixture((dir) => {
-			replaceInFile(dir, '.env.example', '\nRESEND_API_KEY=\n', '');
-		});
-		const fail = spawnSync(process.execPath, [SCRIPT_PATH, '--root', negative], {
-			encoding: 'utf8'
-		});
+		replaceInFile(root, '.env.example', '\nRESEND_API_KEY=\n', '');
+		const fail = run();
 		expect(fail.status).toBe(1);
 		expect(fail.stdout).toContain('Env example check: FAIL');
 		expect(fail.stdout).toContain('missing-declared-key');
