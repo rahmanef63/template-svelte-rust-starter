@@ -12,7 +12,7 @@ const env = {
 	AUTH_PROVIDER: 'workos',
 	AUTH_CLIENT_ID: 'client_test',
 	AUTH_CLIENT_SECRET: 'fixture',
-	AUTH_SESSION_SECRET: 'a'.repeat(43),
+	AUTH_SESSION_SECRET: Buffer.alloc(32, 11).toString('base64url'),
 	PUBLIC_SITE_URL: 'https://example.com'
 };
 it('binds AuthKit to the configured origin with state and PKCE', async () => {

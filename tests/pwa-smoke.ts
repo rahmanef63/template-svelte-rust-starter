@@ -628,7 +628,6 @@ async function checkOfflineRecovery(page: Page, origin: string, input: 'keyboard
 export async function runEnabledPwaSmoke(options: EnabledPwaSmokeOptions): Promise<string[]> {
 	const log = options.log ?? ((message: string) => console.log(message));
 	const passed: string[] = [];
-	const failures: string[] = [];
 	const origin = options.origin;
 	const expectedCacheA = `${PWA_CACHE_PREFIX}${options.buildA.version}`;
 	const expectedCacheB = `${PWA_CACHE_PREFIX}${options.buildB.version}`;
@@ -1029,6 +1028,14 @@ export async function runEnabledPwaSmoke(options: EnabledPwaSmokeOptions): Promi
 					'available',
 					'typing should not dismiss update toast'
 				);
+				// Reset an unrelated form while the update is waiting.
+				await tab2.evaluate(async () => {
+					const other = document.createElement('form');
+					document.body.append(other);
+					other.reset();
+					other.remove();
+					await new Promise((resolve) => setTimeout(resolve, 0));
+				});
 				const navBefore = tab2Navigations;
 				await tab2Reload.click();
 				try {
@@ -1065,8 +1072,7 @@ export async function runEnabledPwaSmoke(options: EnabledPwaSmokeOptions): Promi
 		);
 
 		const input = tab2.getByLabel('Workspace name');
-		let clearedInput = false;
-		try {
+		await step(log, passed, 'clearing input allows reload', async () => {
 			await input.fill('');
 			await tab2
 				.locator('[data-testid="pwa-update-toast"][data-state="available"]')
@@ -1076,29 +1082,7 @@ export async function runEnabledPwaSmoke(options: EnabledPwaSmokeOptions): Promi
 				true,
 				'Reload must be enabled after clearing the input'
 			);
-			clearedInput = true;
-		} catch (error) {
-			const diag = await diagnostics(tab2, tab2Errors);
-			failures.push(
-				`clearing the editable input to an empty value did not unlock Reload: ${error instanceof Error ? error.message : String(error)}\n  diagnostics: ${diag}\n  expected behavior: PWA controller clears dirty state when an editable input becomes empty (or on form reset); fix src/lib/pwa/controller.ts and its unit tests`
-			);
-			log('FAIL  clearing input allows reload (continuing via synthetic form reset recovery)');
-			await tab2.evaluate(() => {
-				document.dispatchEvent(new Event('reset', { bubbles: true }));
-			});
-			await tab2
-				.locator('[data-testid="pwa-update-toast"][data-state="available"]')
-				.waitFor({ state: 'visible', timeout: 5000 });
-			assert.equal(
-				await tab2Reload.isEnabled(),
-				true,
-				'Reload should be enabled after reset recovery'
-			);
-		}
-		if (clearedInput) {
-			passed.push('clearing input allows reload');
-			log('PASS  clearing input allows reload');
-		}
+		});
 
 		await step(
 			log,
@@ -1349,9 +1333,6 @@ export async function runEnabledPwaSmoke(options: EnabledPwaSmokeOptions): Promi
 	} finally {
 		await context.close().catch(() => undefined);
 		await browser.close().catch(() => undefined);
-	}
-	if (failures.length > 0) {
-		throw new Error(`PWA smoke failed ${failures.length} check(s):\n- ${failures.join('\n- ')}`);
 	}
 	return passed;
 }

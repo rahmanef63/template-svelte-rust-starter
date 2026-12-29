@@ -2,6 +2,7 @@
 import { version } from '$app/env';
 import { immutable } from '$app/manifest';
 import { self } from '$app/service-worker';
+import { loadAsset } from './service-worker/asset';
 import {
 	SW_APP_ID,
 	buildImmutableAssetIndex,
@@ -13,11 +14,9 @@ import {
 	isCacheableOfflineFallbackResponse,
 	offlineFallbackUrl,
 	planCacheCleanup,
-	shouldStoreAssetResponse,
 	updateActivatedReply,
 	type PolicyRequest,
 	type PolicyResponse,
-	type RequestClassification,
 	type UpdateActivatedReply
 } from './service-worker/policy';
 
@@ -123,21 +122,6 @@ async function handleNavigation(request: Request): Promise<Response> {
 	}
 }
 
-async function handleAsset(
-	request: Request,
-	classification: Extract<RequestClassification, { action: 'asset' }>
-): Promise<Response> {
-	const cached = await matchInAppCaches(classification.url);
-	if (cached) return cached;
-
-	const response = await fetch(request);
-	if (shouldStoreAssetResponse(classification, toPolicyResponse(response), { origin: ORIGIN })) {
-		const cache = await caches.open(CURRENT_CACHE);
-		await cache.put(classification.url, response.clone());
-	}
-	return response;
-}
-
 async function replyToUpdate(
 	event: ExtendableMessageEvent,
 	reply: UpdateActivatedReply
@@ -181,7 +165,7 @@ self.addEventListener('fetch', (event: FetchEvent) => {
 		return;
 	}
 	if (decision.action === 'asset') {
-		event.respondWith(handleAsset(event.request, decision));
+		event.respondWith(loadAsset(event.request, decision, matchInAppCaches, CURRENT_CACHE, ORIGIN));
 	}
 });
 

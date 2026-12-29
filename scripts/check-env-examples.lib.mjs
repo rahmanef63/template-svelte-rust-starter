@@ -965,7 +965,7 @@ export function validateEnvExamples(root, options = {}) {
 						line
 					)
 				);
-			} else if (looksLikeCredential(key) && !isSyntheticExample(value)) {
+			} else if (looksLikeCredential(key)) {
 				errors.push({
 					code: 'unclassified-credential',
 					file: parsed.file,
@@ -994,7 +994,7 @@ export function validateEnvExamples(root, options = {}) {
 					file: parsed.file,
 					line,
 					key,
-					message: `${key} must default to false or empty in examples (found "${value}")`
+					message: `${key} must default to false or empty in examples`
 				});
 			}
 			const allowedValues = ENUM_VALUES[key];
@@ -1004,7 +1004,7 @@ export function validateEnvExamples(root, options = {}) {
 					file: parsed.file,
 					line,
 					key,
-					message: `${key} must be empty or one of ${allowedValues.join(', ')} (found "${value}")`
+					message: `${key} must be empty or one of ${allowedValues.join(', ')}`
 				});
 			}
 			if (key === 'PUBLIC_PERF_VITALS_SAMPLE_RATE' && value !== '') {

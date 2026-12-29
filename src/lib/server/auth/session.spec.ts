@@ -184,3 +184,11 @@ test('expired sessions never yield a Convex auth snapshot', async () => {
 	expect(await getConvexAuthSnapshot(current)).toBeNull();
 	expect(await getConvexAuthSnapshot(current, { forceRefreshToken: true })).toBeNull();
 });
+
+test('rejects the all-zero placeholder and noncanonical base64url session keys', () => {
+	for (const secret of ['A'.repeat(43), 'a'.repeat(43)]) {
+		expect(() =>
+			resolveAuthConfig({ ...privateEnv, ...publicEnv, AUTH_SESSION_SECRET: secret })
+		).toThrow('AUTH_SESSION_SECRET');
+	}
+});

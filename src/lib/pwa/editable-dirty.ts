@@ -160,11 +160,6 @@ export class EditableDirtyTracker {
 		this.applyTarget(target);
 	}
 
-	reset(): void {
-		this.dirtyTargets.clear();
-		this.composingTargets.clear();
-	}
-
 	setDirty(dirty: boolean): boolean {
 		if (!dirty) {
 			this.dirtyTargets.clear();

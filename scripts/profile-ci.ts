@@ -4,6 +4,8 @@ const CHECKOUT = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 const SETUP_NODE = 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0';
 const SETUP_BUN = 'oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0';
 
+const INSTALL_AUDIT = 'taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5';
+
 const profiles: readonly string[] = ['site', 'data', 'rust', 'demo'];
 
 export function profileCi(profile: 'site' | 'data' | 'rust' | 'demo'): string {
@@ -40,22 +42,35 @@ export function profileCi(profile: 'site' | 'data' | 'rust' | 'demo'): string {
 		`      - uses: ${SETUP_BUN}`,
 		'        with:',
 		'          bun-version-file: package.json',
-		'      - run: bun install --frozen-lockfile'
+		'      - run: bun install --frozen-lockfile',
+		'      - run: bun audit'
 	];
 	if (hasBackend) {
 		lines.push(
+			`      - uses: ${INSTALL_AUDIT}`,
+			'        with:',
+			'          tool: cargo-audit@0.23.0',
+			'      - run: cargo audit --file backend/Cargo.lock',
 			'      - run: cargo fmt --check --manifest-path backend/Cargo.toml',
 			'      - run: cargo clippy --locked --manifest-path backend/Cargo.toml --all-targets -- -D warnings',
 			'      - run: bun run test:api'
 		);
 	}
-	lines.push('      - run: bun run verify');
+	lines.push(
+		'      - run: bun run verify',
+		'      - run: bun run build',
+		'        env:',
+		'          DEPLOY_TARGET: cloudflare',
+		"          CLOUDFLARE_VITE_FORCE_LOCAL: 'true'",
+		"          CF_SEND_TELEMETRY: 'false'"
+	);
 	if (profile === 'demo') {
 		lines.push(
 			'      # Demo only: downloading three Playwright browsers and OS dependencies costs several minutes and a large download per run.',
 			'      - run: bunx playwright install --with-deps chromium firefox webkit',
 			'      - run: bun run test:e2e',
-			'      - run: bun run test:dev'
+			'      - run: bun run test:dev',
+			'      - run: bun run test:pwa'
 		);
 	} else {
 		lines.push('      - run: bun run test:smoke');

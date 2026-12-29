@@ -1,3 +1,4 @@
+import { postJson } from './http';
 import { afterEach, expect, test, vi } from 'vitest';
 import { resolveIntegration } from './config';
 import { sendEmail } from './email';
@@ -225,4 +226,20 @@ test('provider failures never return fake success or echo response secrets', asy
 	await expect(sendEmail(emailEnv, email)).rejects.toThrow('Resend request failed (HTTP 429)');
 	await expect(sendEmail(emailEnv, email)).rejects.toThrow('Resend message ID');
 	await expect(sendEmail(emailEnv, email)).rejects.toThrow('outcome may be unknown');
+});
+
+test('provider replies are bounded and HTTP errors release their bodies without retry', async () => {
+	const oversized = JSON.stringify({ value: 'a'.repeat(65536) });
+	const cancelled = vi.fn();
+	const failure = new Response(new ReadableStream({ cancel: cancelled }), { status: 503 });
+	const fetcher = vi
+		.fn()
+		.mockResolvedValueOnce(new Response(oversized, { headers: { 'content-length': '10' } }))
+		.mockResolvedValueOnce(failure);
+	vi.stubGlobal('fetch', fetcher);
+	const send = () => postJson('Fixture', 'https://provider.example', {}, '{}');
+	await expect(send()).rejects.toThrow('Invalid Fixture JSON response');
+	await expect(send()).rejects.toThrow('HTTP 503');
+	expect(cancelled).toHaveBeenCalledOnce();
+	expect(fetcher).toHaveBeenCalledTimes(2);
 });

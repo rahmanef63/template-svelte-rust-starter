@@ -280,6 +280,8 @@ function testGeneratorFixture() {
 	);
 
 	for (const modulePath of [
+		'scripts/generator-inputs.mjs',
+		'scripts/git-blobs.mjs',
 		'scripts/example-envs.mjs',
 		'scripts/profile-templates.ts',
 		'scripts/profile-ci.ts',
@@ -538,6 +540,34 @@ async function testDataRuntime(directory) {
 		await malformed.close();
 	}
 
+	let followed = false;
+	for (const mode of ['redirect', 'oversized', 'long-label']) {
+		const invalid = await startHttp((request, response) => {
+			request.resume();
+			if (request.url === '/next') followed = true;
+			if (mode === 'redirect' && request.url !== '/next') {
+				response.writeHead(307, { Location: '/next' });
+				response.end();
+				return;
+			}
+			response.writeHead(200, { 'content-type': 'application/json' });
+			response.write('{"status":"success","value":{"ok":true,"stack":"SHOULD_NOT_RENDER');
+			response.end(
+				(mode === 'long-label' ? 'x'.repeat(257) : '') +
+					'","padding":"' +
+					(mode === 'oversized' ? 'x'.repeat(16384) : '') +
+					'"}}'
+			);
+		});
+		try {
+			await withDataServer(directory, invalid.origin, async (origin) => {
+				await assertDataPage(origin, 'Data service temporarily unavailable', ['SHOULD_NOT_RENDER']);
+			});
+		} finally {
+			await invalid.close();
+		}
+	}
+	assert.equal(followed, false, 'a status redirect must not be followed');
 	let aborted = false;
 	const hanging = await startHttp((request, response) => {
 		request.resume();
@@ -617,8 +647,8 @@ try {
 		const worker = readFileSync(join(first, 'cloudflare.config.ts'), 'utf8');
 		assert.equal(
 			worker.includes('fetch_redirect_error'),
-			profileCapabilities[profile].rust,
-			`${profile} Worker must support the Rust client's redirect policy when installed`
+			profileCapabilities[profile].rust || profileCapabilities[profile].convex,
+			`${profile} Worker must support the installed client's redirect policy`
 		);
 		const generatedWorkflow = readFileSync(join(first, '.github/workflows/ci.yml'), 'utf8');
 		assert.match(generatedWorkflow, /^name: CI$/m);
@@ -696,7 +726,10 @@ try {
 				'bun run test:api',
 				'bun run verify',
 				'bun run test:e2e',
-				'bun run test:dev'
+				'bun run test:dev',
+				'bun run test:pwa',
+				'bun audit',
+				'cargo audit --file backend/Cargo.lock'
 			])
 				assert.ok(workflowRunCommands.includes(command), `demo workflow missed ${command}`);
 			assert.ok(!workflowRunCommands.includes('bun run test:smoke'));
@@ -759,13 +792,22 @@ try {
 				profile === 'rust'
 					? [
 							'bun install --frozen-lockfile',
+							'bun audit',
+							'cargo audit --file backend/Cargo.lock',
 							'cargo fmt --check --manifest-path backend/Cargo.toml',
 							'cargo clippy --locked --manifest-path backend/Cargo.toml --all-targets -- -D warnings',
 							'bun run test:api',
 							'bun run verify',
+							'bun run build',
 							'bun run test:smoke'
 						]
-					: ['bun install --frozen-lockfile', 'bun run verify', 'bun run test:smoke'];
+					: [
+							'bun install --frozen-lockfile',
+							'bun audit',
+							'bun run verify',
+							'bun run build',
+							'bun run test:smoke'
+						];
 			assert.deepEqual(workflowRunCommands, expectedWorkflowCommands);
 			assert.match(
 				readFileSync(join(first, 'src/lib/config/public-pages.ts'), 'utf8'),
@@ -783,9 +825,21 @@ try {
 			readFileSync(join(first, 'bun.lock')).equals(beforeInstall),
 			`${profile} changed the frozen lockfile`
 		);
+		console.log(`Checking ${profile} Workers build at ${source}`);
+		run('audit');
+		execFileSync('bun', ['run', 'build'], {
+			cwd: first,
+			stdio: 'inherit',
+			env: {
+				...process.env,
+				DEPLOY_TARGET: 'cloudflare',
+				CLOUDFLARE_VITE_FORCE_LOCAL: 'true',
+				CF_SEND_TELEMETRY: 'false'
+			}
+		});
+		if (profileCapabilities[profile].rust) run('run', 'test:api');
 		if (profile === 'demo') {
-			run('run', 'check');
-			run('run', 'build');
+			run('run', 'verify');
 			const nodeBuildEnv = { ...process.env, DEPLOY_TARGET: 'node' };
 			execFileSync('bun', ['run', 'build'], { cwd: first, stdio: 'inherit', env: nodeBuildEnv });
 			execFileSync('node', ['scripts/smoke-node.mjs'], { cwd: first, stdio: 'inherit' });

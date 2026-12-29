@@ -4,7 +4,7 @@ use tokio::net::TcpListener;
 
 mod api;
 
-#[tokio::main]
+#[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn Error>> {
     let bind: SocketAddr = env::var("RUST_BIND")
         .unwrap_or_else(|_| "127.0.0.1:8788".into())

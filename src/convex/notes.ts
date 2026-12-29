@@ -11,7 +11,17 @@ const MAX_NOTES = 100;
 
 async function owner(ctx: QueryCtx | MutationCtx) {
 	const identity = await ctx.auth.getUserIdentity();
-	if (!identity) throw new ConvexError('Sign in to use private notes.');
+	// Convex verifies the configured issuer. WorkOS apps in one environment
+	// can share that issuer, so also bind the signed client_id to the default app.
+	const issuer = identity?.issuer;
+	if (!identity || !issuer) throw new ConvexError('Sign in to use private notes.');
+	if (issuer !== 'https://accounts.google.com') {
+		const clientId = /^https:\/\/api\.workos\.com\/user_management\/(client_[a-zA-Z0-9]+)$/.exec(
+			issuer
+		)?.[1];
+		if (!clientId || identity.client_id !== clientId)
+			throw new ConvexError('Sign in to use private notes.');
+	}
 	return identity.tokenIdentifier;
 }
 

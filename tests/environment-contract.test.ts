@@ -98,7 +98,7 @@ AUTH_CLIENT_SECRET=
 
 # Session cookie encryption key; 32 random bytes base64url (43 characters) per environment scope.
 # https://nodejs.org/api/crypto.html#cryptorandombytessize-callback
-# Example AUTH_SESSION_SECRET=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+# Example AUTH_SESSION_SECRET=EXAMPLE_ONLY_NOT_A_VALID_SESSION_SECRET
 AUTH_SESSION_SECRET=
 
 # Merchant ID prefix BRN-; copy from https://dashboard.doku.com/bo/login for sandbox scope.
@@ -288,6 +288,29 @@ describe('environment example contract', () => {
 		expect(result.files).not.toContain('.env.local');
 		expect(result.files).not.toContain('.dev.vars');
 		expect(envExamples.discoverExampleFiles(root)).toEqual(result.files);
+	});
+
+	test('requires rules even for empty new credentials and never echoes invalid values', () => {
+		const sentinel = 'invalid-value-must-not-appear';
+		const root = createFixture((dir) => {
+			replaceInFile(
+				dir,
+				'src/env.ts',
+				'AUTH_SESSION_SECRET: { schema }',
+				'NEW_SECRET: { schema }, AUTH_SESSION_SECRET: { schema }'
+			);
+			replaceInFile(
+				dir,
+				'.env.example',
+				'\nAUTH_ENABLED=false\nAUTH_PROVIDER=google',
+				'\nNEW_SECRET=\nAUTH_ENABLED=' + sentinel + '\nAUTH_PROVIDER=' + sentinel
+			);
+		});
+		const result = envExamples.validateEnvExamples(root, { checkTrackable: false });
+		expect(hasError(result, 'unclassified-credential', 'NEW_SECRET')).toBe(true);
+		for (const key of ['AUTH_ENABLED', 'AUTH_PROVIDER'])
+			expect(result.errors.some((e) => e.key === key)).toBe(true);
+		expect(JSON.stringify(result.errors)).not.toContain(sentinel);
 	});
 
 	test('missing declared key fails', () => {
