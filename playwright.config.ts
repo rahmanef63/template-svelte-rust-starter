@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const chromium = process.env.PLAYWRIGHT_CHROME_PATH
+	? { executablePath: process.env.PLAYWRIGHT_CHROME_PATH }
+	: undefined;
 const port = 4197;
 const baseURL = `http://127.0.0.1:${port}`;
 export const devServerCommand = `bun run dev -- --host 127.0.0.1 --port ${port} --strictPort`;
@@ -30,16 +33,27 @@ export default defineConfig({
 	use: {
 		baseURL,
 		trace: 'retain-on-failure',
-		screenshot: 'only-on-failure',
-		launchOptions: process.env.PLAYWRIGHT_CHROME_PATH
-			? { executablePath: process.env.PLAYWRIGHT_CHROME_PATH }
-			: undefined
+		screenshot: 'only-on-failure'
 	},
 	projects: [
-		{ name: 'narrow-mobile', use: { ...devices['iPhone SE'], browserName: 'chromium' } },
-		{ name: 'mobile', use: { ...devices['iPhone 13'], browserName: 'chromium' } },
-		{ name: 'desktop', use: { ...devices['Desktop Chrome'] } },
-		{ name: 'webkit', use: { ...devices['Desktop Safari'] } },
+		{
+			name: 'narrow-mobile',
+			use: { ...devices['iPhone SE'], browserName: 'chromium', launchOptions: chromium }
+		},
+		{
+			name: 'mobile',
+			use: { ...devices['iPhone 13'], browserName: 'chromium', launchOptions: chromium }
+		},
+		{ name: 'desktop', use: { ...devices['Desktop Chrome'], launchOptions: chromium } },
+		{
+			name: 'webkit',
+			use: {
+				...devices['Desktop Safari'],
+				launchOptions: process.env.PLAYWRIGHT_WEBKIT_PATH
+					? { executablePath: process.env.PLAYWRIGHT_WEBKIT_PATH }
+					: undefined
+			}
+		},
 		{ name: 'firefox', use: { ...devices['Desktop Firefox'] } }
 	]
 });

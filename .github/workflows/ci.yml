@@ -84,7 +84,7 @@ jobs:
       - run: bun run test:pwa
       - name: Download visual baseline artifacts
         id: visual-artifacts
-        continue-on-error: true
+        if: needs.visual.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: visual-ci
@@ -251,9 +251,10 @@ jobs:
         env:
           DEPLOY_TARGET: cloudflare
           CLOUDFLARE_VITE_FORCE_LOCAL: 'true'
+          CF_SEND_TELEMETRY: 'false'
   profiles:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
