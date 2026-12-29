@@ -61,6 +61,7 @@ export const PLATFORM_ALLOWLIST = Object.freeze(
 		'CLOUDFLARE_VITE_FORCE_LOCAL',
 		'CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV',
 		'WRANGLER_SEND_METRICS',
+		'CF_SEND_TELEMETRY',
 		// CI, GitHub Actions and runner environment
 		'CI',
 		'GITHUB_ACTIONS',

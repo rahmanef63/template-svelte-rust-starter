@@ -9,7 +9,7 @@ application. Detailed implementation guidance lives in [architecture](docs/archi
 - One SvelteKit app uses Svelte 5 Runes and Bun. `bun.lock` locks JavaScript packages and `backend/Cargo.lock` locks Rust crates.
 - Convex is the only application database, and its frontend connection is optional. A clean clone
   starts without credentials. Status metadata is public; notes require backend ownership checks.
-- The Rust/Axum service is stateless and optional at startup. SvelteKit reaches it through a private runtime origin.
+- The Rust/Axum service is stateless and optional at startup. SvelteKit reaches it through a private runtime origin. The small asynchronous health service uses a single Tokio runtime thread. Bound decoded upstream bytes before parsing with `src/lib/server/bounded-response.ts`.
 - Feature UI lives in root `slices/<slug>/`; cross-slice imports use `#features/<slug>`
   barrels. Routes are thin framework adapters; the existing app page family uses one registry.
 - Product identity is configured in `src/lib/config/app.ts` and normalized by
@@ -24,7 +24,7 @@ application. Detailed implementation guidance lives in [architecture](docs/archi
 - The service worker (`src/service-worker.ts`) is opt-in through `src/lib/pwa/` and
   `PUBLIC_PWA_ENABLED=true`; automatic SvelteKit registration is disabled. Only immutable
   build assets and the neutral offline fallback may be cached; HTML, API/auth/MCP/data,
-  cross-origin and mutation responses are never stored. Updates require an explicit
+  cross-origin and mutation responses are never stored. Online immutable assets survive runtime cache failures. Resetting a form must preserve other pending work. Updates require an explicit
   `ACTIVATE_UPDATE` message and reload.
 - Security headers and CSP are centralized in `src/lib/server/security-headers.ts` and
   `src/hooks.server.ts` (report-only default, strict script-src, no local HSTS). Request
@@ -38,7 +38,7 @@ application. Detailed implementation guidance lives in [architecture](docs/archi
 - Workspace and settings examples are local UI state. They provide no identity, ownership
   or tenancy guarantee. Authenticated Google (OIDC or Better Auth) or WorkOS identities own
   private notes through `identity.tokenIdentifier`; `src/convex/notes.ts` stores and checks
-  that owner value. Payment/email lifecycle acceptance
+  that owner value. WorkOS also requires the signed client ID for the configured default app. Payment/email lifecycle acceptance
   remains product work; provider credentials and product deployment need tenant-specific setup.
 - Shared storage is an optional server-only adapter (`src/lib/server/shared-store/`,
   `SHARED_STORE_URL`/`SHARED_STORE_TOKEN`/`SHARED_STORE_PREFIX`) for atomic quota and MCP

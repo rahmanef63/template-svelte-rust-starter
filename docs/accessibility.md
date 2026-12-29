@@ -162,6 +162,10 @@ Equivalent environment variables: `VISUAL_BASE_URL` (falls back to
 (default `test-results/visual-baseline`), `VISUAL_ARTIFACT_DIR` (default
 `test-results/visual-check`), `VISUAL_MAX_DIFF_RATIO` (default `0.001`, i.e. 0.1% of
 pixels) and `VISUAL_COLOR_THRESHOLD` (per-channel 0-255 tolerance, default `8`).
+For the cross-browser suite, `PLAYWRIGHT_CHROME_PATH` applies only to Chromium
+projects. Use `PLAYWRIGHT_WEBKIT_PATH` only for a matching trusted WebKit executable.
+Firefox uses its pinned Playwright browser. Leave overrides unset on standard hosts.
+
 `PLAYWRIGHT_BROWSERS_PATH` is honored by Playwright, and `PLAYWRIGHT_CHROME_PATH` is
 passed as Chromium's `executablePath`, matching `playwright.config.ts`.
 `--screens <comma-separated names>` limits a capture to listed harness screens; it is
@@ -271,10 +275,8 @@ node scripts/visual-ci.mjs compare --base <base-sha> --head <head-sha> \
   base SHA, viewport, screen and exact `afterSha256` (and `diffSha256` if provided) of
   the reviewed PNG; a removed-screen approval must use `kind:"removed"`, base SHA and
   screen name. Approvals are narrow, hash-pinned and reviewed; wrong base/hash or
-  unlisted changes fail. The checked-in `.github/visual-approvals.json` records the 15
-  reviewed per-image mismatches for the current main baseline `8398505` (each entry
-  pins its exact base SHA, viewport, screen, after hash and diff hash when a diff
-  exists); it never approves new pixels, another base, or a rebaseline. CI passes it
+  unlisted changes fail. The upstream `.github/visual-approvals.json` records only
+  the exact historical images and base revisions listed there. CI passes it
   via `--approvals`; `pull_request` resolves `base.sha`/`head.sha` and `push` resolves
   `before`/`after` (falling back to `sha`), so approvals apply only to the exact matched
   images. Example:

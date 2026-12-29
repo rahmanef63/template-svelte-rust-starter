@@ -33,11 +33,23 @@ Keep secrets in each runtime's environment. Composio, SI-Coder and MSO are optio
 
 Rust runs as a separate optional service. Configure its private `RUST_API_URL` on each frontend runtime. See [Rust deployment](deployment.md#rust-service).
 
+## Validate an example without credentials
+
+- **Site** starts at `/` with indexing off. Before publishing, set a canonical HTTPS origin, register public pages, verify the rendered heading, useful answer text, accurate source links and structured data. Check canonical tags, sitemap and robots together. Search crawler and training settings are separate. No indexing or answer placement is guaranteed.
+- **Data** shows a disconnected state without `PUBLIC_CONVEX_URL`. The generated status query is read-only. The fixture checks success, malformed replies, redirects, size limits and cancellation using loopback. Keep private notes gated by the [auth contract](auth.md).
+- **Rust** runs `bun run dev:api` separately. Set `RUST_API_URL=http://127.0.0.1:8788` locally and request `/api/backend/health`. Leave it empty to test the disconnected response.
+- **Demo** includes the full application. Visit `/guide` and `/apps/dashboard`, then run `bun run test:pwa` with Chromium installed. Historical screenshot hashes live only in the demo test fixture and cannot approve a product rollout.
+
+Every generated workflow runs a frozen install, Bun audit, verification and a local
+Workers build. Rust and demo add locked Rust checks and RustSec. Demo runs browser
+and offline suites. Reduced profiles run Node smoke. No deploy step or provider
+credentials are needed. See [Worker limits and rollback](deployment.md#worker-limits-and-rollback).
+
 ## Generate a clean project
 
 Use `bun run scaffold site my-app ../my-app` to preview the file additions from committed HEAD. Append `--write` once the preview matches the brief. The destination must be new and is written once; existing paths are rejected and left untouched. Run from the repository root. The generator reads Git objects and never copies local environment files.
 
-The generator runs `scripts/scaffold.ts`, `scripts/example-envs.mjs`, `scripts/project-blueprint.ts`, `scripts/profile-ci.ts`, `scripts/profile-templates.ts` and `scripts/profile-smoke.mjs` from the working tree, so all inputs must match the resolved `HEAD` commit. Preview and write reject staged or unstaged changes to those generator inputs with a remediation message before creating the destination; unrelated changes and untracked files are allowed. Commit or restore generator changes before generating so `starter-origin.json` (`source`, `starterVersion`, `generator`, `profile`, `slug`, `installed`, `lastMigration`) describes the exact output. Private environment files or directories and variants (`.env*` and `.dev.vars*` except the exact root paths in [the example list](../scripts/example-envs.mjs)), and `.mso` or `.agent` state directories are excluded at any path depth before any profile selection reads files, including reduced `data` and `rust` profiles. Demo profiles keep all platform example files; reduced profiles receive a generated profile-sized `.env.example` matching their generated `src/env.ts` instead of demo-only platform examples.
+The generator runs `scripts/scaffold.ts`, `scripts/generator-inputs.mjs`, `scripts/git-blobs.mjs`, `scripts/example-envs.mjs`, `scripts/project-blueprint.ts`, `scripts/profile-ci.ts`, `scripts/profile-templates.ts` and `scripts/profile-smoke.mjs` from the working tree, so all inputs must match the resolved `HEAD` commit. Preview and write reject staged or unstaged changes to those generator inputs with a remediation message before creating the destination; unrelated changes and untracked files are allowed. Commit or restore generator changes before generating so `starter-origin.json` (`source`, `starterVersion`, `generator`, `profile`, `slug`, `installed`, `lastMigration`) describes the exact output. Private environment files or directories and variants (`.env*` and `.dev.vars*` except the exact root paths in [the example list](../scripts/example-envs.mjs)), and `.mso` or `.agent` state directories are excluded at any path depth before any profile selection reads files, including reduced `data` and `rust` profiles. Demo profiles keep all platform example files; reduced profiles receive a generated profile-sized `.env.example` matching their generated `src/env.ts` instead of demo-only platform examples.
 
 | Profile | Installed                            | Local behavior                                                                                                                                        |
 | ------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |

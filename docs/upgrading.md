@@ -79,6 +79,13 @@ without importing them or running generator side effects:
   `bun.lockb` for every profile, `Cargo.lock` when Rust paths are in scope, and
   `package-lock.json`, `pnpm-lock.yaml` or `yarn.lock` when present.
 
+When generator inputs change, the inspection warns even if there are zero
+patchable paths. Generate the same profile and slug into two new sibling directories
+from trusted source and target checkouts. Compare the outputs, especially workflows,
+environment examples and guides. Reduced server hooks and the data page loader
+are generated overlays. Port reviewed edits manually. Keep the previous generated
+snapshot and product commit for rollback.
+
 ## Classification
 
 Each changed relevant upstream path receives exactly one classification. Precedence is
