@@ -131,8 +131,8 @@
 		"zod": "4.6.7"
 	},
 	"overrides": {
-		"tar": "^8.1.10",
-		"minimatch": "11.0.18"
+		"tar": "^8.2.2",
+		"minimatch": "11.0.25"
 	},
 	"imports": {
 		"#lib/*": "./src/lib/*",
