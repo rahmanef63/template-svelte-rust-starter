@@ -132,6 +132,12 @@ function createFixtureRepo() {
 		mkdirSync(dirname(target), { recursive: true });
 		writeFileSync(target, 'SYNTHETIC_ONLY=1\n');
 	}
+	// A committed demo can itself run the release rehearsal with its own Worker name.
+	const config = join(directory, 'cloudflare.config.ts');
+	writeFileSync(
+		config,
+		readFileSync(config, 'utf8').replace(/name: '[a-z0-9-]+'/, "name: 'parent-demo'")
+	);
 	git(directory, 'init', '--quiet');
 	git(directory, 'add', '-A');
 	git(directory, 'add', '-f', '--', ...syntheticPrivate);
@@ -183,6 +189,7 @@ function testGeneratorFixture() {
 	const demoWrite = previewPaths(runScaffold(fixture, 'demo', 'fixture', demoWriteDir, '--write'));
 	assert.deepEqual(demoWrite, demoPreview);
 	assert.deepEqual(listFiles(demoWriteDir), demoWrite);
+	assert.match(readFileSync(join(demoWriteDir, 'cloudflare.config.ts'), 'utf8'), /name: 'fixture'/);
 	for (const path of syntheticPrivate)
 		assert(!existsSync(join(demoWriteDir, path)), `demo wrote ${path}`);
 

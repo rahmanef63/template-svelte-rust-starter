@@ -272,10 +272,18 @@ export async function load() {
 		].join('\n')
 	);
 }
+function demoWorkerConfig(config: string, name: string) {
+	// Only transform the template's literal Worker name. Never silently reuse the
+	// source app's deployment target if its configuration has been customized.
+	const field = /^([ \t]*worker:\s*\{\s*name:\s*)(['"])[a-z0-9-]+\2(?=\s*,)/gm;
+	if (config.match(field)?.length !== 1)
+		throw new Error('Expected one literal worker.name in cloudflare.config.ts');
+	return config.replace(field, (_, prefix: string) => `${prefix}'${name}'`);
+}
 files.set(
 	'cloudflare.config.ts',
 	demo
-		? String(files.get('cloudflare.config.ts')).replace('svelte-rust-starter', slug)
+		? demoWorkerConfig(String(files.get('cloudflare.config.ts')), slug)
 		: "import { defineConfig } from 'cf/config';\nexport default defineConfig({worker:{name:" +
 				JSON.stringify(slug) +
 				",compatibilityDate:'2026-12-01',compatibilityFlags:['nodejs_compat'" +
