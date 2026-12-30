@@ -564,10 +564,70 @@ function readRegistrationState(page: Page): Promise<{
 	});
 }
 
+async function checkOfflineRecovery(page: Page, origin: string, input: 'keyboard' | 'touch') {
+	const target = origin + '/apps/settings';
+	const context = page.context();
+	await page.goto(origin, { waitUntil: 'load', timeout: 20000 });
+	await page.locator('#starter-title').waitFor({ state: 'visible', timeout: 15000 });
+	await ensureOwnServiceWorker(page, origin, { allowReload: input === 'touch' });
+
+	async function checkFallback() {
+		await page
+			.getByRole('heading', { level: 1, name: 'You are offline', exact: true })
+			.waitFor({ state: 'visible', timeout: 10000 });
+		assert.equal(page.url(), target, 'offline navigation must keep the requested URL');
+		assert.equal(await page.locator('meta[name="robots"]').getAttribute('content'), 'noindex');
+		assert.equal(await page.locator('#starter-title, #workspace-name').count(), 0);
+		assert.equal(
+			await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+			false,
+			'offline fallback should fit the viewport'
+		);
+	}
+
+	await context.setOffline(true);
+	try {
+		const response = await page.goto(target, { waitUntil: 'load', timeout: 15000 });
+		assert.ok(response?.fromServiceWorker(), 'offline navigation must come from the worker');
+		await checkFallback();
+
+		const retry = page.getByRole('button', { name: 'Try again', exact: true });
+		if (input === 'keyboard') {
+			await page.keyboard.press('Tab');
+			assert.ok(
+				await retry.evaluate((button) => button === document.activeElement),
+				'Tab must reach Try again'
+			);
+		}
+		// Wait for the new document to commit before checking the heading or restoring connectivity.
+		const [reloaded] = await Promise.all([
+			page.waitForResponse(
+				(response) =>
+					response.url() === target &&
+					response.request().isNavigationRequest() &&
+					response.fromServiceWorker(),
+				{ timeout: 10000 }
+			),
+			page.waitForEvent('framenavigated', {
+				predicate: (frame) => frame === page.mainFrame() && frame.url() === target,
+				timeout: 10000
+			}),
+			input === 'touch' ? retry.tap({ timeout: 10000 }) : page.keyboard.press('Enter')
+		]);
+		assert.equal(reloaded.status(), 200);
+		await page.waitForLoadState('load');
+		await checkFallback();
+	} finally {
+		await context.setOffline(false);
+	}
+	// Only the online listener may navigate here. A test-driven goto would hide a broken recovery.
+	await page.locator('#workspace-name').waitFor({ state: 'visible', timeout: 15000 });
+	assert.equal(page.url(), target);
+}
+
 export async function runEnabledPwaSmoke(options: EnabledPwaSmokeOptions): Promise<string[]> {
 	const log = options.log ?? ((message: string) => console.log(message));
 	const passed: string[] = [];
-	const failures: string[] = [];
 	const origin = options.origin;
 	const expectedCacheA = `${PWA_CACHE_PREFIX}${options.buildA.version}`;
 	const expectedCacheB = `${PWA_CACHE_PREFIX}${options.buildB.version}`;
@@ -703,49 +763,33 @@ export async function runEnabledPwaSmoke(options: EnabledPwaSmokeOptions): Promi
 			}
 		);
 
+		await step(log, passed, 'offline keyboard retry and automatic online recovery', () =>
+			checkOfflineRecovery(page, origin, 'keyboard')
+		);
 		await step(
 			log,
 			passed,
-			'offline navigation serves neutral /offline.html and online recovery restores app content',
+			'mobile offline touch retry and automatic online recovery',
 			async () => {
-				await page.goto(`${origin}/`, { waitUntil: 'load', timeout: 20000 });
-				await page.locator('#starter-title').waitFor({ state: 'visible', timeout: 15000 });
-				await ensureOwnServiceWorker(page, origin, { allowReload: false });
-				await context.setOffline(true);
+				const mobile = await browser.newContext({
+					serviceWorkers: 'allow',
+					viewport: { width: 390, height: 844 },
+					isMobile: true,
+					hasTouch: true
+				});
 				try {
-					await page
-						.goto(`${origin}/apps/settings`, { waitUntil: 'load', timeout: 15000 })
-						.catch((error: unknown) => {
-							const message = error instanceof Error ? error.message : String(error);
-							if (!/ERR_INTERNET_DISCONNECTED|net::ERR/.test(message)) throw error;
-						});
-					await page
-						.locator('h1')
-						.filter({ hasText: 'You are offline' })
-						.waitFor({ state: 'visible', timeout: 10000 });
-					assert.equal(
-						new URL(page.url()).pathname,
-						'/apps/settings',
-						'offline navigation should keep the requested URL'
+					const phone = await mobile.newPage();
+					await checkOfflineRecovery(phone, origin, 'touch');
+					assertCachePolicy(
+						await readCacheReport(phone),
+						expectedCacheA,
+						origin,
+						'mobile recovery'
 					);
-					const offline = await page.evaluate(() => ({
-						heading: document.querySelector('h1')?.textContent?.trim() ?? '',
-						robots: document.querySelector('meta[name="robots"]')?.getAttribute('content') ?? null,
-						hasApp: Boolean(document.querySelector('#starter-title, #workspace-name'))
-					}));
-					assert.equal(offline.heading, 'You are offline');
-					assert.equal(offline.robots, 'noindex');
-					assert.equal(offline.hasApp, false);
+					await assertStoragePolicy(phone, mobile, 'mobile recovery');
 				} finally {
-					await context.setOffline(false);
+					await mobile.close();
 				}
-				try {
-					await page.locator('#workspace-name').waitFor({ state: 'visible', timeout: 8000 });
-				} catch {
-					await page.goto(`${origin}/apps/settings`, { waitUntil: 'load', timeout: 15000 });
-					await page.locator('#workspace-name').waitFor({ state: 'visible', timeout: 15000 });
-				}
-				assert.equal(new URL(page.url()).pathname, '/apps/settings');
 			}
 		);
 
@@ -984,6 +1028,14 @@ export async function runEnabledPwaSmoke(options: EnabledPwaSmokeOptions): Promi
 					'available',
 					'typing should not dismiss update toast'
 				);
+				// Reset an unrelated form while the update is waiting.
+				await tab2.evaluate(async () => {
+					const other = document.createElement('form');
+					document.body.append(other);
+					other.reset();
+					other.remove();
+					await new Promise((resolve) => setTimeout(resolve, 0));
+				});
 				const navBefore = tab2Navigations;
 				await tab2Reload.click();
 				try {
@@ -1020,8 +1072,7 @@ export async function runEnabledPwaSmoke(options: EnabledPwaSmokeOptions): Promi
 		);
 
 		const input = tab2.getByLabel('Workspace name');
-		let clearedInput = false;
-		try {
+		await step(log, passed, 'clearing input allows reload', async () => {
 			await input.fill('');
 			await tab2
 				.locator('[data-testid="pwa-update-toast"][data-state="available"]')
@@ -1031,29 +1082,7 @@ export async function runEnabledPwaSmoke(options: EnabledPwaSmokeOptions): Promi
 				true,
 				'Reload must be enabled after clearing the input'
 			);
-			clearedInput = true;
-		} catch (error) {
-			const diag = await diagnostics(tab2, tab2Errors);
-			failures.push(
-				`clearing the editable input to an empty value did not unlock Reload: ${error instanceof Error ? error.message : String(error)}\n  diagnostics: ${diag}\n  expected behavior: PWA controller clears dirty state when an editable input becomes empty (or on form reset); fix src/lib/pwa/controller.ts and its unit tests`
-			);
-			log('FAIL  clearing input allows reload (continuing via synthetic form reset recovery)');
-			await tab2.evaluate(() => {
-				document.dispatchEvent(new Event('reset', { bubbles: true }));
-			});
-			await tab2
-				.locator('[data-testid="pwa-update-toast"][data-state="available"]')
-				.waitFor({ state: 'visible', timeout: 5000 });
-			assert.equal(
-				await tab2Reload.isEnabled(),
-				true,
-				'Reload should be enabled after reset recovery'
-			);
-		}
-		if (clearedInput) {
-			passed.push('clearing input allows reload');
-			log('PASS  clearing input allows reload');
-		}
+		});
 
 		await step(
 			log,
@@ -1304,9 +1333,6 @@ export async function runEnabledPwaSmoke(options: EnabledPwaSmokeOptions): Promi
 	} finally {
 		await context.close().catch(() => undefined);
 		await browser.close().catch(() => undefined);
-	}
-	if (failures.length > 0) {
-		throw new Error(`PWA smoke failed ${failures.length} check(s):\n- ${failures.join('\n- ')}`);
 	}
 	return passed;
 }

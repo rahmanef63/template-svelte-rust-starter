@@ -165,9 +165,11 @@ case statuses, summary counts, `PASS` cases with failed checks and exit-code con
   `STAGING_NOTES_MARKER_B`; markers must be distinct, non-substring values and are read
   only from env. The runner only calls read-only Convex queries (`starter:status` and
   `notes:list`) and never mutates staging or production data.
-- DeepSeek 1214 must be present in staging `AI_MODELS_JSON`; the runner uses only the
-  exact model `deepseek-v4.1-flash:1214`, never another model. Enabling live AI can incur
-  provider charges; leave `STAGING_ENABLE_LIVE_AI` unset to keep live AI `BLOCKED`.
+- The stock app has no DeepSeek adapter. Leave live AI disabled. A product must
+  implement and review a dedicated `deepseek` provider before staging can advertise
+  `deepseek-v4.1-flash:1214` under that exact provider ID. Do not list the model
+  under another provider or send its key there. Live requests can incur charges.
+  Loopback fixtures use a synthetic provider and key only.
 - MCP server/client flags and allowlists must already be configured on staging. The
   runner does not add allowlist entries or runtime hosts. `starter_status` is the only
   status tool. For `/api/mcp/tools`, choose a genuinely read-only allowlisted tool via

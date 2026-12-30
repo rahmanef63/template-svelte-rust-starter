@@ -25,6 +25,8 @@ const cliPath = resolve(fileURLToPath(new URL('./upgrade.mjs', import.meta.url))
 const root = mkdtempSync(join(tmpdir(), 'starter-upgrade-'));
 const gitEnv = {
 	...process.env,
+	// TMPDIR may be inside another checkout. Only discover Git roots in this fixture.
+	GIT_CEILING_DIRECTORIES: root,
 	GIT_CONFIG_GLOBAL: devNull,
 	GIT_CONFIG_NOSYSTEM: '1',
 	GIT_TERMINAL_PROMPT: '0'
@@ -471,7 +473,7 @@ try {
 		assert.equal(entries.get('.env.example')?.classification, 'custom');
 		assert.equal(entries.get('.env.example')?.generatedPath, true);
 		assert.equal(entries.get('.env.example')?.patchable, false);
-		assert.equal(entries.get('src/hooks.server.ts')?.classification, 'safe');
+		assert.equal(entries.get('src/hooks.server.ts')?.classification, 'custom');
 		assert.equal(entries.get('src/lib/version.ts')?.classification, 'safe');
 		assert.equal(entries.get('src/lib/server/observability/index.ts')?.classification, 'safe');
 		assert.equal(entries.get('src/routes/api/csp-report/+server.ts')?.classification, 'safe');
@@ -533,7 +535,7 @@ try {
 		assert.equal(entries.get('src/convex/migrations/001.ts')?.classification, 'migration');
 		assert.equal(entries.get('bun.lock')?.classification, 'lockfile');
 		assert.equal(entries.get('package.json')?.classification, 'custom');
-		assert.equal(entries.get('src/hooks.server.ts')?.classification, 'safe');
+		assert.equal(entries.get('src/hooks.server.ts')?.classification, 'custom');
 		assert.equal(entries.get('backend/src/api.rs'), undefined);
 		assert.equal(entries.get('backend/Cargo.lock'), undefined);
 		assert.equal(entries.get('src/lib/helper.ts'), undefined);
@@ -575,11 +577,51 @@ try {
 		assert.equal(entries.get('backend/src/schema.rs')?.classification, 'migration');
 		assert.equal(entries.get('backend/Cargo.lock')?.classification, 'lockfile');
 		assert.equal(entries.get('bun.lock')?.classification, 'lockfile');
-		assert.equal(entries.get('src/hooks.server.ts')?.classification, 'safe');
+		assert.equal(entries.get('src/hooks.server.ts')?.classification, 'custom');
 		assert.equal(entries.get('src/convex/schema.ts'), undefined);
 		assert.equal(entries.get('src/convex/starter.ts'), undefined);
 	});
 
+	test('generator changes warn even when the reduced profile has no file patches', () => {
+		const repo = join(root, 'template-generator');
+		mkdirSync(repo);
+		git(repo, 'init', '--quiet');
+		writeFile(repo, 'scripts/profile-ci.ts', 'original');
+		const source = commitAll(repo, 'initial generator');
+		writeFile(repo, 'scripts/profile-ci.ts', 'updated');
+		const target = commitAll(repo, 'changed generator');
+		const project = join(root, 'project-generator');
+		createProjectFromFiles(project, {}, createOrigin(source, 'site', {}));
+		const args = ['--project', project, '--template', repo, '--to', target];
+		const { data, status } = runJson(args);
+		assert.equal(status, 0);
+		assert.deepEqual(data.patchable, []);
+		assert.match(data.warnings.join(' '), /profile-ci.ts.*sibling/);
+		assert.match(runCli(args).stdout, /same profile and slug/);
+		writeFile(repo, 'src/routes/+page.server.ts', 'generated');
+		const next = commitAll(repo, 'landing page');
+		const options = ['--project', project, '--template', repo, '--to', next];
+		assert.equal(byPath(runJson(options).data).has('src/routes/+page.server.ts'), false);
+		writeFile(
+			project,
+			'starter-origin.json',
+			JSON.stringify(createOrigin(source, 'data', { convex: true }))
+		);
+		const page = byPath(runJson(options).data).get('src/routes/+page.server.ts');
+		assert.equal(page.classification, 'custom');
+		assert.equal(page.patchable, false);
+		writeFile(repo, '.github/visual-approvals.json', '{}');
+		const manifest = commitAll(repo, 'reviewed manifest');
+		writeFile(
+			project,
+			'starter-origin.json',
+			JSON.stringify(createOrigin(next, 'demo', { demo: true }))
+		);
+		const demo = runJson(['--project', project, '--template', repo, '--to', manifest]);
+		assert.equal(demo.status, 0);
+		assert.deepEqual(demo.data.patchable, []);
+		assert.match(demo.data.warnings.join(' '), /visual-approvals.json/);
+	});
 	const patchDir = join(root, 'patches');
 	const demoPatch = join(patchDir, 'demo.patch');
 

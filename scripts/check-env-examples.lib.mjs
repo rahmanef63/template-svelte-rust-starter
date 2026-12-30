@@ -61,6 +61,7 @@ export const PLATFORM_ALLOWLIST = Object.freeze(
 		'CLOUDFLARE_VITE_FORCE_LOCAL',
 		'CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV',
 		'WRANGLER_SEND_METRICS',
+		'CF_SEND_TELEMETRY',
 		// CI, GitHub Actions and runner environment
 		'CI',
 		'GITHUB_ACTIONS',
@@ -124,6 +125,7 @@ export const PLATFORM_ALLOWLIST = Object.freeze(
 		'QUALITY_REPORT_ARTIFACT_DIR',
 		'PLAYWRIGHT_BROWSERS_PATH',
 		'PLAYWRIGHT_CHROME_PATH',
+		'PLAYWRIGHT_WEBKIT_PATH',
 		'PLAYWRIGHT_BASE_URL',
 		'PLAYWRIGHT_JSON_OUTPUT_NAME',
 		'STARTER_SMOKE_CONVEX_URL',
@@ -965,7 +967,7 @@ export function validateEnvExamples(root, options = {}) {
 						line
 					)
 				);
-			} else if (looksLikeCredential(key) && !isSyntheticExample(value)) {
+			} else if (looksLikeCredential(key)) {
 				errors.push({
 					code: 'unclassified-credential',
 					file: parsed.file,
@@ -994,7 +996,7 @@ export function validateEnvExamples(root, options = {}) {
 					file: parsed.file,
 					line,
 					key,
-					message: `${key} must default to false or empty in examples (found "${value}")`
+					message: `${key} must default to false or empty in examples`
 				});
 			}
 			const allowedValues = ENUM_VALUES[key];
@@ -1004,7 +1006,7 @@ export function validateEnvExamples(root, options = {}) {
 					file: parsed.file,
 					line,
 					key,
-					message: `${key} must be empty or one of ${allowedValues.join(', ')} (found "${value}")`
+					message: `${key} must be empty or one of ${allowedValues.join(', ')}`
 				});
 			}
 			if (key === 'PUBLIC_PERF_VITALS_SAMPLE_RATE' && value !== '') {

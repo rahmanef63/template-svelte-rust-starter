@@ -47,9 +47,19 @@ function assertWorkflowShape(yaml: string): void {
 	);
 }
 
-function assertPinnedSetup(yaml: string): void {
+function assertPinnedSetup(yaml: string, rust: boolean): void {
 	const uses = yaml.split('\n').filter((line) => /^\s*-\s+uses:/.test(line));
-	expect(uses).toHaveLength(3);
+	expect(uses).toHaveLength(rust ? 4 : 3);
+	if (rust) {
+		expect(yaml).toContain(pinnedUse('taiki-e/install-action'));
+		expect(yaml).toContain('tool: cargo-audit@0.23.0');
+		expect(yaml).toContain('cargo audit --file backend/Cargo.lock');
+	}
+	expect(yaml).toContain('      - run: bun audit');
+	expect(yaml).toContain(
+		"DEPLOY_TARGET: cloudflare\n          CLOUDFLARE_VITE_FORCE_LOCAL: 'true'"
+	);
+	expect(yaml).not.toContain('continue-on-error');
 	for (const line of uses) {
 		expect(line).toMatch(/^\s*-\s+uses: [\w.-]+\/[\w.-]+@[0-9a-f]{40}(?: # v\d+\.\d+\.\d+)?$/);
 	}
@@ -97,7 +107,7 @@ describe('profileCi', () => {
 		it(`emits a minimal standalone GitHub Actions workflow for ${profile}`, () => {
 			const yaml = profileCi(profile);
 			assertWorkflowShape(yaml);
-			assertPinnedSetup(yaml);
+			assertPinnedSetup(yaml, profile === 'rust' || profile === 'demo');
 			assertMinimalSafeWorkflow(yaml);
 			assertReferencedScripts(profile, yaml);
 		});
@@ -106,7 +116,7 @@ describe('profileCi', () => {
 	it('runs verify and test:smoke without backend or browser steps for site and data', () => {
 		for (const profile of ['site', 'data'] as const) {
 			const yaml = profileCi(profile);
-			expect(bunRunScripts(yaml)).toEqual(['verify', 'test:smoke']);
+			expect(bunRunScripts(yaml)).toEqual(['verify', 'build', 'test:smoke']);
 			expect(yaml.indexOf('bun run verify')).toBeLessThan(yaml.indexOf('bun run test:smoke'));
 			expect(yaml).not.toMatch(/cargo|test:api|playwright|test:e2e|test:dev/);
 		}
@@ -125,12 +135,19 @@ describe('profileCi', () => {
 			expect(yaml.indexOf('cargo clippy')).toBeLessThan(yaml.indexOf('bun run test:api'));
 			expect(yaml.indexOf('bun run test:api')).toBeLessThan(yaml.indexOf('bun run verify'));
 		}
-		expect(bunRunScripts(profileCi('rust'))).toEqual(['test:api', 'verify', 'test:smoke']);
+		expect(bunRunScripts(profileCi('rust'))).toEqual(['test:api', 'verify', 'build', 'test:smoke']);
 	});
 
 	it('runs demo browser suites with installed Playwright browsers and skips test:smoke', () => {
 		const yaml = profileCi('demo');
-		expect(bunRunScripts(yaml)).toEqual(['test:api', 'verify', 'test:e2e', 'test:dev']);
+		expect(bunRunScripts(yaml)).toEqual([
+			'test:api',
+			'verify',
+			'build',
+			'test:e2e',
+			'test:dev',
+			'test:pwa'
+		]);
 		expect(yaml).not.toContain('test:smoke');
 		const install = yaml.indexOf('bunx playwright install --with-deps chromium firefox webkit');
 		expect(install).toBeGreaterThan(yaml.indexOf('bun run verify'));

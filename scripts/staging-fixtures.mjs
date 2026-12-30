@@ -569,7 +569,7 @@ function startAppServer(runtime, state, secrets, activeCleanups) {
 					{
 						ai: {
 							enabled: true,
-							providers: [{ id: 'openai', label: 'OpenAI', models: [DEEPSEEK_MODEL] }]
+							providers: [{ id: state.aiProvider, label: 'Fixture', models: [DEEPSEEK_MODEL] }]
 						},
 						mcp: {
 							enabled: true,
@@ -604,7 +604,7 @@ function startAppServer(runtime, state, secrets, activeCleanups) {
 						['provider', 'model', 'apiKey', 'messages'].includes(key)
 					) &&
 					typeof body.provider === 'string' &&
-					body.provider === 'openai' &&
+					body.provider === state.aiProvider &&
 					body.model === DEEPSEEK_MODEL &&
 					typeof body.apiKey === 'string' &&
 					body.apiKey.length >= 8 &&
@@ -1002,6 +1002,7 @@ export async function startStagingFixtures(options = {}) {
 		authTokenCalls: 0,
 		authRefreshCalls: 0,
 		authLogoutCalls: 0,
+		aiProvider: options.aiProvider ?? 'deepseek',
 		aiConfigRequests: 0,
 		aiChatRequests: 0,
 		aiAppAborts: 0,

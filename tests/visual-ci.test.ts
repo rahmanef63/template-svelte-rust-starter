@@ -909,7 +909,9 @@ describe('visual CI comparison', () => {
 
 describe('release visual approval manifest', () => {
 	const releaseBase = 'dd38bc15810145ea0555c7ea8bd62f36d1f7230c';
-	const manifestPath = join(repoRoot, '.github', 'visual-approvals.json');
+	const manifestPath = existsSync(join(repoRoot, 'starter-origin.json'))
+		? join(repoRoot, 'tests', 'fixtures', 'upstream-visual-approvals.json')
+		: join(repoRoot, '.github', 'visual-approvals.json');
 
 	test('pins exactly the reviewed main mismatch hashes and fails new pixels without rebaseline', () => {
 		const approvals = loadApprovalsFile(manifestPath);

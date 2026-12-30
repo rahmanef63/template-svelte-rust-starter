@@ -9,6 +9,19 @@ Choose one provider per deployment. Authentication starts disabled. Each Convex 
 3. Set only the matching client ID in Convex as `AUTH_CLIENT_ID` and deploy the auth config. The `client_` prefix selects the [AuthKit JWT verifier](https://docs.convex.dev/auth/authkit/). Never copy the WorkOS API key to the browser.
 4. Open `/auth/login`. The server checks state and PKCE, verifies the token signature, issuer, expiry and client ID, and uses the access token for Convex. Sign-out clears local cookies. The hosted WorkOS session can persist. Configure provider logout in your product for shared devices.
 
+WorkOS [applications can share one issuer](https://workos.com/docs/authkit/applications#access-token-claims).
+Use the default application of one environment with its standard issuer. The
+[Convex verifier](https://docs.convex.dev/auth/advanced/custom-jwt) authenticates
+the token and issuer. Both SvelteKit and private note functions require the signed
+`client_id` to match the default app. Missing and mismatched claims deny access.
+Google uses its configured audience. Old Better Auth sessions without a mapped
+Google subject must sign in again.
+
+Private notes belong to one verified issuer and subject. Products with organizations
+must check current membership and scope indexes and every read and write to that
+organization. A workspace label or matching email cannot authorize access. Test users
+in two organizations, revoked members and direct backend mutations before activation.
+
 ## Google options
 
 The starter includes a Google OpenID Connect flow and a small private Convex notes
@@ -36,7 +49,9 @@ roles, account linking, invitations or an account-deletion workflow.
    | `PUBLIC_SITE_URL`     | The exact application origin, without a path |
    | `PUBLIC_CONVEX_URL`   | Your own Convex deployment URL               |
 
-   Generate a session key in a private terminal with:
+   Generate a different random key per environment. All-zero keys and noncanonical
+   encodings are rejected. Correct invalid keys before rollout and plan for sign-in
+   again when rotating them. Run this in a private terminal.
 
    ```sh
    bun -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
@@ -91,7 +106,7 @@ remains a thin wrapper returning only the token. Better Auth maps Google's verif
 `mapProfileToUser`/`user.additionalFields` options; `/auth/token` compares that session
 identity from `getSession` before calling `getAccessToken`, so an A→B cookie swap is
 rejected before provider token refresh. Older Better Auth cookies without that field
-fail closed through the post-snapshot identity check.
+are rejected before any token request.
 
 The Better Auth public surface is deliberately limited to `GET /api/auth/callback/google`
 plus the starter's own `/auth/login`, `/auth/logout` and `/auth/token` routes; the generic

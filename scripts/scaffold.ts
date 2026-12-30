@@ -1,3 +1,4 @@
+import { generatorInputs } from './generator-inputs.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
@@ -18,15 +19,6 @@ const git = (...args: string[]) => execFileSync('git', args, { maxBuffer: 32 * 1
 const repoRoot = git('rev-parse', '--show-toplevel').toString().trim();
 const repoGit = (...args: string[]) => git('-C', repoRoot, ...args);
 const source = repoGit('rev-parse', 'HEAD').toString().trim();
-const generatorInputs = [
-	'scripts/scaffold.ts',
-	'scripts/git-blobs.mjs',
-	'scripts/example-envs.mjs',
-	'scripts/project-blueprint.ts',
-	'scripts/profile-ci.ts',
-	'scripts/profile-templates.ts',
-	'scripts/profile-smoke.mjs'
-];
 const changedInputs = repoGit('diff', '--name-only', source, '--', ...generatorInputs)
 	.toString()
 	.split('\n')
@@ -99,6 +91,8 @@ for (const blob of tree) {
 	if (
 		demo ||
 		common.includes(path) ||
+		((plan.capabilities.convex || plan.capabilities.rust) &&
+			path === 'src/lib/server/bounded-response.ts') ||
 		(plan.capabilities.convex && (path.startsWith('src/convex/') || path === 'convex.json')) ||
 		(plan.capabilities.rust &&
 			/^(backend\/|rust-toolchain.toml|src\/lib\/(server\/backend\/|backend.ts)|src\/routes\/api\/backend\/)/.test(
@@ -118,6 +112,14 @@ for (const [blob, bytes] of readBlobs(
 	(blob) => repoGit('show', source + ':' + blob.path)
 ))
 	files.set(blob.path, bytes);
+// Keep historical visual hashes as inert test data only. A new app never inherits
+// the upstream approval path or its workflow.
+if (demo && tree.some(({ path }) => path === '.github/visual-approvals.json')) {
+	files.set(
+		'tests/fixtures/upstream-visual-approvals.json',
+		repoGit('show', source + ':.github/visual-approvals.json')
+	);
+}
 const json = (value: unknown) => JSON.stringify(value, null, '\t') + '\n';
 const pkg = JSON.parse(repoGit('show', source + ':package.json').toString());
 if (!demo) {
@@ -201,6 +203,7 @@ if (!demo) {
 		files.set(
 			'src/routes/+page.server.ts',
 			`import { ConvexHttpClient } from 'convex/browser';
+import { readBounded, cancelBody } from '#lib/server/bounded-response.ts';
 import { api } from '../convex/_generated/api';
 import * as env from '$app/env/private';
 
@@ -213,11 +216,23 @@ export async function load() {
 	try {
 		const client = new ConvexHttpClient(url, {
 			logger: false,
-			fetch: (input, init) =>
-				fetch(input, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+			fetch: async (input, init) => {
+				const response = await fetch(input, {
+					...init,
+					redirect: 'error',
+					signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+				});
+				if (!response.ok) {
+					await cancelBody(response.body);
+					throw new Error(UNAVAILABLE);
+				}
+				const bytes = await readBounded(response, 16 * 1024);
+				if (!bytes) throw new Error(UNAVAILABLE);
+				return new Response(new Uint8Array(bytes), { headers: { 'Content-Type': 'application/json' } });
+			}
 		});
 		const status = await client.query(api.starter.status, {});
-		if (!status || status.ok !== true || typeof status.stack !== 'string' || !status.stack.trim())
+		if (!status || status.ok !== true || typeof status.stack !== 'string' || status.stack.length > 256 || !status.stack.trim())
 			return { stack: UNAVAILABLE };
 		return { stack: status.stack };
 	} catch {
@@ -228,25 +243,51 @@ export async function load() {
 		);
 	files.set(
 		'README.md',
-		'# ' +
-			slug +
-			'\n\nCopy .env.example to .env.local only when configuring optional settings; the starter runs without credentials. Run bun install, commit bun.lock, then bun run check and bun run dev. Set DEPLOY_TARGET to vercel, node or cloudflare before building. Review worker configuration before use.\n' +
-			(data
-				? 'Set PUBLIC_CONVEX_URL for public status. Private notes require verified identity.\n'
-				: '') +
-			(plan.capabilities.rust
-				? 'Run bun run dev:api and set RUST_API_URL=http://127.0.0.1:8788.\n'
-				: '')
+		[
+			'# ' + slug,
+			'',
+			'The `' +
+				profile +
+				'` profile starts without credentials. Copy `.env.example` to `.env.local` only if needed.',
+			'',
+			'1. Run `bun install` once. Review and commit `bun.lock` before CI uses `bun install --frozen-lockfile`.',
+			'2. Run `bun run check` and `bun run dev` to start locally. Stop the dev server before the build checks.',
+			'3. Run `bun run verify` for the default Vercel build. Set `DEPLOY_TARGET` explicitly for other adapters. Run `DEPLOY_TARGET=cloudflare CLOUDFLARE_VITE_FORCE_LOCAL=true bun run build` to check Workers locally.',
+			'4. Run `bun run test:smoke` to build for Node and check the app on loopback.',
+			'',
+			...(data
+				? [
+						'The server reads `PUBLIC_CONVEX_URL` for optional status data. Leave it empty to use the fallback.',
+						''
+					]
+				: []),
+			...(plan.capabilities.rust
+				? [
+						'For local health checks, run `bun run dev:api` in a second terminal, set `RUST_API_URL=http://127.0.0.1:8788` in `.env.local`, then restart the web app and open `/api/backend/health`.',
+						''
+					]
+				: []),
+			'Review `cloudflare.config.ts`, set a unique Worker name and record the current version before rollout. Use [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/) for private bindings and [rollbacks](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) only with compatible data. See the [code map](docs/code-map.md) and [profile record](starter-origin.json).',
+			''
+		].join('\n')
 	);
+}
+function demoWorkerConfig(config: string, name: string) {
+	// Only transform the template's literal Worker name. Never silently reuse the
+	// source app's deployment target if its configuration has been customized.
+	const field = /^([ \t]*worker:\s*\{\s*name:\s*)(['"])[a-z0-9-]+\2(?=\s*,)/gm;
+	if (config.match(field)?.length !== 1)
+		throw new Error('Expected one literal worker.name in cloudflare.config.ts');
+	return config.replace(field, (_, prefix: string) => `${prefix}'${name}'`);
 }
 files.set(
 	'cloudflare.config.ts',
 	demo
-		? String(files.get('cloudflare.config.ts')).replace('svelte-rust-starter', slug)
+		? demoWorkerConfig(String(files.get('cloudflare.config.ts')), slug)
 		: "import { defineConfig } from 'cf/config';\nexport default defineConfig({worker:{name:" +
 				JSON.stringify(slug) +
 				",compatibilityDate:'2026-12-01',compatibilityFlags:['nodejs_compat'" +
-				(plan.capabilities.rust ? ",'fetch_redirect_error'" : '') +
+				(plan.capabilities.rust || plan.capabilities.convex ? ",'fetch_redirect_error'" : '') +
 				'],workersDev:false,previewUrls:false}});\n'
 );
 addProfileTemplates(files, profile, slug);

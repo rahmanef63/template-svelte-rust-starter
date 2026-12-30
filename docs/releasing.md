@@ -65,4 +65,4 @@ endpoints, scopes and credentials are configured. Node hosting is selected at bu
 
 ## Release rehearsal
 
-Use `bun run verify:release` with all Playwright browsers installed. CI also exercises the final image. Version examples above are historical. Keep source provenance separate from product and API releases.
+Use `bun run verify:release` with all Playwright browsers installed. The command requires cargo-audit 0.23.0, runs upgrade, recovery and staging fixtures locally and checks for unstaged, staged or untracked changes in generated Convex files. These checks and API module coverage cannot prove type freshness. Regenerate and compare on an isolated Convex deployment before a data release. It never authorizes rollout. Separately run the identity check, redacted history scan, visual comparison against the intended base and non-root image smoke described in [CI](../.github/workflows/ci.yml). Version examples above are historical. Keep source provenance separate from product and API releases.

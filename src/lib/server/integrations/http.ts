@@ -1,3 +1,4 @@
+import { cancelBody, readBounded } from '../bounded-response';
 export function textField(value: unknown, name: string, max: number): asserts value is string {
 	if (typeof value !== 'string' || !value.trim() || value.length > max || /[\r\n]/.test(value)) {
 		throw new Error(`${name} must be a nonempty single line of at most ${max} characters`);
@@ -44,9 +45,14 @@ export async function postJson(
 			`${provider} request failed or timed out; outcome may be unknown, reconcile before retrying`
 		);
 	}
-	if (!response.ok) throw new Error(`${provider} request failed (HTTP ${response.status})`);
+	if (!response.ok) {
+		await cancelBody(response.body);
+		throw new Error(`${provider} request failed (HTTP ${response.status})`);
+	}
 	try {
-		return await response.json();
+		const bytes = await readBounded(response, 64 * 1024);
+		if (!bytes) throw new Error();
+		return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
 	} catch {
 		throw new Error(`Invalid ${provider} JSON response`);
 	}

@@ -1506,7 +1506,9 @@ async function getCapabilityConfig(ctx) {
 function findDeepSeekProvider(ai) {
 	if (!ai || ai.enabled !== true || !Array.isArray(ai.providers)) return null;
 	for (const provider of ai.providers) {
-		if (!provider || typeof provider.id !== 'string' || !Array.isArray(provider.models)) continue;
+		// A model name is not a credential boundary. Never forward a DeepSeek key
+		// to another provider, even when a staging allowlist repeats the model ID.
+		if (provider?.id !== 'deepseek' || !Array.isArray(provider.models)) continue;
 		if (provider.models.includes(DEEPSEEK_MODEL)) return provider.id;
 	}
 	return null;
@@ -1522,7 +1524,7 @@ async function resolveAiEligibility(ctx) {
 		return {
 			blocked: {
 				reason: 'deepseek-1214-not-configured',
-				detail: `Staging AI allowlist does not advertise required model ${DEEPSEEK_MODEL}; no fallback model was attempted.`
+				detail: `Staging must advertise ${DEEPSEEK_MODEL} under provider deepseek. No fallback was attempted.`
 			}
 		};
 	const apiKey = envValue(ctx.env, STAGING_ENV.aiApiKey);
@@ -2198,7 +2200,7 @@ const LIMITATIONS = Object.freeze([
 	'Live staging requires explicit STAGING_BASE_URL and exact STAGING_ALLOWED_ORIGINS; there is no production fallback.',
 	'OAuth A/B checks use two dedicated staging session cookies provided only through environment references; interactive provider consent is a manual prerequisite.',
 	'Convex public status is read-only. Private-note isolation is never mutation-tested against staging; --fixture provides a local synthetic notes-behavior check only.',
-	'Live AI checks require the staging allowlist to advertise exact deepseek-v4.1-flash:1214, STAGING_AI_API_KEY, and explicit STAGING_ENABLE_LIVE_AI=true; no fallback model is chosen and no paid call is made without that opt-in.',
+	'Live AI requires provider deepseek with exact model deepseek-v4.1-flash:1214, STAGING_AI_API_KEY and STAGING_ENABLE_LIVE_AI=true. The stock app has no such adapter. No fallback provider is used.',
 	'Live MCP tool execution requires explicit STAGING_MCP_SAFE_TOOL and STAGING_ENABLE_LIVE_MCP_READ=true; the runner refuses mutation-like tool names and never expands the runtime allowlist.',
 	'Fixture results are local runner/transport validation over loopback HTTP and the official MCP SDK; they are not live staging or production evidence.'
 ]);

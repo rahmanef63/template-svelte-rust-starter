@@ -14,7 +14,7 @@ import { resolveAuthConfig } from './config';
 const { privateEnv, publicEnv, authCalls } = vi.hoisted(() => ({
 	privateEnv: {} as Record<string, string>,
 	publicEnv: { PUBLIC_SITE_URL: 'https://starter.example' },
-	authCalls: { getAccessToken: 0 }
+	authCalls: { getAccessToken: 0, omitSubject: false }
 }));
 
 vi.mock('$app/env/private', () => privateEnv);
@@ -33,12 +33,21 @@ vi.mock('better-auth/minimal', async (importOriginal) => {
 				authCalls.getAccessToken += 1;
 				return original(...callArgs);
 			}) as typeof original;
+			if (authCalls.omitSubject) {
+				const getSession = instance.api.getSession.bind(instance.api);
+				instance.api.getSession = (async (...args: Parameters<typeof getSession>) => {
+					const session = await getSession(...args);
+					if (session && 'user' in session) Reflect.deleteProperty(session.user, 'googleSubject');
+					return session;
+				}) as typeof getSession;
+			}
 			return instance;
 		}
 	};
 });
 
 afterEach(() => {
+	authCalls.omitSubject = false;
 	vi.unstubAllGlobals();
 	vi.useRealTimers();
 });
@@ -236,5 +245,16 @@ test('Better Auth expired sessions fail closed without requesting a token', asyn
 	);
 	expect(expired.status).toBe(200);
 	expect(await expired.json()).toEqual({ idToken: null, tokenIdentifier: null });
+	expect(authCalls.getAccessToken).toBe(0);
+});
+
+test('legacy Better Auth cookies without a Google subject cannot request tokens', async () => {
+	const { config, request, signIn } = await fixture();
+	const jar = new Map<string, string>();
+	await signIn('google-subject', jar);
+	authCalls.omitSubject = true;
+	authCalls.getAccessToken = 0;
+	expect(await readBetterAuthIdentity(config, request('/', 'GET', jar))).toBeNull();
+	expect(await readBetterAuth(config, request('/', 'GET', jar))).toBeNull();
 	expect(authCalls.getAccessToken).toBe(0);
 });

@@ -61,6 +61,12 @@ docker run --rm --name svelte-rust-starter-local \
   svelte-rust-starter:local
 ```
 
+For a managed registry with a private certificate authority, use a reviewed CA
+bundle outside the build context. Pass it to BuildKit with
+`docker build --secret id=registry_ca,src=/path/to/ca.pem -t svelte-rust-starter:local .`.
+Only the dependency install steps mount the [build secret](https://docs.docker.com/build/building/secrets/).
+TLS verification stays enabled. The runtime image does not receive the bundle.
+
 The default base tracks the supported Node 26 image. For reproducible production
 images, pass `--build-arg NODE_IMAGE=<reviewed-node-image@sha256:digest>` and deliberately
 update that digest for runtime security patches. Build on the target architecture or
@@ -103,9 +109,9 @@ process's counter as a distributed limit.
 
 Set `DEPLOY_TARGET=cloudflare` to build with the pinned Cloudflare adapter. The
 adapter supplies the Worker entry point and static assets. The project configuration
-sets a compatibility date and enables `nodejs_compat`. The demo and Rust profile also
+sets a compatibility date and enables `nodejs_compat`. The demo, data and Rust profiles also
 enable `fetch_redirect_error`. Keep this flag when updating an existing Worker that
-uses the Rust health proxy. Without it, the runtime can reject `redirect: 'error'`
+uses the Rust health proxy or the data profile status query. Without it, the runtime can reject `redirect: 'error'`
 before contacting the API and return a misleading 502. Keep redirects disabled.
 
 ```sh
@@ -120,6 +126,19 @@ Use the [environment mapping](project-blueprint.md) to
 select the frontend and Convex deployments that belong together. Verify the enabled
 auth and provider flows on the intended host before rollout. The Rust service runs
 separately and the Worker connects to it over HTTPS.
+
+### Worker limits and rollback
+
+1. Review the selected account, unique Worker name, bindings, routes, compatibility date and [flags](https://developers.cloudflare.com/workers/configuration/compatibility-flags/#reject-redirects-in-fetch). Keep preview URLs and workers.dev disabled unless intentionally provisioned. Never put private HTML in [static assets](https://developers.cloudflare.com/workers/static-assets/routing/worker-script/) that may bypass request hooks.
+2. For the [Workers Free limits](https://developers.cloudflare.com/workers/platform/limits/), plan for 10 ms CPU per HTTP request, 128 MB per isolate shared across concurrent requests and 50 external subrequests per invocation including redirects. Keep fan-out and retries bounded. The health proxy and generated status page each make one upstream call, refuse redirects and cap decoded replies at 4 KiB and 16 KiB respectively. Payment and mail JSON replies are limited to 64 KiB. Reconcile uncertain writes before retrying.
+3. Set `CLOUDFLARE_VITE_FORCE_LOCAL=true` and `CF_SEND_TELEMETRY=false` for the smoke recipe above. Finish with the [clean CLI dry run](https://developers.cloudflare.com/cf/projects/) without `--prebuilt`. A bundle check measures neither traffic nor deployed CPU. Measure request CPU, subrequests, memory errors and tail latency on an authorized staging deployment before raising traffic.
+4. Record the current Worker version ID, source SHA and binding names. Verify the last version can still read the schema and access its dependencies. Test the candidate with synthetic data, redirects, noindex, error responses and an older open tab. If checks regress, select the recorded version on the [Worker deployments page](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) and confirm the exact environment. This sends all traffic to that version. Retest the same flows. Data, bindings and secret rotation require their own recovery plan.
+
+The native Axum service runs separately. Its single-thread Tokio runtime suits
+nonblocking health checks. Benchmark again before adding blocking or CPU-heavy
+handlers. A Rust/Wasm Worker with a service binding requires its own [compiled
+module](https://developers.cloudflare.com/workers/runtime-apis/webassembly/),
+request adapter and auth contract. No generated profile runs Axum inside an isolate.
 
 ## Web and Convex deployment
 

@@ -497,9 +497,8 @@ test('unsaved work guard blocks automatic activation and asks for Later', async 
 	harness.controller.start();
 	await flush();
 
-	harness.documentTarget.dispatch('input', {
-		target: { tagName: 'INPUT', type: 'text' }
-	});
+	const field = { tagName: 'INPUT', type: 'text', value: 'draft', defaultValue: '', form: {} };
+	harness.documentTarget.dispatch('input', { target: field });
 	expect(harness.controller.getState().dirty).toBe(true);
 	expect(harness.controller.activateUpdate()).toBe('blocked-unsaved');
 	expect(waiting.posted).toHaveLength(0);
@@ -525,7 +524,9 @@ test('unsaved work guard blocks automatic activation and asks for Later', async 
 	expect(harness.documentTarget.addedTypes).toContain('input');
 	expect(harness.documentTarget.addedTypes).toContain('change');
 
-	harness.documentTarget.dispatch('reset', {});
+	harness.documentTarget.dispatch('reset', { target: field.form });
+	field.value = '';
+	await new Promise((resolve) => setTimeout(resolve, 0));
 	expect(harness.controller.getState().dirty).toBe(false);
 	expect(harness.controller.getState().unsavedBlocked).toBe(false);
 });
@@ -1664,4 +1665,44 @@ test('busy release preserves Later for the current version while a peer stays di
 		tabA.controller.stop();
 		tabB.controller.stop();
 	}
+});
+
+test('resetting a different form or canceling reset preserves drafts and active composition', async () => {
+	const waiting = createFakeWorker();
+	const h = createHarness({ registration: createFakeRegistration({ waiting }) });
+	h.controller.start();
+	await flush();
+	const first = { tagName: 'INPUT', value: 'a', defaultValue: '', form: {} };
+	const second = { tagName: 'TEXTAREA', value: 'b', defaultValue: '', form: {} };
+	const ime = { tagName: 'INPUT', value: '', defaultValue: '', form: {} };
+	for (const target of [first, second]) h.documentTarget.dispatch('input', { target });
+	h.documentTarget.dispatch('reset', { target: first.form });
+	first.value = '';
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	expect(h.controller.activateUpdate()).toBe('blocked-unsaved');
+	const reset = { target: second.form, defaultPrevented: false };
+	h.documentTarget.dispatch('reset', reset);
+	reset.defaultPrevented = true;
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	expect(h.controller.activateUpdate()).toBe('blocked-unsaved');
+	expect(waiting.posted).toHaveLength(0);
+	h.documentTarget.dispatch('compositionstart', { target: ime });
+	h.documentTarget.dispatch('reset', { target: second.form });
+	second.value = '';
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	expect(h.controller.getState().dirty).toBe(true);
+	h.documentTarget.dispatch('compositionend', { target: ime });
+	expect(h.controller.activateUpdate()).toBe('sent');
+	h.serviceWorker.emitControllerChange();
+	second.value = 'new draft';
+	h.documentTarget.dispatch('input', { target: second });
+	h.documentTarget.dispatch('reset', { target: first.form });
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	expect(h.controller.requestReload()).toBe(false);
+	expect(h.reloadCalls).toHaveLength(0);
+	h.documentTarget.dispatch('reset', { target: second.form });
+	second.value = '';
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	expect(h.controller.requestReload()).toBe(true);
+	h.controller.stop();
 });

@@ -33,7 +33,13 @@ export function resolveAuthConfig(
 		return value;
 	};
 	const secret = required('AUTH_SESSION_SECRET');
-	if (!/^[A-Za-z0-9_-]{43}$/.test(secret) || Buffer.from(secret, 'base64url').length !== 32)
+	const key = secret.length === 43 ? Buffer.from(secret, 'base64url') : null;
+	if (
+		!key ||
+		key.length !== 32 ||
+		key.toString('base64url') !== secret ||
+		!key.some((byte) => byte !== 0)
+	)
 		throw new Error('AUTH_SESSION_SECRET must be 32 random bytes encoded as base64url.');
 	const origin = siteOrigin(required('PUBLIC_SITE_URL'))!;
 	return {
@@ -42,7 +48,7 @@ export function resolveAuthConfig(
 		profile,
 		clientId: required('AUTH_CLIENT_ID'),
 		clientSecret: required('AUTH_CLIENT_SECRET'),
-		sessionKey: new Uint8Array(Buffer.from(secret, 'base64url')),
+		sessionKey: new Uint8Array(key),
 		origin,
 		redirectUri:
 			origin + (profile === 'better-auth' ? '/api/auth/callback/google' : '/auth/callback'),

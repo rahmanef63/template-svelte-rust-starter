@@ -184,7 +184,7 @@ function reducedEnvExampleSource(profile: ReducedProfile): string {
 		'# Hosted builds set the same public/private names in their own environment settings.',
 		'',
 		'# Example PUBLIC_SITE_URL=https://app.example.com (HTTPS origin, no path; local loopback HTTP allowed).',
-		'# Used for canonical/og:url and auth origin checks. Leave empty on previews.',
+		'# Used for canonical and og:url metadata. Leave empty on previews.',
 		'PUBLIC_SITE_URL=',
 		'# Enable only on the public production site with an explicit origin.',
 		'PUBLIC_SEO_INDEXABLE=false',
@@ -211,8 +211,9 @@ function reducedEnvExampleSource(profile: ReducedProfile): string {
 			lines.length,
 			0,
 			'',
-			'# Server-only Convex deployment URL used by the landing load.',
-			'# Example PUBLIC_CONVEX_URL=https://example-dev-123.convex.cloud',
+			'# Despite its PUBLIC_ prefix, this profile reads PUBLIC_CONVEX_URL only on the server.',
+			'# Example PUBLIC_CONVEX_URL=https://deployment.convex.invalid',
+			'# The example cannot connect. Leave blank for the built-in status fallback.',
 			'# Copy the deployment URL from https://dashboard.convex.dev/ > deployment > Settings.',
 			'PUBLIC_CONVEX_URL='
 		);
@@ -223,7 +224,11 @@ function reducedEnvExampleSource(profile: ReducedProfile): string {
 			0,
 			'',
 			'# Private Axum origin used by the server-side health proxy.',
-			'# Example RUST_API_URL=http://127.0.0.1:8788 or https://rust.example.com',
+			'# Run bun run dev:api in a second terminal. RUST_BIND configures Axum separately.',
+			'# Example RUST_API_URL=http://127.0.0.1:8788',
+			'# Use HTTPS outside loopback. Omit credentials, paths, queries and fragments.',
+			'# GET /api/backend/health appends /health to this origin. An absent or invalid',
+			'# origin gives 503. An unreachable or invalid upstream response gives 502.',
 			'RUST_API_URL='
 		);
 	}
@@ -615,6 +620,12 @@ function smokeScriptSource(): string {
 	return readFileSync(new URL('./profile-smoke.mjs', import.meta.url), 'utf8');
 }
 
+const reducedSetup = [
+	'- If there is no lockfile, run `bun install`, then review and commit `bun.lock`.',
+	'- With the lockfile committed, run `bun install --frozen-lockfile` as CI does.',
+	'- `bun run verify` checks the project and builds with `DEPLOY_TARGET` (default `vercel`).'
+];
+
 function reducedAgentsSource(profile: ReducedProfile): string {
 	return [
 		'# Agent entry point',
@@ -626,7 +637,7 @@ function reducedAgentsSource(profile: ReducedProfile): string {
 		'',
 		'## Before editing',
 		'',
-		'- Run `bun install --frozen-lockfile`, then `bun run verify` (check + Node-safe build).',
+		...reducedSetup,
 		'- `bun run test:smoke` builds Node and checks the real SSR 404, preview, production',
 		'  canonical/robots/sitemap and profile behavior on loopback.',
 		'- Keep secrets in private env only; never copy `.env*`, `.dev.vars*`, `.mso` or `.agent` state.',
@@ -637,9 +648,14 @@ function reducedAgentsSource(profile: ReducedProfile): string {
 		'',
 		'## Verify before finishing',
 		'',
-		'Run `bun run verify` and `bun run test:smoke` from the project root. For data add',
-		'`bun run convex:dev` when linking a deployment; for rust run `bun run test:api` when',
-		'Cargo is installed. Update docs and tests when changing public routes or SEO behavior.',
+		'Run `bun run verify` and `bun run test:smoke` from the project root.',
+		...(profile === 'rust'
+			? ['Run `bun run test:api` for locked Rust tests when Cargo is installed.']
+			: []),
+		...(profile === 'data'
+			? ['Only run `bun run convex:dev` when authorized to link a development deployment.']
+			: []),
+		'Update docs and tests when changing public routes or SEO behavior.',
 		''
 	].join('\n');
 }
@@ -678,8 +694,7 @@ function reducedCodeMapSource(profile: ReducedProfile): string {
 		'',
 		'## Commands and workflow',
 		'',
-		'- `bun install --frozen-lockfile` installs the committed lock; do not add demo dependencies.',
-		'- `bun run verify` runs profile checks and the build.',
+		...reducedSetup,
 		'- `bun run test:smoke` builds Node and exercises loopback SSR behavior.',
 		'- `bun run check`, `bun run build`, `bun run dev` are the focused primitives.',
 		profile === 'data'

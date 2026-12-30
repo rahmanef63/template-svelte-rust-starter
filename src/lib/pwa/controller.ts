@@ -295,9 +295,15 @@ export class PwaController {
 		this.listen(
 			doc,
 			'reset',
-			() => {
-				this.editableDirty.reset();
-				this.syncDirty();
+			(event) => {
+				// Reset fires before default values are restored. Wait until the next task
+				// and recheck actual controls, preserving other forms, IME and external guards.
+				const session = this.session;
+				setTimeout(() => {
+					if (!this.started || session !== this.session || (event as Event).defaultPrevented)
+						return;
+					this.pruneDirtyTargets();
+				}, 0);
 			},
 			true
 		);

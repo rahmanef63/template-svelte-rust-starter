@@ -132,6 +132,12 @@ function createFixtureRepo() {
 		mkdirSync(dirname(target), { recursive: true });
 		writeFileSync(target, 'SYNTHETIC_ONLY=1\n');
 	}
+	// A committed demo can itself run the release rehearsal with its own Worker name.
+	const config = join(directory, 'cloudflare.config.ts');
+	writeFileSync(
+		config,
+		readFileSync(config, 'utf8').replace(/name: '[a-z0-9-]+'/, "name: 'parent-demo'")
+	);
 	git(directory, 'init', '--quiet');
 	git(directory, 'add', '-A');
 	git(directory, 'add', '-f', '--', ...syntheticPrivate);
@@ -183,6 +189,7 @@ function testGeneratorFixture() {
 	const demoWrite = previewPaths(runScaffold(fixture, 'demo', 'fixture', demoWriteDir, '--write'));
 	assert.deepEqual(demoWrite, demoPreview);
 	assert.deepEqual(listFiles(demoWriteDir), demoWrite);
+	assert.match(readFileSync(join(demoWriteDir, 'cloudflare.config.ts'), 'utf8'), /name: 'fixture'/);
 	for (const path of syntheticPrivate)
 		assert(!existsSync(join(demoWriteDir, path)), `demo wrote ${path}`);
 
@@ -280,6 +287,8 @@ function testGeneratorFixture() {
 	);
 
 	for (const modulePath of [
+		'scripts/generator-inputs.mjs',
+		'scripts/git-blobs.mjs',
 		'scripts/example-envs.mjs',
 		'scripts/profile-templates.ts',
 		'scripts/profile-ci.ts',
@@ -538,6 +547,34 @@ async function testDataRuntime(directory) {
 		await malformed.close();
 	}
 
+	let followed = false;
+	for (const mode of ['redirect', 'oversized', 'long-label']) {
+		const invalid = await startHttp((request, response) => {
+			request.resume();
+			if (request.url === '/next') followed = true;
+			if (mode === 'redirect' && request.url !== '/next') {
+				response.writeHead(307, { Location: '/next' });
+				response.end();
+				return;
+			}
+			response.writeHead(200, { 'content-type': 'application/json' });
+			response.write('{"status":"success","value":{"ok":true,"stack":"SHOULD_NOT_RENDER');
+			response.end(
+				(mode === 'long-label' ? 'x'.repeat(257) : '') +
+					'","padding":"' +
+					(mode === 'oversized' ? 'x'.repeat(16384) : '') +
+					'"}}'
+			);
+		});
+		try {
+			await withDataServer(directory, invalid.origin, async (origin) => {
+				await assertDataPage(origin, 'Data service temporarily unavailable', ['SHOULD_NOT_RENDER']);
+			});
+		} finally {
+			await invalid.close();
+		}
+	}
+	assert.equal(followed, false, 'a status redirect must not be followed');
 	let aborted = false;
 	const hanging = await startHttp((request, response) => {
 		request.resume();
@@ -617,8 +654,8 @@ try {
 		const worker = readFileSync(join(first, 'cloudflare.config.ts'), 'utf8');
 		assert.equal(
 			worker.includes('fetch_redirect_error'),
-			profileCapabilities[profile].rust,
-			`${profile} Worker must support the Rust client's redirect policy when installed`
+			profileCapabilities[profile].rust || profileCapabilities[profile].convex,
+			`${profile} Worker must support the installed client's redirect policy`
 		);
 		const generatedWorkflow = readFileSync(join(first, '.github/workflows/ci.yml'), 'utf8');
 		assert.match(generatedWorkflow, /^name: CI$/m);
@@ -690,14 +727,16 @@ try {
 				pkg.version
 			);
 			assert.match(readFileSync(join(first, 'backend/Cargo.toml'), 'utf8'), /version = "1\.0\.0"/);
-			for (const path of ['.env.example', '.env.vercel.example', '.env.convex.example'])
-				assert.ok(paths.includes(path), `demo missed ${path}`);
+			assert.ok(paths.includes('bun.lock'), 'demo needs the source lockfile');
 			for (const command of [
 				'cargo fmt --check --manifest-path backend/Cargo.toml',
 				'bun run test:api',
 				'bun run verify',
 				'bun run test:e2e',
-				'bun run test:dev'
+				'bun run test:dev',
+				'bun run test:pwa',
+				'bun audit',
+				'cargo audit --file backend/Cargo.lock'
 			])
 				assert.ok(workflowRunCommands.includes(command), `demo workflow missed ${command}`);
 			assert.ok(!workflowRunCommands.includes('bun run test:smoke'));
@@ -705,7 +744,38 @@ try {
 			assert(!existsSync(join(first, 'src/routes/apps')));
 			assert.equal(existsSync(join(first, 'backend')), profile === 'rust');
 			assert.equal(existsSync(join(first, 'src/convex')), profile === 'data');
+			assert.ok(!paths.includes('bun.lock'), 'reduced dependencies need a fresh lockfile');
+			assert.deepEqual(
+				paths.filter((path) => exampleEnvs.has(path)),
+				['.env.example']
+			);
 			const reducedPkg = JSON.parse(readFileSync(join(first, 'package.json'), 'utf8'));
+			for (const file of ['README.md', 'AGENTS.md', 'docs/code-map.md']) {
+				const guide = readFileSync(join(first, file), 'utf8');
+				const firstInstall = guide.indexOf('`bun install`');
+				const frozen = guide.indexOf('`bun install --frozen-lockfile`');
+				assert.ok(
+					firstInstall >= 0 &&
+						frozen > firstInstall &&
+						guide.slice(firstInstall, frozen).includes('bun.lock'),
+					`${profile}/${file} must explain creating the lockfile before a frozen install`
+				);
+				assert.ok(
+					guide.includes('`DEPLOY_TARGET`') && guide.includes('`bun run test:smoke`'),
+					`${profile}/${file} must distinguish adapter selection and Node smoke`
+				);
+				assert.match(
+					guide,
+					/default `?vercel\b/i,
+					`${profile}/${file} omits the default Vercel adapter`
+				);
+				for (const [, command] of guide.matchAll(/`bun run ([a-z0-9:-]+)`/g)) {
+					assert.ok(
+						Object.hasOwn(reducedPkg.scripts, command),
+						`${profile}/${file} references missing script ${command}`
+					);
+				}
+			}
 			assert.equal(reducedPkg.name, 'fixture');
 			assert.equal(reducedPkg.version, '0.1.0');
 			assert.equal(reducedPkg.scripts.verify, 'bun run check && bun run build');
@@ -729,13 +799,22 @@ try {
 				profile === 'rust'
 					? [
 							'bun install --frozen-lockfile',
+							'bun audit',
+							'cargo audit --file backend/Cargo.lock',
 							'cargo fmt --check --manifest-path backend/Cargo.toml',
 							'cargo clippy --locked --manifest-path backend/Cargo.toml --all-targets -- -D warnings',
 							'bun run test:api',
 							'bun run verify',
+							'bun run build',
 							'bun run test:smoke'
 						]
-					: ['bun install --frozen-lockfile', 'bun run verify', 'bun run test:smoke'];
+					: [
+							'bun install --frozen-lockfile',
+							'bun audit',
+							'bun run verify',
+							'bun run build',
+							'bun run test:smoke'
+						];
 			assert.deepEqual(workflowRunCommands, expectedWorkflowCommands);
 			assert.match(
 				readFileSync(join(first, 'src/lib/config/public-pages.ts'), 'utf8'),
@@ -743,13 +822,31 @@ try {
 			);
 			assert.ok(existsSync(join(first, 'scripts/profile-smoke.mjs')));
 			const run = (...args) => execFileSync('bun', args, { cwd: first, stdio: 'inherit' });
-			run('install', '--lockfile-only', '--ignore-scripts');
+			run('install', '--linker', 'isolated');
+			assert.ok(existsSync(join(first, 'bun.lock')), `${profile} failed to create bun.lock`);
 		}
 		const run = (...args) => execFileSync('bun', args, { cwd: first, stdio: 'inherit' });
+		const beforeInstall = readFileSync(join(first, 'bun.lock'));
 		run('install', '--frozen-lockfile', '--linker', 'isolated');
+		assert.ok(
+			readFileSync(join(first, 'bun.lock')).equals(beforeInstall),
+			`${profile} changed the frozen lockfile`
+		);
+		console.log(`Checking ${profile} Workers build at ${source}`);
+		run('audit');
+		execFileSync('bun', ['run', 'build'], {
+			cwd: first,
+			stdio: 'inherit',
+			env: {
+				...process.env,
+				DEPLOY_TARGET: 'cloudflare',
+				CLOUDFLARE_VITE_FORCE_LOCAL: 'true',
+				CF_SEND_TELEMETRY: 'false'
+			}
+		});
+		if (profileCapabilities[profile].rust) run('run', 'test:api');
 		if (profile === 'demo') {
-			run('run', 'check');
-			run('run', 'build');
+			run('run', 'verify');
 			const nodeBuildEnv = { ...process.env, DEPLOY_TARGET: 'node' };
 			execFileSync('bun', ['run', 'build'], { cwd: first, stdio: 'inherit', env: nodeBuildEnv });
 			execFileSync('node', ['scripts/smoke-node.mjs'], { cwd: first, stdio: 'inherit' });

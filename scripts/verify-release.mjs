@@ -2,7 +2,13 @@ import { execFileSync } from 'node:child_process';
 function run(command, args, target = 'vercel') {
 	execFileSync(command, args, {
 		stdio: 'inherit',
-		env: { ...process.env, DEPLOY_TARGET: target, WRANGLER_SEND_METRICS: 'false' }
+		env: {
+			...process.env,
+			DEPLOY_TARGET: target,
+			WRANGLER_SEND_METRICS: 'false',
+			CF_SEND_TELEMETRY: 'false',
+			CLOUDFLARE_VITE_FORCE_LOCAL: 'true'
+		}
 	});
 }
 const manifest = ['--manifest-path', 'backend/Cargo.toml'];
@@ -11,8 +17,19 @@ run('bun', ['audit']);
 run('cargo', ['audit', '--file', 'backend/Cargo.lock']);
 run('cargo', ['fmt', '--check', ...manifest]);
 run('cargo', ['clippy', '--locked', ...manifest, '--all-targets', '--', '-D', 'warnings']);
-for (const script of ['test:api', 'verify', 'test:e2e', 'test:dev', 'test:pwa', 'test:profiles'])
+for (const script of [
+	'test:api',
+	'test:upgrade',
+	'test:recovery',
+	'test:staging:fixture',
+	'verify',
+	'test:e2e',
+	'test:dev',
+	'test:pwa',
+	'test:profiles'
+])
 	run('bun', ['run', script]);
+run('node', ['scripts/check-convex-tree.mjs']);
 run('bun', ['run', 'build'], 'node');
 run('node', ['scripts/smoke-node.mjs'], 'node');
 run('node', ['scripts/smoke-rust.mjs'], 'node');

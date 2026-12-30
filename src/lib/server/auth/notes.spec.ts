@@ -64,3 +64,31 @@ test('note size, account quota and argument validators reject invalid client inp
 	expect(await alice.query(api.notes.list)).toHaveLength(100);
 	await expect(alice.mutation(api.notes.create, { body: 'Overflow' })).rejects.toThrow('100 notes');
 });
+
+test('notes bind the WorkOS client and separate equal subjects across issuers', async () => {
+	const t = convexTest(schema, modules);
+	const issuer = 'https://api.workos.com/user_management/client_app';
+	const shared = {
+		issuer,
+		subject: 'alice',
+		tokenIdentifier: issuer + '|alice',
+		email: 'alice@example.com'
+	};
+	const app = t.withIdentity({ ...shared, client_id: 'client_app' });
+	const google = t.withIdentity({ ...identity('alice'), email: shared.email });
+	const id = await app.mutation(api.notes.create, { body: 'Private' });
+	for (const claims of [{}, { client_id: 'client_other' }, { client_id: 123 }]) {
+		const other = t.withIdentity({ ...shared, ...claims });
+		await expect(other.query(api.notes.list)).rejects.toThrow('Sign in');
+		await expect(other.mutation(api.notes.create, { body: 'Other' })).rejects.toThrow('Sign in');
+		await expect(other.mutation(api.notes.update, { id, body: 'Other' })).rejects.toThrow(
+			'Sign in'
+		);
+		await expect(other.mutation(api.notes.remove, { id })).rejects.toThrow('Sign in');
+	}
+	expect(await google.query(api.notes.list)).toEqual([]);
+	await expect(google.mutation(api.notes.remove, { id })).rejects.toThrow('Note not found');
+	expect(await app.query(api.notes.list)).toEqual([expect.objectContaining({ body: 'Private' })]);
+	await app.mutation(api.notes.update, { id, body: 'Revised' });
+	await app.mutation(api.notes.remove, { id });
+});

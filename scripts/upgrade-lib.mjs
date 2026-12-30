@@ -1,6 +1,7 @@
 // Core inspection, path validation and patch orchestration for scripts/upgrade.mjs.
 // Target projects are treated as plain directories: local modifications are detected by
 // content hash against the source commit blob, so a project does not need its own git repo.
+import { generatorInputs } from './generator-inputs.mjs';
 import { createHash } from 'node:crypto';
 import {
 	existsSync,
@@ -304,6 +305,7 @@ export function inspectUpgrade(
 	const blobHashes = new Map();
 	const requested = new Map();
 	const changes = [];
+	const changedGeneratorInputs = [];
 	const allPaths = new Set([...sourceTree.keys(), ...targetTree.keys()]);
 	const entries = [];
 	for (const path of [...allPaths].sort()) {
@@ -316,6 +318,8 @@ export function inspectUpgrade(
 			sourceEntry.mode === targetEntry.mode
 		)
 			continue;
+		if (generatorInputs.includes(path) || (scope.full && path === '.github/visual-approvals.json'))
+			changedGeneratorInputs.push(path);
 		if (!isPathRelevant(path, scope)) continue;
 		const change = !sourceEntry
 			? 'added'
@@ -422,6 +426,13 @@ export function inspectUpgrade(
 		report.warnings = [
 			'Source SHA is not an ancestor of the target SHA; review the tree diff carefully.'
 		];
+	if (changedGeneratorInputs.length) {
+		(report.warnings ??= []).push(
+			'Generator inputs changed (' +
+				changedGeneratorInputs.join(', ') +
+				'). Compare fresh sibling outputs from trusted source and target checkouts using the same profile and slug. Review generated files manually, including CI.'
+		);
+	}
 	if (nodeCompatibility) report.nodeCompatibility = nodeCompatibility;
 	if (nodeCompatibility?.warning) (report.warnings ??= []).push(nodeCompatibility.warning);
 	return report;

@@ -106,7 +106,8 @@ describe('EditableDirtyTracker baseline and classification', () => {
 		tracker.handleInput(normal);
 		tracker.setExternalDirty(true);
 		expect(tracker.dirty).toBe(true);
-		tracker.reset();
+		normal.value = '';
+		tracker.prune();
 		expect(tracker.dirty).toBe(true);
 		tracker.setExternalDirty(false);
 		expect(tracker.dirty).toBe(false);

@@ -87,7 +87,8 @@ export async function readBetterAuth(
 	const instance = auth(config);
 	try {
 		const session = await instance.api.getSession({ headers: request.headers });
-		if (!session) return null;
+		const subject = session?.user?.googleSubject;
+		if (!session || typeof subject !== 'string' || !subject) return null;
 		const { idToken } = await instance.api.getAccessToken({
 			headers: request.headers,
 			body: { useAccountCookie: true }
@@ -99,12 +100,7 @@ export async function readBetterAuth(
 			algorithms: ['RS256'],
 			requiredClaims: ['sub', 'exp']
 		});
-		if (!payload.sub || !payload.exp) return null;
-		if (
-			typeof session.user.googleSubject === 'string' &&
-			session.user.googleSubject !== payload.sub
-		)
-			return null;
+		if (payload.sub !== subject || !payload.exp) return null;
 		return {
 			idToken,
 			session: {

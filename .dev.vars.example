@@ -16,6 +16,11 @@ PUBLIC_SEO_INDEXABLE=false
 # Optional browser-visible Convex deployment URL. Leave empty for an unlinked Worker.
 PUBLIC_CONVEX_URL=
 
+# Optional server-only Axum origin. Leave empty for a disconnected local Worker (503).
+# Example RUST_API_URL=http://127.0.0.1:8788
+# Local smoke supplies its own loopback origin. See docs/platform-environments.md#rust-service.
+RUST_API_URL=
+
 # Authentication stays off by default. Enable only for local Worker auth testing.
 AUTH_ENABLED=false
 # google or workos. For WorkOS also set AUTH_PROFILE=workos.
@@ -43,8 +48,8 @@ AUTH_CLIENT_ID=
 AUTH_CLIENT_SECRET=
 
 # Private cookie encryption key: 32 random bytes encoded as 43 base64url characters.
-# Synthetic invalid example (repeated character; never use):
-# AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+# Synthetic invalid placeholder. Never use as a key.
+# EXAMPLE_ONLY_NOT_A_VALID_SESSION_SECRET
 # Generate: node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
 # See https://nodejs.org/api/crypto.html#cryptorandombytessize-callback
 # Scope: encrypts HttpOnly session/transaction cookies; environment: local dev only.

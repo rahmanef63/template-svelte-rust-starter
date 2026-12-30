@@ -100,6 +100,11 @@ Run it separately for every function and environment; never reuse a value betwee
 
 ## Public settings
 
+These settings describe the full starter and the `demo` profile. For generated
+`site`, `data` and `rust` projects use their own `.env.example` and `src/env.ts`.
+They omit PWA and authentication. In `data`, `PUBLIC_CONVEX_URL` is read on the
+server only, despite the prefix. An empty value keeps the public status fallback.
+
 | Setting                             | Default            | Actual consumer and validation                                                                                                                                                                                                  |
 | ----------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PUBLIC_CONVEX_URL`                 | Empty              | Root layout connects the browser Convex client; security headers add its HTTPS/WSS origin to CSP `connect-src`. Use the deployment URL for the selected environment.                                                            |
@@ -339,6 +344,13 @@ R2, Turnstile, DNS mutations and Worker deployment are not implemented.
 | `CONVEX_PRODUCTION_DEPLOYMENT` | Build host/CI                                  | Production deployment name used by the guard to require staging to differ from production. Must equal `CONVEX_EXPECTED_DEPLOYMENT` only for production.                                                                                                                                                                                                                                                                                                 |
 | `AUTH_CLIENT_ID`               | Convex backend deployment and SvelteKit server | Matching Google web or WorkOS `client_...` ID for JWT verification. Convex needs only this ID (not the client secret or session secret); see [.env.convex.example](../.env.convex.example).                                                                                                                                                                                                                                                             |
 
+The four provider key formats above have different uses. The
+[linked build guard](../scripts/deploy.mjs) accepts only `preview:team:project|…`
+for preview and `prod:deployment|…` for staging and production. The resource must
+match `CONVEX_EXPECTED_DEPLOYMENT`. Staging must differ from the named production
+deployment. A production build must match it. The guard rejects `dev:` and
+`project:` keys. Standalone `bun run build` needs no deploy key.
+
 The [deploy key guide](https://docs.convex.dev/cli/deploy-key-types) and
 [Convex environment variables](https://docs.convex.dev/production/environment-variables) explain key
 scoping and dashboard usage. See [project blueprint](project-blueprint.md) to pair web and Convex
@@ -353,7 +365,19 @@ variable.
 | `RUST_API_URL` | SvelteKit server | Optional Axum origin. HTTP is accepted for loopback development; use HTTPS for hosted services. Missing/invalid returns 503; upstream failure returns 502. |
 | `RUST_BIND`    | Rust process     | Listener address read by `backend/src/main.rs`; defaults to `127.0.0.1:8788`. Set in the Rust process shell.                                               |
 
-See [deployment.md#rust-service](deployment.md#rust-service).
+To test locally, run `bun run dev:api` in a separate terminal. Set
+`RUST_API_URL=http://127.0.0.1:8788` in the web app's `.env.local`, restart
+`bun run dev` and open `/api/backend/health` on the web origin.
+
+- **200** returns validated health JSON. The proxy appends `/health` itself.
+- **503** means the web app lacks a valid origin. Remove any credentials, path,
+  query or fragment. HTTP works only for `localhost`, `127.0.0.1` and `[::1]`.
+- **502** means the upstream failed or its response was rejected. Check the
+  service directly for a redirect, non-2xx status, five-second timeout, invalid
+  health JSON or a payload over 4,096 bytes.
+
+See [Rust deployment](deployment.md#rust-service) and
+[Worker bindings](platform-environments.md#cloudflare-workers-bindings).
 
 ## Verification, staging, device acceptance and operations
 

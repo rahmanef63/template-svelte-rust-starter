@@ -31,6 +31,8 @@ const COMMON = new Set([
 // Files scaffold.ts or profile-templates.ts writes for reduced profiles. Some also exist
 // upstream; they are relevant so users see upstream changes, but they are product-generated.
 const REDUCED_GENERATED = new Set([
+	'src/hooks.server.ts',
+	'src/routes/+page.server.ts',
 	'package.json',
 	'.env.example',
 	'src/env.ts',
@@ -234,7 +236,8 @@ export function isPathRelevant(path, scope) {
 	if (COMMON.has(path)) return true;
 	if (scope.convex && (path.startsWith('src/convex/') || path === 'convex.json')) return true;
 	if (scope.rust && RUST_PATHS.test(path)) return true;
-	if (scope.convex && path === 'src/routes/+page.server.ts') return true;
+	if (path === 'src/routes/+page.server.ts') return scope.convex;
+	if (path === 'src/lib/server/bounded-response.ts') return scope.convex || scope.rust;
 	return REDUCED_GENERATED.has(path);
 }
 

@@ -24,7 +24,7 @@ bun run dev
 
 Open [localhost:5173](http://localhost:5173). Try the dashboard on desktop and mobile, then open **Live data** to see how the UI handles disconnected services.
 
-The clean clone needs no environment file. For optional services, start from [.env.example](.env.example) locally or [.env.vercel.example](.env.vercel.example) on Vercel; [docs/platform-environments.md](docs/platform-environments.md) indexes examples for Convex, Node/Docker, Cloudflare Workers, Rust, CI, staging, device acceptance and shared Redis. Each credential hint links to the official issuing page and shows a clearly synthetic format or an explicit opaque/no-fixed-prefix note; populated `.env*` and `.dev.vars*` files stay ignored. AI provider keys are BYOK in the app and are not server environment variables.
+The clean clone needs no environment file. For optional services, start from [.env.example](.env.example) locally, [.env.cloudflare.example](.env.cloudflare.example) for Workers or [.env.vercel.example](.env.vercel.example) for existing Vercel projects. [docs/platform-environments.md](docs/platform-environments.md) indexes examples for Convex, Node/Docker, Cloudflare Workers, Rust, CI, staging, device acceptance and shared Redis. Each credential hint links to the official issuing page and shows a clearly synthetic format or an explicit opaque/no-fixed-prefix note; populated `.env*` and `.dev.vars*` files stay ignored. AI provider keys are BYOK in the app and are not server environment variables.
 
 ## Choose a profile
 
@@ -45,7 +45,7 @@ bun install
 bun run dev
 ```
 
-The generator reads committed HEAD and refuses to overwrite an existing directory. Each generated project receives one minimal CI workflow, and reduced profiles include `verify` and `test:smoke`. Commit the generated lockfile and keep `starter-origin.json` for future upgrades (`bun run upgrade --help`). The demo preserves the sample branding until you customize it. [Profile details and upgrade workflow](docs/project-blueprint.md)
+The generator reads committed HEAD and refuses to overwrite an existing directory. Each generated project receives one minimal CI workflow, and reduced profiles include `verify` and `test:smoke`. For site, data and rust, review and commit the first lockfile. Demo already ships a lockfile, so use `bun install --frozen-lockfile` on first install. Keep `starter-origin.json` and run `bun run upgrade --help` from the template checkout. The demo preserves the sample branding until you customize it. [Profile details and upgrade workflow](docs/project-blueprint.md)
 
 ## Pick your stack
 
