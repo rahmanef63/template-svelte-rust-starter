@@ -504,6 +504,21 @@ describe('staging runner fixture end-to-end and report parsing', () => {
 		expect(fixtures.state.mcpToolCalls).toEqual([core.MCP_PRESET_SAFE_TOOL]);
 	});
 
+	test('matching model on the wrong provider never receives the staging key', async () => {
+		const core = await loadScript<StagingCoreModule>('staging-core.mjs');
+		const fixtures = await fixtureHarness({ aiProvider: 'openai' });
+		const config = core.createFixtureStagingConfig(fixtures, {});
+		const report = await core.runStagingAcceptance(config, fixtures.env);
+		for (const id of ['ai-deepseek-1214-stream', 'ai-deepseek-1214-stop']) {
+			expect(caseById(report, id)).toMatchObject({
+				status: 'BLOCKED',
+				reason: 'deepseek-1214-not-configured'
+			});
+		}
+		expect(fixtures.state.aiChatRequests).toBe(0);
+		expect(fixtures.state.providerRequests).toBe(0);
+	});
+
 	test('missing prerequisites are BLOCKED/non-zero, never reported as PASS', async () => {
 		const core = await loadScript<StagingCoreModule>('staging-core.mjs');
 		const fixtures = await fixtureHarness();
