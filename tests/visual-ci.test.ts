@@ -913,8 +913,26 @@ describe('release visual approval manifest', () => {
 		? join(repoRoot, 'tests', 'fixtures', 'upstream-visual-approvals.json')
 		: join(repoRoot, '.github', 'visual-approvals.json');
 
+	const versionBase = 'ceef3917237458c50fa1053e6606c00989db7e17';
+	test('pins Svelte and SvelteKit version changes to the reviewed narrow and mobile dashboard captures', () => {
+		const manifest = loadApprovalsFile(manifestPath);
+		expect(manifest).toHaveLength(32);
+		const versionChanges = manifest.filter((entry) => entry.base === versionBase);
+		expect(versionChanges).toHaveLength(9);
+		const captures = versionChanges.map((entry) => {
+			expect(entry.kind).toBe('mismatch');
+			expect(entry.head).toBeUndefined();
+			expect(entry.note?.length ?? 0).toBeGreaterThan(20);
+			expect(entry.diffSha256).toMatch(/^[0-9a-f]{64}$/);
+			return [entry.viewport, entry.screen, entry.afterSha256, entry.diffSha256];
+		});
+		expect(createHash('sha256').update(JSON.stringify(captures)).digest('hex')).toBe(
+			'5653ca5faf8cdf76de71ee17a27c361815ddbc7cc6906a9abb820deeaba4ce0e'
+		);
+	});
+
 	test('pins exactly the reviewed main mismatch hashes and fails new pixels without rebaseline', () => {
-		const approvals = loadApprovalsFile(manifestPath);
+		const approvals = loadApprovalsFile(manifestPath).filter((entry) => entry.base === releaseBase);
 		// The 17 reviewed screen/viewport pairs include six distinct local and CI renderings.
 		expect(approvals).toHaveLength(23);
 		const normalized = approvals.map((entry) => ({
