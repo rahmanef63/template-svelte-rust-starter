@@ -4,7 +4,7 @@ const CHECKOUT = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 const SETUP_NODE = 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0';
 const SETUP_BUN = 'oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0';
 
-const INSTALL_AUDIT = 'taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5';
+const INSTALL_AUDIT = 'taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10';
 
 const profiles: readonly string[] = ['site', 'data', 'rust', 'demo'];
 
