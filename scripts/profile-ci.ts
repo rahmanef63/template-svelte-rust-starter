@@ -66,6 +66,7 @@ export function profileCi(profile: 'site' | 'data' | 'rust' | 'demo'): string {
 	);
 	if (profile === 'demo') {
 		lines.push(
+			'      - run: node scripts/check-convex-tree.mjs',
 			'      # Demo only: downloading three Playwright browsers and OS dependencies costs several minutes and a large download per run.',
 			'      - run: bunx playwright install --with-deps chromium firefox webkit',
 			'      - run: bun run test:e2e',

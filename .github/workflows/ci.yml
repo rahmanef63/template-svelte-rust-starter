@@ -56,7 +56,7 @@ jobs:
       - run: bun run test:recovery
       - run: bun run test:staging:fixture
       - run: bun run verify
-      - run: git diff --exit-code -- src/convex/_generated
+      - run: node scripts/check-convex-tree.mjs
       - run: bun audit
   browser:
     needs: visual

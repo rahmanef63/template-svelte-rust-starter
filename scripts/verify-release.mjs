@@ -29,7 +29,7 @@ for (const script of [
 	'test:profiles'
 ])
 	run('bun', ['run', script]);
-run('git', ['diff', '--exit-code', '--', 'src/convex/_generated']);
+run('node', ['scripts/check-convex-tree.mjs']);
 run('bun', ['run', 'build'], 'node');
 run('node', ['scripts/smoke-node.mjs'], 'node');
 run('node', ['scripts/smoke-rust.mjs'], 'node');
