@@ -4,15 +4,19 @@ FROM ${NODE_IMAGE} AS build
 WORKDIR /app
 
 COPY package.json bun.lock ./
-# packageManager is the source of truth for the Bun version.
-RUN npm install --global "$(node -p 'require("./package.json").packageManager')"
-RUN bun install --frozen-lockfile --ignore-scripts
+# Optional BuildKit CA bundle for managed registries. Never disable TLS verification.
+RUN --mount=type=secret,id=registry_ca \
+    if [ -s /run/secrets/registry_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/registry_ca; fi; \
+    npm install --global "$(node -p 'require("./package.json").packageManager')" && \
+    bun install ${NODE_EXTRA_CA_CERTS:+--cafile="$NODE_EXTRA_CA_CERTS"} --frozen-lockfile --ignore-scripts
 
 COPY . .
 ENV DEPLOY_TARGET=node
 RUN bun run prepare && bun run build
 # The final image receives production dependencies only, without install hooks.
-RUN rm -rf node_modules && bun install --production --frozen-lockfile --ignore-scripts
+RUN --mount=type=secret,id=registry_ca \
+    if [ -s /run/secrets/registry_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/registry_ca; fi; \
+    rm -rf node_modules && bun install ${NODE_EXTRA_CA_CERTS:+--cafile="$NODE_EXTRA_CA_CERTS"} --production --frozen-lockfile --ignore-scripts
 
 FROM ${NODE_IMAGE} AS runtime
 WORKDIR /app

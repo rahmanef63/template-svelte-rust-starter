@@ -61,6 +61,12 @@ docker run --rm --name svelte-rust-starter-local \
   svelte-rust-starter:local
 ```
 
+For a managed registry with a private certificate authority, use a reviewed CA
+bundle outside the build context. Pass it to BuildKit with
+`docker build --secret id=registry_ca,src=/path/to/ca.pem -t svelte-rust-starter:local .`.
+Only the dependency install steps mount the [build secret](https://docs.docker.com/build/building/secrets/).
+TLS verification stays enabled. The runtime image does not receive the bundle.
+
 The default base tracks the supported Node 26 image. For reproducible production
 images, pass `--build-arg NODE_IMAGE=<reviewed-node-image@sha256:digest>` and deliberately
 update that digest for runtime security patches. Build on the target architecture or
