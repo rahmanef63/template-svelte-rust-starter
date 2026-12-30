@@ -204,6 +204,87 @@
 			"afterSha256": "803b1e2940707d19027b81f4491eda1ecf2169ac771bac05b3a2a6f1fc3e18f8",
 			"note": "Reviewed CI dashboard with updated stack versions and scroll origin. The first card is fully visible below the header.",
 			"diffSha256": "78d371b907685690a5d0bce791c1ebe883710318a00d6a4e2af27df269f8cbdf"
+		},
+		{
+			"kind": "mismatch",
+			"base": "ceef3917237458c50fa1053e6606c00989db7e17",
+			"viewport": "narrow",
+			"screen": "apps-dashboard",
+			"afterSha256": "04998ba651135818d7957d6299d09065d2efff271cf42ec10d5214aaf1f80e09",
+			"diffSha256": "6b966b1535dd215db2a084638ce7a4bdaf58a7a1168c4eb0a0015e5fae378d62",
+			"note": "Reviewed #30 dashboard at 320px. Only the Svelte version changes from 5.61.1 to 5.63.0. GitHub Chromium."
+		},
+		{
+			"kind": "mismatch",
+			"base": "ceef3917237458c50fa1053e6606c00989db7e17",
+			"viewport": "narrow",
+			"screen": "apps-dashboard-interaction",
+			"afterSha256": "8d419a5e67e752f0c0a458615fe009f8548c4936527e21018754a1d83359fba3",
+			"diffSha256": "3876ae991b0832cbc64e0cb58d50d108abf2e81a3bd7746463b71c17738ac3eb",
+			"note": "Reviewed #30 dashboard at 320px. Only the Svelte version changes from 5.61.1 to 5.63.0. GitHub Chromium."
+		},
+		{
+			"kind": "mismatch",
+			"base": "ceef3917237458c50fa1053e6606c00989db7e17",
+			"viewport": "narrow",
+			"screen": "apps-dashboard-workspace-menu",
+			"afterSha256": "9127b5165fea4f744900cff51cdaa183033bd972a67c9e826841c86d75f793d0",
+			"diffSha256": "cfef55501fdfd47cef777f5e53cf2413a43e34f318afdefa4b64e27362bacada",
+			"note": "Reviewed #30 dashboard at 320px. Only the Svelte version changes from 5.61.1 to 5.63.0. GitHub Chromium."
+		},
+		{
+			"kind": "mismatch",
+			"base": "ceef3917237458c50fa1053e6606c00989db7e17",
+			"viewport": "mobile",
+			"screen": "apps-dashboard",
+			"afterSha256": "eb10f5665388d3ee426d6bf2a4f5bbda1927852b92f20af3fc97218ae5c9ce16",
+			"diffSha256": "5bfb044b5fbd4b23948ab59c13fb9f8c2e7cc6643fb9932477a7ce0361f18fd7",
+			"note": "Reviewed #30 dashboard at 390px. Only Svelte 5.63.0 and SvelteKit 3.7.0 version digits change. GitHub Chromium."
+		},
+		{
+			"kind": "mismatch",
+			"base": "ceef3917237458c50fa1053e6606c00989db7e17",
+			"viewport": "mobile",
+			"screen": "apps-dashboard-interaction",
+			"afterSha256": "ced66eb470fcb04cb4cf46655c69e785aeb40ec5b390948cf0836ce0c0602aea",
+			"diffSha256": "ec1121c48e09801460698f06cd881d8323e23dd9c249c82940315800d9103793",
+			"note": "Reviewed #30 dashboard at 390px. Only Svelte 5.63.0 and SvelteKit 3.7.0 version digits change. GitHub Chromium."
+		},
+		{
+			"kind": "mismatch",
+			"base": "ceef3917237458c50fa1053e6606c00989db7e17",
+			"viewport": "mobile",
+			"screen": "apps-dashboard-workspace-menu",
+			"afterSha256": "0c683cf7e6121c9800b0bb8967c0fdd6a16f04b199fa5b372c703d45f7fe49b3",
+			"diffSha256": "da4bf1eac8c59fc94b1eabde942e6269ec7fcfd484e88c903fe27a3ef81e20ad",
+			"note": "Reviewed #30 dashboard at 390px. Only Svelte 5.63.0 and SvelteKit 3.7.0 version digits change. GitHub Chromium."
+		},
+		{
+			"kind": "mismatch",
+			"base": "ceef3917237458c50fa1053e6606c00989db7e17",
+			"viewport": "mobile",
+			"screen": "apps-dashboard",
+			"afterSha256": "652216b186d7dcdd1b92b4958e5fecfc0276949dedbab81af9aa4b54b84fe6b3",
+			"diffSha256": "3f44d576ee65b6b4286e16dc564355fd8797d330dab209ecc54225785b385a22",
+			"note": "Reviewed #30 dashboard at 390px. Only Svelte 5.63.0 and SvelteKit 3.7.0 version digits change. Local Chromium."
+		},
+		{
+			"kind": "mismatch",
+			"base": "ceef3917237458c50fa1053e6606c00989db7e17",
+			"viewport": "mobile",
+			"screen": "apps-dashboard-interaction",
+			"afterSha256": "f6528855b0eeb72a669d97b167bdfde40ce9a34f17f2b6dddf98b5edac8cd96c",
+			"diffSha256": "fbed999d92474486f8c240b46458202b05ece2dc0031f53d7211b0959b27a6f6",
+			"note": "Reviewed #30 dashboard at 390px. Only Svelte 5.63.0 and SvelteKit 3.7.0 version digits change. Local Chromium."
+		},
+		{
+			"kind": "mismatch",
+			"base": "ceef3917237458c50fa1053e6606c00989db7e17",
+			"viewport": "mobile",
+			"screen": "apps-dashboard-workspace-menu",
+			"afterSha256": "51f4f26f7790594c5ad7e594514362b95f4bf15ed153ff195b24050919b275dd",
+			"diffSha256": "076aa61beca5a3d35a7a06a1c5a2d339eada864f41b06ba02d6e667920f4f85e",
+			"note": "Reviewed #30 dashboard at 390px. Only Svelte 5.63.0 and SvelteKit 3.7.0 version digits change. Local Chromium."
 		}
 	]
 }

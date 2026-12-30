@@ -89,7 +89,7 @@
 							<ArrowRight class="size-4" aria-hidden="true" />
 						</Button>
 						{#if model.hero.configuredAction}
-							{@const action = model.hero.configuredAction}
+							{const action = $derived(model.hero.configuredAction)}
 							<Button
 								href={action.url}
 								variant="outline"
@@ -145,7 +145,7 @@
 						</p>
 					{/if}
 					{#if model.features.action}
-						{@const action = model.features.action}
+						{const action = $derived(model.features.action)}
 						<div class="pt-2">
 							<Button
 								href={action.url}
@@ -165,7 +165,7 @@
 						class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card"
 					>
 						{#each APP_REGISTRY as item (item.slug)}
-							{@const Icon = icons[item.icon]}
+							{const Icon = $derived(icons[item.icon])}
 							<li class="min-w-0">
 								<a
 									href={resolve('/apps/[slug]', { slug: item.slug })}
@@ -227,7 +227,7 @@
 			{#if hasStarterMeta(model.meta)}
 				<ul class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
 					{#if model.meta.author}
-						{@const author = model.meta.author}
+						{const author = $derived(model.meta.author)}
 						<li class="min-w-0 break-words">
 							<span>By</span>
 							{#if author.url}
