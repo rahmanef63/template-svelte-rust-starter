@@ -8,6 +8,10 @@ test('optional features explain setup and expose no credentials in a clean clone
 }) => {
 	await page.goto('/apps/notes');
 	await expect(page.getByText('Sign-in is not configured.', { exact: false })).toBeVisible();
+	// The setup message is server-rendered. Let the shell hydrate before leaving
+	// Notes so WebKit cannot race the next navigation against startup.
+	const workspace = page.getByRole('button', { name: /^Switch workspace:/ });
+	await expect(workspace).toBeEnabled();
 	const response = await request.get('/api/ai/config');
 	expect(response.status()).toBe(200);
 	expect(response.headers()['cache-control']).toBe('no-store');
@@ -21,6 +25,7 @@ test('optional features explain setup and expose no credentials in a clean clone
 	expect((await request.post('/api/mcp/tools', { data: {} })).status()).toBe(404);
 	expect((await request.post('/api/ai/chat', { data: {} })).status()).toBe(404);
 	await page.goto('/apps/assistant');
+	await expect(workspace).toBeEnabled();
 	await expect(page.getByRole('heading', { name: 'Assistant', exact: true })).toBeVisible();
 	await expect(page.getByText('AI chat is disabled', { exact: false })).toBeVisible();
 });
