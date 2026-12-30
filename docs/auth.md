@@ -106,7 +106,7 @@ remains a thin wrapper returning only the token. Better Auth maps Google's verif
 `mapProfileToUser`/`user.additionalFields` options; `/auth/token` compares that session
 identity from `getSession` before calling `getAccessToken`, so an A→B cookie swap is
 rejected before provider token refresh. Older Better Auth cookies without that field
-fail closed through the post-snapshot identity check.
+are rejected before any token request.
 
 The Better Auth public surface is deliberately limited to `GET /api/auth/callback/google`
 plus the starter's own `/auth/login`, `/auth/logout` and `/auth/token` routes; the generic

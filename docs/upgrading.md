@@ -83,7 +83,9 @@ When generator inputs change, the inspection warns even if there are zero
 patchable paths. Generate the same profile and slug into two new sibling directories
 from trusted source and target checkouts. Compare the outputs, especially workflows,
 environment examples and guides. Reduced server hooks and the data page loader
-are generated overlays. Port reviewed edits manually. Keep the previous generated
+are generated overlays. For demo, compare `tests/fixtures/upstream-visual-approvals.json`
+as inert unit-test data. Never copy these historical approvals into a product workflow.
+Port reviewed edits manually. Keep the previous generated
 snapshot and product commit for rollback.
 
 ## Classification

@@ -610,6 +610,17 @@ try {
 		const page = byPath(runJson(options).data).get('src/routes/+page.server.ts');
 		assert.equal(page.classification, 'custom');
 		assert.equal(page.patchable, false);
+		writeFile(repo, '.github/visual-approvals.json', '{}');
+		const manifest = commitAll(repo, 'reviewed manifest');
+		writeFile(
+			project,
+			'starter-origin.json',
+			JSON.stringify(createOrigin(next, 'demo', { demo: true }))
+		);
+		const demo = runJson(['--project', project, '--template', repo, '--to', manifest]);
+		assert.equal(demo.status, 0);
+		assert.deepEqual(demo.data.patchable, []);
+		assert.match(demo.data.warnings.join(' '), /visual-approvals.json/);
 	});
 	const patchDir = join(root, 'patches');
 	const demoPatch = join(patchDir, 'demo.patch');

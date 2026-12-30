@@ -318,7 +318,8 @@ export function inspectUpgrade(
 			sourceEntry.mode === targetEntry.mode
 		)
 			continue;
-		if (generatorInputs.includes(path)) changedGeneratorInputs.push(path);
+		if (generatorInputs.includes(path) || (scope.full && path === '.github/visual-approvals.json'))
+			changedGeneratorInputs.push(path);
 		if (!isPathRelevant(path, scope)) continue;
 		const change = !sourceEntry
 			? 'added'

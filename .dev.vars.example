@@ -48,7 +48,7 @@ AUTH_CLIENT_ID=
 AUTH_CLIENT_SECRET=
 
 # Private cookie encryption key: 32 random bytes encoded as 43 base64url characters.
-# Synthetic invalid example (repeated character; never use):
+# Synthetic invalid placeholder. Never use as a key.
 # EXAMPLE_ONLY_NOT_A_VALID_SESSION_SECRET
 # Generate: node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
 # See https://nodejs.org/api/crypto.html#cryptorandombytessize-callback
