@@ -38,7 +38,7 @@
 				</p>
 			{/if}
 			{#if section.action}
-				{@const action = section.action}
+				{const action = $derived(section.action)}
 				<div class="pt-2">
 					<Button
 						href={action.url}

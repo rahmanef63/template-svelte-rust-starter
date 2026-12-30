@@ -92,7 +92,7 @@
 		</div>
 		<nav aria-label="Apps" class="mt-5 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
 			{#each APP_REGISTRY as item (item.slug)}
-				{@const Icon = iconFor(item.icon)}
+				{const Icon = $derived(iconFor(item.icon))}
 				<Button
 					href={`/apps/${item.slug}`}
 					variant={item.slug === activeSlug ? 'secondary' : 'ghost'}
@@ -180,7 +180,7 @@
 		class="app-mobile-dock absolute inset-x-0 bottom-0 z-40 border-t bg-background/95 backdrop-blur lg:hidden"
 	>
 		{#each APP_REGISTRY as item (item.slug)}
-			{@const Icon = iconFor(item.icon)}
+			{const Icon = $derived(iconFor(item.icon))}
 			<Button
 				href={`/apps/${item.slug}`}
 				variant="ghost"
